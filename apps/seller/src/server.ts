@@ -4,7 +4,10 @@ import type { HspClient } from "@countersign/hsp";
 import { formatAmount, normalizeOrder, parseAmount, sameAddress } from "@countersign/wallet-core";
 import type { Address } from "viem";
 import { z } from "zod";
-import { receiptFor, sampleGoods } from "./catalog.js";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { receiptFor, sampleGoods, type Receipt } from "./catalog.js";
 
 /**
  * 단순 판매 서버 (AI 없음). 발표에서는 "판매 에이전트"라고 부른다.
@@ -56,6 +59,13 @@ export interface SellerDeps {
   attacker?: Address;
   /** 공개 주소 (구매자에게 알려 줄 납품 URL을 만들 때) */
   publicUrl?: () => string;
+  /**
+   * 예약 내역 페이지의 공개 기준 주소 (폰에서 열리는 주소, 예: https://<터널>/shop/travel-desk).
+   * 확인서 receipt.url = <이 주소>/booking/<확인 번호>. 없으면 publicUrl
+   */
+  bookingBaseUrl?: string;
+  /** 확인서 보관 파일 (판매 서버를 다시 켜도 예약 내역 링크가 열리게). 없으면 메모리만 */
+  bookingsPath?: string;
 }
 
 interface SoldOrder {
@@ -76,6 +86,7 @@ const DeliverReqSchema = z
 
 export function createSeller(d: SellerDeps): Server {
   const sold = new Map<string, SoldOrder>();
+  const bookings = new BookingStore(d.bookingsPath);
   const baseUrl = () => d.publicUrl?.() ?? "";
 
   const server = createServer((req, res) => {
@@ -84,6 +95,8 @@ export function createSeller(d: SellerDeps): Server {
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const route = `${req.method} ${new URL(req.url ?? "/", "http://x").pathname}`;
+    const bm = /^GET \/booking\/([A-Za-z0-9-]{6,40})$/.exec(route);
+    if (bm) return bookingPage(res, bookings.get(bm[1]!), d.name);
     if (route === "GET /" || route === "GET /catalog") {
       return send(res, 200, {
         seller: d.name,
@@ -175,14 +188,19 @@ export function createSeller(d: SellerDeps): Server {
       return send(res, 402, { ok: false, error: "HSP 주문이 판매자 기록과 다름" });
     }
     o.delivered = true;
+    // 확인 번호는 추측하기 어렵게 (예약 내역 페이지는 이 번호만 알면 열린다)
+    const confirmation = `${d.name.slice(0, 2).toUpperCase()}-${randomBytes(5).toString("hex").toUpperCase()}`;
+    const base = (d.bookingBaseUrl ?? baseUrl()).replace(/\/+$/, "");
+    const receipt: Receipt = { ...receiptFor(o.sku, confirmation), ...(base && { url: `${base}/booking/${confirmation}` }) };
+    bookings.put({ ...receipt, order_ref: o.orderRef, booked_at: new Date().toISOString() });
     return send(res, 200, {
       ok: true,
       order_ref: o.orderRef,
       payment_id: q.payment_id,
       ...(q.tx_hash && { tx_hash: q.tx_hash }),
       goods: { item: o.sku, ...sampleGoods(o.sku, o.subject), delivered_at: new Date().toISOString() },
-      // 주인 앱 상세 보기용 확인서 (판매자가 만든 값, 견본)
-      receipt: receiptFor(o.sku, `CS-${o.orderRef.slice(-6).toUpperCase()}`),
+      // 주인 앱 상세 보기용 확인서 (판매자가 만든 값, 견본). url = 판매자 홈페이지의 예약 내역
+      receipt,
     });
   }
 
@@ -216,4 +234,58 @@ export async function listenSeller(server: Server, port: number): Promise<string
     server.listen(port, "127.0.0.1", () => resolve());
   });
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+// ─── 판매자 홈페이지의 예약 내역 (데모) ───────────────────────────────────────
+
+type Booking = Receipt & { order_ref: string; booked_at: string };
+
+class BookingStore {
+  private readonly mem = new Map<string, Booking>();
+  constructor(private readonly path?: string) {
+    if (path && existsSync(path)) {
+      for (const line of readFileSync(path, "utf8").split("\n")) {
+        try {
+          const b = JSON.parse(line) as Booking;
+          if (b?.confirmation) this.mem.set(b.confirmation, b);
+        } catch {
+          // 깨진 줄은 건너뛴다
+        }
+      }
+    }
+  }
+  get(confirmation: string) {
+    return this.mem.get(confirmation);
+  }
+  put(b: Booking) {
+    this.mem.set(b.confirmation, b);
+    if (this.path) {
+      mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
+      appendFileSync(this.path, `${JSON.stringify(b)}\n`, { mode: 0o600 });
+    }
+  }
+}
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** 폰에서 여는 예약 내역 한 장. 견본 데이터라 맨 위에 데모 표시를 둔다 */
+function bookingPage(res: ServerResponse, b: Booking | undefined, seller: string): void {
+  const head = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(seller)} 예약 내역</title><style>
+body{margin:0;font:16px/1.5 -apple-system,system-ui,sans-serif;background:#f4f5f7;color:#1c1e21}
+main{max-width:480px;margin:0 auto;padding:20px 16px}
+.brand{font-weight:700;font-size:18px;margin-bottom:12px}.demo{font-size:13px;color:#8a5a00;background:#fff4d6;border-radius:8px;padding:8px 12px;margin-bottom:16px}
+.card{background:#fff;border-radius:14px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.status{display:inline-block;font-size:13px;font-weight:600;color:#0a7a4a;background:#e3f7ee;border-radius:999px;padding:2px 10px}
+h1{font-size:20px;margin:10px 0 4px}.conf{color:#6b7280;font-size:14px;margin-bottom:14px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 16px}dt{color:#6b7280}dd{margin:0;text-align:right;font-weight:500}
+</style></head><body><main><div class="brand">${esc(seller)}</div>
+<div class="demo">해커톤 데모용 판매 사이트예요. 실제 항공사·호텔 예약이 아니에요.</div>`;
+  const body = b
+    ? `<div class="card"><span class="status">예약 확정</span><h1>${esc(b.title)}</h1><div class="conf">예약 번호 ${esc(b.confirmation)}</div><dl>${b.lines
+        .map((l) => `<dt>${esc(l.label)}</dt><dd>${esc(l.value)}</dd>`)
+        .join("")}<dt>예약 일시</dt><dd>${esc(b.booked_at.slice(0, 16).replace("T", " "))}</dd></dl></div>`
+    : `<div class="card"><h1>예약을 찾을 수 없어요</h1><div class="conf">예약 번호를 다시 확인해 주세요.</div></div>`;
+  res.writeHead(b ? 200 : 404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(`${head}${body}</main></body></html>`);
 }

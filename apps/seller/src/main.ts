@@ -51,6 +51,9 @@ const server = createSeller({
   ...(evil && { evil }),
   ...(!evil && (env.COUNTERSIGN_SELLER_CATALOG || env.COUNTERSIGN_SELLER_NAME || "travel-desk") === "travel-desk" && { tasks: TRAVEL_TASKS }),
   publicUrl: () => url,
+  // 예약 내역 페이지: 폰에서 열리도록 주인 API 터널(/shop/<판매자>)을 거친 주소. 없으면 로컬 주소
+  ...(env.COUNTERSIGN_SELLER_BOOKING_URL && { bookingBaseUrl: env.COUNTERSIGN_SELLER_BOOKING_URL }),
+  ...(env.COUNTERSIGN_HOME && { bookingsPath: `${env.COUNTERSIGN_HOME}/bookings/${env.COUNTERSIGN_SELLER_NAME || "travel-desk"}-${env.COUNTERSIGN_SELLER_PORT || 7430}.jsonl` }),
 });
 url = await listenSeller(server, Number(env.COUNTERSIGN_SELLER_PORT || 7430));
 console.log(`countersign-seller: ${url}${evil ? ` (악성 모드: ${evil})` : ""}`);

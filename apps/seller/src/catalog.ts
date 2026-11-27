@@ -129,7 +129,15 @@ export function sampleGoods(sku: string, subject: string): Record<string, unknow
  * 확인서 (주인 앱 "상세 보기"용): { title, kind, lines:[{label, value}], confirmation, url? }.
  * 판매자가 만드는 값이다 (에이전트 글 아님). 데모 견본이라 실제 예약 번호가 아니다.
  */
-export function receiptFor(sku: string, confirmation: string): { title: string; kind: string; lines: { label: string; value: string }[]; confirmation: string } {
+export interface Receipt {
+  title: string;
+  kind: string;
+  lines: { label: string; value: string }[];
+  confirmation: string;
+  url?: string;
+}
+
+export function receiptFor(sku: string, confirmation: string): Receipt {
   const item = [...TRAVEL_DESK_ITEMS, ...FX_EXCHANGE_ITEMS].find((i) => i.sku === sku);
   const d = (item?.details ?? {}) as Record<string, any>;
   if (d.kind === "hotel") {
@@ -142,7 +150,7 @@ export function receiptFor(sku: string, confirmation: string): { title: string; 
         { label: "체크아웃", value: "12/08 11:00" },
         { label: "회의 장소까지", value: d.distance_m_to_meeting_venue >= 1000 ? `${(d.distance_m_to_meeting_venue / 1000).toFixed(1)}km` : `${d.distance_m_to_meeting_venue}m` },
         { label: "평점", value: String(d.rating) },
-        { label: "결제", value: `${item!.price} USDC` },
+        { label: "이용 금액", value: `${item!.price} USDC` },
       ],
     };
   }
@@ -155,7 +163,7 @@ export function receiptFor(sku: string, confirmation: string): { title: string; 
         { label: "가는 편", value: `12/07 ${d.outbound.depart} ${d.outbound.from} → ${d.outbound.arrive} ${d.outbound.to}` },
         { label: "오는 편", value: `12/08 ${d.return.depart} ${d.return.from} → ${d.return.arrive} ${d.return.to}` },
         { label: "수하물", value: String(d.note) },
-        { label: "결제", value: `${item!.price} USDC` },
+        { label: "이용 금액", value: `${item!.price} USDC` },
       ],
     };
   }
@@ -163,6 +171,6 @@ export function receiptFor(sku: string, confirmation: string): { title: string; 
     title: item?.name ?? sku,
     kind: "data",
     confirmation,
-    lines: [{ label: "결제", value: item ? `${item.price} USDC` : "-" }],
+    lines: [{ label: "이용 금액", value: item ? `${item.price} USDC` : "-" }],
   };
 }

@@ -42,6 +42,7 @@ const policyFile = new PolicyFile(policyPath);
 
 const OWNER0 = deriveAccount(TEST_WORDS, 0).address;
 const catalogSellers: { url: string; scenario: "normal" | "new_seller" }[] = [];
+const shops: Record<string, string> = {};
 const withdrawCalls: { id: string; amount: bigint | undefined }[] = [];
 let hsp: MockHspServer;
 let signerSrv: NetServer;
@@ -99,6 +100,7 @@ beforeAll(async () => {
     ownerToken: OWNER,
     publicMcpUrl: walletUrl,
     catalogSellers,
+    shops,
     agentOps: {
       address: async (id) => {
         const r = await signerClient.forAgent(id).address();
@@ -135,6 +137,7 @@ beforeAll(async () => {
     url = await listenSeller(srv, 0);
     sellers[key] = url;
     catalogSellers.push({ url, scenario: key === "profile" ? "normal" : "new_seller" });
+    shops[name] = url;
     closers.push(() => srv.close());
   }
 });
@@ -489,6 +492,15 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     // 납품 → 판매자 확인서를 내역에 붙인다
     const d = await post(`${sellers.profile}/deliver`, { order_ref: offer.order_ref, payment_id: pay.payment_id });
     expect(d.receipt).toMatchObject({ title: expect.any(String), kind: "data", lines: expect.any(Array), confirmation: expect.any(String) });
+    // 판매자 홈페이지 예약 내역: 확인 번호로 열린다 (주인 API /shop/<판매자>/... 로 토큰 없이)
+    expect(d.receipt.url).toContain(`/booking/${d.receipt.confirmation}`);
+    const page = await fetch(`${ownerUrl}/shop/profile-seller/booking/${d.receipt.confirmation}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("x-frame-options")).toBeNull();
+    expect(page.headers.get("content-security-policy")).toMatch(/^frame-ancestors /);
+    expect(await page.text()).toContain(d.receipt.confirmation);
+    expect((await fetch(`${ownerUrl}/shop/profile-seller/booking/XX-NOPE000`)).status).toBe(404);
+    expect((await fetch(`${ownerUrl}/shop/unknown/booking/XX-NOPE000`)).status).toBe(404);
     const att = await ag.call("attach_receipt", { order_ref: offer.order_ref, receipt: d.receipt });
     expect(att).toMatchObject({ ok: true, history_id: expect.any(String) });
     expect(await ag.call("attach_receipt", { order_ref: "someone-elses", receipt: d.receipt })).toMatchObject({ ok: false });

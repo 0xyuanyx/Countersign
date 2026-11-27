@@ -81,6 +81,8 @@ export interface OwnerApiDeps {
       | { ok: false; code: string; reason: string; next_action?: string }
     >;
   };
+  /** 예약 내역 페이지를 넘겨 줄 판매자: 이름 → 로컬 주소 (GET /shop/<이름>/booking/<번호>) */
+  shops?: Record<string, string>;
   /** 맡기기 추천 칩용 판매자 목록 (없으면 GET /api/catalog는 빈 목록) */
   catalogSellers?: CatalogSource[];
   /** 새 에이전트 정책의 기본값 (2번 이상 계정). 없으면 1번 정책을 복사 */
@@ -477,6 +479,25 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
     }
     if (req.method === "OPTIONS") return void res.writeHead(204).end();
+    // 판매자 홈페이지의 예약 내역 (폰 브라우저가 여는 링크라 토큰이 없다). 예약 번호 페이지 GET만 판매 서버로 넘긴다
+    const shop = /^\/shop\/([a-z0-9-]{1,40})\/booking\/([A-Za-z0-9-]{6,40})$/.exec(new URL(req.url ?? "/", "http://x").pathname);
+    if (shop && req.method === "GET") {
+      const target = d.shops?.[shop[1]!];
+      if (!target) return send(res, 404, { ok: false, error: "없는 판매자" });
+      try {
+        const r = await fetch(`${target}/booking/${shop[2]}`, { signal: AbortSignal.timeout(5000) });
+        // 주인 앱이 iframe으로 연다: X-Frame-Options는 보내지 않고, 앱 주소만 감쌀 수 있게 frame-ancestors로 제한
+        const ancestors = [...origins].filter((o) => o.startsWith("https://")).join(" ") || "'none'";
+        res.writeHead(r.status, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": `frame-ancestors ${ancestors}`,
+        });
+        return void res.end(await r.text());
+      } catch {
+        return send(res, 502, { ok: false, error: "판매 서버에 닿지 않음" });
+      }
+    }
     if (d.requireTokenAll && !authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
 
     const url = new URL(req.url ?? "/", "http://127.0.0.1");

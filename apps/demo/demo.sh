@@ -24,6 +24,9 @@ export COUNTERSIGN_HSP_MERCHANT_NAME="${COUNTERSIGN_HSP_MERCHANT_NAME:-Countersi
 SELLER_PAY_TO="0x928CED58e2b79aA60ACd3Df2F3cA2037C92E1978"   # travel-desk (#901)
 FX_PAY_TO="0x36C4d4C2026C4814FEBf98759d1B97E2B201D4Bb"     # fx-exchange (#902, 처음 보는 판매자 데모)
 logs="$COUNTERSIGN_HOME/logs"; pids="$COUNTERSIGN_HOME/demo.pids"
+# 폰에서 여는 주소의 기준 (ngrok 고정 주소 → 주인 API). 예약 내역 링크는 <기준>/shop/<판매자>/booking/<번호>
+NGROKFILE="$HOME/.config/countersign/ngrok.url"
+PUBLIC_BASE="${COUNTERSIGN_PUBLIC_URL:-$( [ -f "$NGROKFILE" ] && cat "$NGROKFILE" || echo http://127.0.0.1:7420 )}"
 
 start() { # 이름 명령...
   local name="$1"; shift
@@ -42,8 +45,8 @@ case "${1:-}" in
     start signer "$tsx" "$root/packages/signer/src/main.ts"
     for _ in $(seq 1 50); do [ -S "$COUNTERSIGN_HOME/signer.sock" ] && break; sleep 0.2; done
     [ -S "$COUNTERSIGN_HOME/signer.sock" ] || { echo "signer 시작 실패: $logs/signer.log" >&2; exit 1; }
-    COUNTERSIGN_SELLER_PAY_TO=$SELLER_PAY_TO COUNTERSIGN_SELLER_NAME=travel-desk COUNTERSIGN_SELLER_PORT=7430 start seller "$tsx" "$root/apps/seller/src/main.ts"
-    COUNTERSIGN_SELLER_PAY_TO=$FX_PAY_TO COUNTERSIGN_SELLER_NAME=fx-exchange COUNTERSIGN_SELLER_PORT=7435 start fx-exchange "$tsx" "$root/apps/seller/src/main.ts"
+    COUNTERSIGN_SELLER_PAY_TO=$SELLER_PAY_TO COUNTERSIGN_SELLER_NAME=travel-desk COUNTERSIGN_SELLER_PORT=7430 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/travel-desk" start seller "$tsx" "$root/apps/seller/src/main.ts"
+    COUNTERSIGN_SELLER_PAY_TO=$FX_PAY_TO COUNTERSIGN_SELLER_NAME=fx-exchange COUNTERSIGN_SELLER_PORT=7435 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/fx-exchange" start fx-exchange "$tsx" "$root/apps/seller/src/main.ts"
     port=7431
     for m in payee amount chain inject; do
       # 악성 판매자는 travel-desk 이름을 사칭한다 (받는 주소·금액·체인은 HSP 주문에서 바꿔치기)
