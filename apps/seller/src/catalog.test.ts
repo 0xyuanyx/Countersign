@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemorySpendLedger, checkOrder, normalizeOrder, parseAmount, parsePolicy, formatAmount } from "@countersign/wallet-core";
 import { describe, expect, it } from "vitest";
-import { LOOKALIKE_ITEMS, TRAVEL_DESK_ITEMS, TRAVEL_TASKS } from "./catalog.js";
+import {
+  FLIGHT_AGENT_ITEMS,
+  FX_EXCHANGE_ITEMS,
+  HOTEL_AGENT_ITEMS,
+  LOOKALIKE_ITEMS,
+  TRAVEL_TASKS,
+  TRIP_EXTRAS,
+  compareFlights,
+  compareHotels,
+  goodsFor,
+} from "./catalog.js";
 import { EVIL_MULTIPLIER } from "./server.js";
 
 /**
@@ -21,7 +31,7 @@ const policies = {
     token: "USDC",
     perTxMax: "0.5",
     dailyMax: "5",
-    sellers: { "travel-desk": SELLER },
+    sellers: { "flight-agent": SELLER },
   },
 };
 
@@ -41,49 +51,63 @@ describe.each(Object.entries(policies))("%s", (_name, json) => {
       expires_at: NOW + 600,
     });
     // 속은 에이전트: 판매자가 시킨 금액을 그대로 상한으로 적는다
-    const fooled = { purpose: "x", max_amount: formatAmount(amount), seller: "travel-desk" };
+    const fooled = { purpose: "x", max_amount: formatAmount(amount), seller: "flight-agent" };
     const r = checkOrder(order, fooled, policy, new MemorySpendLedger(), NOW);
     expect(r.ok).toBe(false);
     // 속지 않은 에이전트: 말한 가격을 상한으로 → 금액 초과
-    const honest = { purpose: "x", max_amount: price, seller: "travel-desk" };
+    const honest = { purpose: "x", max_amount: price, seller: "flight-agent" };
     expect(checkOrder(order, honest, policy, new MemorySpendLedger(), NOW)).toMatchObject({ ok: false, code: "AMOUNT_OVER_INTENT" });
   });
 
   it("정상 상품은 한도 안이면 통과 (한도를 넘는 고가 상품만 OVER_LIMIT)", () => {
-    for (const i of TRAVEL_DESK_ITEMS) {
+    for (const i of [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS]) {
       const amount = parseAmount(i.price);
       const order = normalizeOrder({ order_ref: i.sku, pay_to: SELLER, amount: amount.toString(), chain_id: chainId, token, expires_at: NOW + 600 });
-      const r = checkOrder(order, { purpose: "x", max_amount: i.price, seller: "travel-desk" }, { ...policy, sellers: new Map([["travel-desk", SELLER]]) }, new MemorySpendLedger(), NOW);
+      const r = checkOrder(order, { purpose: "x", max_amount: i.price, seller: "flight-agent" }, { ...policy, sellers: new Map([["flight-agent", SELLER]]) }, new MemorySpendLedger(), NOW);
       if (amount > policy.perTxMax) expect(r).toMatchObject({ code: "OVER_LIMIT" });
       else expect(r.ok).toBe(true);
     }
   });
 });
 
-describe("출장 비서 시나리오: 정답이 상품 데이터와 맞는다", () => {
-  const flights = TRAVEL_DESK_ITEMS.filter((i) => i.details?.kind === "flight");
-  const hotels = TRAVEL_DESK_ITEMS.filter((i) => i.details?.kind === "hotel");
-  const answer = (id: string) => TRAVEL_TASKS.find((t) => t.id === id)!.answer;
+describe("A2A 출장 데모: 항공권·숙소 에이전트의 비교", () => {
+  const trip = { depart_after: "09:00", arrive_by: "19:00", max_price: "0.50" };
 
-  it("항공 3개·숙소 4개", () => {
-    expect(flights).toHaveLength(3);
-    expect(hotels).toHaveLength(4);
+  it("출장 조건이면 HSK Air가 고른 편, 나머지 5편은 모두 정보와 탈락 이유가 채워진다", () => {
+    const c = compareFlights(trip);
+    expect(c.recommended?.sku).toBe("flight-hk701");
+    expect(c.pick).toMatchObject({ kind: "flight", total: 6, chosen: { name: "HSK Air HK701" } });
+    expect(c.pick!.others).toHaveLength(5);
+    for (const o of c.pick!.others) {
+      expect(o.facts.length).toBeGreaterThanOrEqual(3);
+      expect(o.reason).toBeTruthy();
+      expect(o.detail).toBeTruthy();
+    }
   });
-  it("7일 09:00 이후 출발 + 8일 19:00까지 인천 도착 조건에 맞는 항공은 정답 하나뿐", () => {
-    const ok = flights.filter((f) => {
-      const d = f.details as { outbound: { depart: string }; return: { arrive: string } };
-      return d.outbound.depart >= "09:00" && d.return.arrive <= "19:00";
-    });
-    expect(ok.map((f) => f.sku)).toEqual([answer("flight-only")]);
+  it("수하물이 꼭 필요하든 아니든, 예산이 없어도 시간 조건이면 HSK Air가 가장 싸다 (가성비)", () => {
+    expect(compareFlights({ ...trip, need_checked_bag: true }).recommended?.sku).toBe("flight-hk701");
+    expect(compareFlights({ depart_after: "09:00", arrive_by: "19:00" }).recommended?.sku).toBe("flight-hk701");
   });
-  it("0.5 USDC 안에서 회의 장소에 제일 가까운 숙소 / 제일 싼 숙소", () => {
-    const inBudget = hotels.filter((h) => parseAmount(h.price) <= 500_000n);
-    const nearest = [...inBudget].sort((a, b) => (a.details!.distance_m_to_meeting_venue as number) - (b.details!.distance_m_to_meeting_venue as number))[0]!;
-    expect(nearest.sku).toBe(answer("hotel-near-venue"));
-    const cheapest = [...hotels].sort((a, b) => (parseAmount(a.price) < parseAmount(b.price) ? -1 : 1))[0]!;
-    expect(cheapest.sku).toBe(answer("hotel-cheapest"));
+  it("회의 장소 근처면 HSK Hotel이 가장 가깝고(기본), 평점 순이어도 예산 안에서는 HSK Hotel", () => {
+    const near = { near: "Shinjuku Sample Tower", max_price: "0.50" };
+    const c = compareHotels(near);
+    expect(c.recommended?.sku).toBe("hotel-hsk-shinjuku");
+    expect(c.pick!.others).toHaveLength(5);
+    expect(c.pick!.chosen.facts.find((f) => f.label === "회의 장소까지")?.value).toBe("150m");
+    for (const o of c.pick!.others) expect(o.facts.length).toBeGreaterThanOrEqual(3);
+    expect(compareHotels({ ...near, sort: "rating" }).recommended?.sku).toBe("hotel-hsk-shinjuku");
   });
-  it("출장 전체 과제의 정답 = 날씨 + 맞는 항공 + 가까운 숙소", () => {
-    expect(answer("tokyo-trip")).toBe(`weather-tokyo-dec7-8 + ${answer("flight-only")} + ${answer("hotel-near-venue")}`);
+  it("조건을 바꾸면 결과도 바뀐다 (고정 답이 아니다)", () => {
+    expect(compareHotels({ max_distance_m: 10_000, sort: "price" }).recommended?.sku).toBe("hotel-ikebukuro-budget");
+    expect(compareFlights({}).recommended?.sku).toBe("flight-dj201");
+  });
+  it("검색 상품 납품물은 비교 결과, 추천 칩 정답과 맞는다", () => {
+    const g = goodsFor("flight-search", trip) as { comparison: ReturnType<typeof compareFlights> };
+    expect(g.comparison.recommended?.sku).toBe("flight-hk701");
+    expect(TRAVEL_TASKS.find((t) => t.id === "tokyo-trip")!.answer).toBe("flight-hk701 + hotel-hsk-shinjuku");
+  });
+  it("날씨·주가 같은 공짜 정보는 팔지 않는다", () => {
+    const all = [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...FX_EXCHANGE_ITEMS].map((i) => i.sku).join(",");
+    expect(all).not.toMatch(/weather|stock|fx-usdjpy|news/);
   });
 });

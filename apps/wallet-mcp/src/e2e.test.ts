@@ -167,7 +167,7 @@ describe("E2E: 구매 → 결제 → 납품", () => {
 
     const d = await post(`${s.url}/deliver`, { order_ref: offer.order_ref, payment_id: pay.json.payment_id });
     expect(d.status).toBe(200);
-    expect(d.json.goods.subject).toBe("vitalik.eth");
+    expect(d.json.goods.item).toBeTruthy();
     expect((await post(`${s.url}/deliver`, { order_ref: offer.order_ref, payment_id: pay.json.payment_id })).status).toBe(409);
 
     // 같은 주문을 또 결제하라고 해도 거부

@@ -10,74 +10,100 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { taskPrompt } from "./prompt.js";
 
 /**
- * 맡긴 일 실행기: 주인이 폰에서 맡긴 일을 받아(next_task) 에이전트 CLI(Claude Code `claude -p`, 또는 Codex `codex exec`)로
- * 실제로 처리하게 한다. 에이전트는 이 에이전트 연결의 지갑 MCP로만 결제한다 (키·정책은 지갑 쪽에 있다).
+ * 맡긴 일 실행기: 주인이 폰에서 맡긴 일을 받아(next_task) 에이전트 CLI(Codex `codex exec` 또는 Claude Code `claude -p`)로
+ * 실제로 처리하게 한다. 에이전트는 그 에이전트 연결의 지갑 MCP로만 결제한다 (키·정책은 지갑 쪽에 있다).
  *
- *   node_modules/.bin/tsx apps/runner/src/main.ts <에이전트 이름 또는 id> [--cli claude|codex]
+ *   node_modules/.bin/tsx apps/runner/src/main.ts --all [--cli codex|claude]       # 연결된 에이전트 전부 (demo.sh가 켠다)
+ *   node_modules/.bin/tsx apps/runner/src/main.ts <에이전트 이름 또는 id> [--cli …]  # 하나만
  *
- * - 주인 API(COUNTERSIGN_OWNER_API, 기본 http://127.0.0.1:7420)에 주인 토큰(~/.countersign/owner.token)으로
- *   그 에이전트의 실행기 주소를 받는다. 앱에 보이는 연결 주소는 그대로 둔다.
- * - 10초마다 next_task를 확인하고, 일이 있으면 CLI를 한 번 돌린다 (최대 15분). CLI가 finish_task를 안 부르면 실행기가 실패로 보고한다.
+ * - 주인 API(COUNTERSIGN_OWNER_API, 기본 http://127.0.0.1:7420)에 주인 토큰으로 에이전트마다 실행기 전용 주소를 받는다.
+ * - 에이전트마다 10초마다 next_task를 확인한다. 새 일, 또는 주인 승인이 나서 이어서 할 일이 있으면 CLI를 한 번 돌린다 (최대 15분).
+ * - CLI가 끝났는데 일이 아직 진행 중이면: 주인 승인 대기 중이면 그대로 둔다 (승인 나면 next_task가 다시 준다), 아니면 실패로 남긴다.
  * - 토큰·주소는 출력하지 않는다.
  */
 const args = process.argv.slice(2);
-const who = args.find((a) => !a.startsWith("--"));
-const cli = (args.includes("--cli") ? args[args.indexOf("--cli") + 1] : process.env.COUNTERSIGN_RUNNER_CLI) || "claude";
-if (!who || (cli !== "claude" && cli !== "codex")) {
-  console.error("사용법: tsx apps/runner/src/main.ts <에이전트 이름 또는 id> [--cli claude|codex]");
+const all = args.includes("--all");
+const who = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--cli");
+const cli = (args.includes("--cli") ? args[args.indexOf("--cli") + 1] : process.env.COUNTERSIGN_RUNNER_CLI) || "codex";
+if ((!who && !all) || (cli !== "claude" && cli !== "codex")) {
+  console.error("사용법: tsx apps/runner/src/main.ts (--all | <에이전트 이름 또는 id>) [--cli codex|claude]");
   process.exit(1);
 }
 const api = (process.env.COUNTERSIGN_OWNER_API || "http://127.0.0.1:7420").replace(/\/+$/, "");
 // 상태 폴더: COUNTERSIGN_HOME → 없으면 demo.sh와 같은 저장소 .countersign → ~/.countersign
 const repoHome = join(fileURLToPath(new URL("../../..", import.meta.url)), ".countersign");
 const home = process.env.COUNTERSIGN_HOME || (existsSync(join(repoHome, "owner.token")) ? repoHome : undefined);
-const ownerToken = process.env.COUNTERSIGN_OWNER_TOKEN || readFileSync(statePaths(home ? { COUNTERSIGN_HOME: home } : process.env).ownerToken, "utf8").trim();
-const auth = { Authorization: `Bearer ${ownerToken}`, "Content-Type": "application/json" };
+const tokenPath = statePaths(home ? { COUNTERSIGN_HOME: home } : process.env).ownerToken;
+/** 주인 토큰은 매번 다시 읽는다 (토큰을 바꿔도 실행기를 다시 켤 필요 없게) */
+const auth = () => ({
+  Authorization: `Bearer ${process.env.COUNTERSIGN_OWNER_TOKEN || readFileSync(tokenPath, "utf8").trim()}`,
+  "Content-Type": "application/json",
+});
 const POLL_MS = Number(process.env.COUNTERSIGN_RUNNER_POLL_MS || 10_000);
 const TASK_TIMEOUT_MS = 15 * 60_000;
 
-const agents = ((await (await fetch(`${api}/api/agents`, { headers: auth })).json()) as { agents?: { id: string; name: string; active: boolean }[] }).agents ?? [];
-const agent = agents.find((a) => (a.id === who || a.name === who) && a.active);
-if (!agent) {
-  console.error(`살아 있는 에이전트 "${who}"를 찾지 못함 (앱의 에이전트 이름이나 id)`);
-  process.exit(1);
+type AgentRow = { id: string; name: string; active: boolean };
+interface Worker {
+  agent: AgentRow;
+  call: (name: string, a?: Record<string, unknown>) => Promise<Record<string, any>>;
+  mcpConfig: string;
+  url: string;
+  busy: boolean;
 }
-const r = await fetch(`${api}/api/agents/${agent.id}/runner`, { method: "POST", headers: auth, body: "{}" });
-if (!r.ok) {
-  console.error(`실행기 주소를 받지 못함 (HTTP ${r.status})`);
-  process.exit(1);
-}
-const { url } = (await r.json()) as { url: string };
-
-const client = new Client({ name: `countersign-runner-${agent.name}`, version: "0" });
-await client.connect(new StreamableHTTPClientTransport(new URL(url)));
-const call = async (name: string, a: Record<string, unknown> = {}) => {
-  const res = await client.callTool({ name, arguments: a });
-  return JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, any>;
-};
-
-// CLI용 MCP 설정 (토큰이 든 주소라 0600 임시 폴더에 두고 끝나면 지운다)
+const workers = new Map<string, Worker>();
 const dir = mkdtempSync(join(tmpdir(), "cs-runner-"));
-const mcpConfig = join(dir, "mcp.json");
-writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { countersign: { type: "http", url } } }), { mode: 0o600 });
 const cleanup = () => rmSync(dir, { recursive: true, force: true });
 process.on("SIGINT", () => (cleanup(), process.exit(0)));
 process.on("SIGTERM", () => (cleanup(), process.exit(0)));
 
-console.log(`countersign-runner: ${agent.name} 의 맡긴 일을 기다리는 중 (${cli}, ${POLL_MS / 1000}초마다)`);
+async function listAgents(): Promise<AgentRow[]> {
+  const r = await fetch(`${api}/api/agents`, { headers: auth() });
+  return (((await r.json()) as { agents?: AgentRow[] }).agents ?? []).filter((a) => a.active);
+}
 
-function runCli(prompt: string): Promise<number> {
+async function startWorker(agent: AgentRow): Promise<Worker | undefined> {
+  const r = await fetch(`${api}/api/agents/${agent.id}/runner`, { method: "POST", headers: auth(), body: "{}" });
+  if (!r.ok) return undefined;
+  const { url } = (await r.json()) as { url: string };
+  const client = new Client({ name: `countersign-runner-${agent.name}`, version: "0" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+  const call = async (name: string, a: Record<string, unknown> = {}) => {
+    const res = await client.callTool({ name, arguments: a });
+    return JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, any>;
+  };
+  // CLI용 MCP 설정 (토큰이 든 주소라 0600 임시 폴더에 두고 끝나면 지운다)
+  const mcpConfig = join(dir, `${agent.id}.json`);
+  writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { countersign: { type: "http", url } } }), { mode: 0o600 });
+  console.log(`countersign-runner: ${agent.name} 연결 (${cli})`);
+  return { agent, call, mcpConfig, url, busy: false };
+}
+
+function runCli(w: Worker, prompt: string): Promise<number> {
   const [cmd, cmdArgs] =
     cli === "claude"
       ? [
           "claude",
-          ["-p", prompt, "--mcp-config", mcpConfig, "--strict-mcp-config", "--allowedTools", "mcp__countersign__pay_order", "mcp__countersign__get_policy", "mcp__countersign__get_balance", "mcp__countersign__get_history", "mcp__countersign__finish_task", "Bash(curl:*)", "Bash(sleep:*)"],
+          [
+            "-p",
+            prompt,
+            "--mcp-config",
+            w.mcpConfig,
+            "--strict-mcp-config",
+            "--allowedTools",
+            "mcp__countersign",
+            "Bash(curl:*)",
+            "Bash(sleep:*)",
+            // 공짜 정보(날씨 등)는 에이전트가 직접 찾는다
+            "WebSearch",
+            "WebFetch",
+          ],
         ]
       : [
           "codex",
           [
             "exec",
             "--skip-git-repo-check",
+            "--search",
             "-s",
             "workspace-write",
             "-c",
@@ -86,7 +112,7 @@ function runCli(prompt: string): Promise<number> {
             "-c",
             "mcp_servers.countersign.enabled=false",
             "-c",
-            `mcp_servers.cs_runner.url="${url}"`,
+            `mcp_servers.cs_runner.url="${w.url}"`,
             // 지갑 도구 호출 승인: 결제 판단은 지갑과 주인(폰 승인)이 한다
             "-c",
             'mcp_servers.cs_runner.default_tools_approval_mode="approve"',
@@ -101,21 +127,44 @@ function runCli(prompt: string): Promise<number> {
   });
 }
 
+async function tick(w: Worker): Promise<void> {
+  if (w.busy) return;
+  const next = await w.call("next_task");
+  if (!next.task) return;
+  w.busy = true;
+  const task = next.task as { id: string; text: string; max_amount: string };
+  try {
+    console.log(`\n▶ ${w.agent.name} ${next.resume ? "이어서" : "시작"} ${task.id}: ${task.text.slice(0, 80)}`);
+    const code = await runCli(w, taskPrompt(task, String(next.how_to ?? ""), next.resume));
+    // 에이전트가 보고 없이 끝났을 때: 주인 승인 대기면 그대로 두고, 아니면 실패로 남긴다
+    const q = (p: string) => fetch(`${api}${p}`, { headers: auth() }).then((r) => r.json() as Promise<any>);
+    const st = ((await q(`/api/tasks?agentId=${w.agent.id}`)).tasks ?? []).find((t: { id: string }) => t.id === task.id)?.status;
+    const waiting = ((await q(`/api/requests?status=pending&agentId=${w.agent.id}`)).requests ?? []).some((r: { task_id?: string }) => r.task_id === task.id);
+    if ((st === "open" || st === "working") && !waiting) {
+      await w.call("finish_task", { task_id: task.id, status: "failed", note: `에이전트가 보고 없이 끝남 (종료 코드 ${code})` });
+    }
+    console.log(`■ ${w.agent.name} ${task.id}: ${waiting ? "주인 승인 대기 (승인되면 이어서)" : (st ?? "?")}`);
+  } finally {
+    w.busy = false;
+  }
+}
+
+console.log(`countersign-runner: ${all ? "연결된 에이전트 전부" : who}의 맡긴 일을 기다리는 중 (${cli}, ${POLL_MS / 1000}초마다)`);
 for (;;) {
   try {
-    const next = await call("next_task");
-    if (next.task) {
-      const task = next.task as { id: string; text: string; max_amount: string };
-      console.log(`\n▶ 일 시작 ${task.id}: ${task.text}`);
-      const code = await runCli(taskPrompt(task));
-      // 에이전트가 보고를 안 하고 끝났으면 실행기가 실패로 남긴다 (이미 보고했으면 finish_task가 상태만 덮지 않게 확인)
-      const tasks = ((await (await fetch(`${api}/api/tasks?agentId=${agent.id}`, { headers: auth })).json()) as { tasks?: { id: string; status: string }[] }).tasks ?? [];
-      const st = tasks.find((t) => t.id === task.id)?.status;
-      if (st === "open" || st === "working") {
-        await call("finish_task", { task_id: task.id, status: "failed", note: `에이전트가 보고 없이 끝남 (종료 코드 ${code})` });
+    const agents = (await listAgents()).filter((a) => all || a.id === who || a.name === who);
+    if (!all && agents.length === 0) console.error(`살아 있는 에이전트 "${who}"를 찾지 못함`);
+    for (const a of agents) {
+      if (!workers.has(a.id)) {
+        const w = await startWorker(a).catch(() => undefined);
+        if (w) workers.set(a.id, w);
       }
-      console.log(`■ 일 끝 ${task.id}: ${st ?? "?"}`);
+      const w = workers.get(a.id);
+      // 에이전트끼리는 동시에 돈다 (한 에이전트 안에서는 한 번에 일 하나)
+      if (w) void tick(w).catch((e) => console.error(`${a.name}: ${e instanceof Error ? e.message.split("\n")[0] : "오류"}`));
     }
+    // 끊긴 에이전트는 내려놓는다
+    for (const id of [...workers.keys()]) if (!agents.some((a) => a.id === id)) workers.delete(id);
   } catch (e) {
     console.error(`실행기 오류: ${e instanceof Error ? e.message.split("\n")[0] : "알 수 없음"}`);
   }

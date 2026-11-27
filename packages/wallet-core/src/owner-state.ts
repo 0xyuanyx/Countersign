@@ -199,6 +199,19 @@ export const TaskResultSchema = z
         advice: z.object({ clothing: z.string().max(300), umbrella: z.boolean(), note: z.string().max(300).optional() }),
       })
       .optional(),
+    /** 사 온 데이터 표 (시세·리포트 등): 판매자 납품물의 행을 옮긴다 */
+    data: z
+      .array(
+        z.object({
+          title: z.string().max(120),
+          rows: z.array(z.object({ name: z.string().max(80), value: z.string().max(80), note: z.string().max(200).optional() })).max(30),
+          source: z.string().max(80).optional(),
+          order_ref: z.string().max(200).optional(),
+          history_id: z.string().max(64).optional(),
+        }),
+      )
+      .max(10)
+      .optional(),
     /** 항목마다 고른 것 1개 + 안 고른 후보와 이유 */
     picks: z
       .array(

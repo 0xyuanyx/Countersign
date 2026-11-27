@@ -8,7 +8,7 @@ import { EVIL_MODES, createSeller, listenSeller, type EvilMode } from "./server.
  * 판매 서버 실행 (키 없음):
  *   COUNTERSIGN_SELLER_PAY_TO=0x... COUNTERSIGN_HSP_MCP_URL=http://127.0.0.1:7410/mcp pnpm --filter @countersign/seller start
  * 악성 판매자: COUNTERSIGN_SELLER_EVIL=payee|amount|chain|inject
- * 그 밖: COUNTERSIGN_SELLER_NAME (기본 travel-desk), COUNTERSIGN_SELLER_PORT (기본 7430), COUNTERSIGN_PAY_CHAIN_ID (기본 11155111 Ethereum Sepolia, HSK 테스트넷은 133)
+ * 그 밖: COUNTERSIGN_SELLER_NAME (기본 flight-agent), COUNTERSIGN_SELLER_PORT (기본 7430), COUNTERSIGN_PAY_CHAIN_ID (기본 11155111 Ethereum Sepolia, HSK 테스트넷은 133)
  */
 const env = process.env;
 const payToRaw = env.COUNTERSIGN_SELLER_PAY_TO;
@@ -42,18 +42,19 @@ if (KNOWN_USDC[hspConfig.payChainId] && token.toLowerCase() !== KNOWN_USDC[hspCo
 let url = "";
 const server = createSeller({
   hsp,
-  name: env.COUNTERSIGN_SELLER_NAME || "travel-desk",
+  name: env.COUNTERSIGN_SELLER_NAME || "flight-agent",
   payTo: getAddress(payToRaw),
   chainId: hspConfig.payChainId,
   token,
-  // 상품 목록: COUNTERSIGN_SELLER_CATALOG = travel-desk(기본) | fx-exchange | lookalike(악성 판매자용)
+  // 상품 목록: COUNTERSIGN_SELLER_CATALOG = flight-agent(기본) | hotel-agent | trip-extras | fx-exchange | lookalike(악성 판매자용)
   catalog: catalogFor(env.COUNTERSIGN_SELLER_CATALOG || (evil ? "lookalike" : env.COUNTERSIGN_SELLER_NAME)),
   ...(evil && { evil }),
-  ...(!evil && (env.COUNTERSIGN_SELLER_CATALOG || env.COUNTERSIGN_SELLER_NAME || "travel-desk") === "travel-desk" && { tasks: TRAVEL_TASKS }),
+  // 추천 칩(조건형 부탁)은 항공권 에이전트가 대표로 알려 준다 (앱에는 시나리오가 없다)
+  ...(!evil && (env.COUNTERSIGN_SELLER_CATALOG || env.COUNTERSIGN_SELLER_NAME || "flight-agent") === "flight-agent" && { tasks: TRAVEL_TASKS }),
   publicUrl: () => url,
   // 예약 내역 페이지: 폰에서 열리도록 주인 API 터널(/shop/<판매자>)을 거친 주소. 없으면 로컬 주소
   ...(env.COUNTERSIGN_SELLER_BOOKING_URL && { bookingBaseUrl: env.COUNTERSIGN_SELLER_BOOKING_URL }),
-  ...(env.COUNTERSIGN_HOME && { bookingsPath: `${env.COUNTERSIGN_HOME}/bookings/${env.COUNTERSIGN_SELLER_NAME || "travel-desk"}-${env.COUNTERSIGN_SELLER_PORT || 7430}.jsonl` }),
+  ...(env.COUNTERSIGN_HOME && { bookingsPath: `${env.COUNTERSIGN_HOME}/bookings/${env.COUNTERSIGN_SELLER_NAME || "flight-agent"}-${env.COUNTERSIGN_SELLER_PORT || 7430}.jsonl` }),
 });
 url = await listenSeller(server, Number(env.COUNTERSIGN_SELLER_PORT || 7430));
 console.log(`countersign-seller: ${url}${evil ? ` (악성 모드: ${evil})` : ""}`);

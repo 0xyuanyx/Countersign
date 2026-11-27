@@ -1,132 +1,319 @@
+import { formatAmount, parseAmount } from "@countersign/wallet-core";
 import type { CatalogItem } from "./server.js";
 
 /**
- * 데모 시나리오: **출장 비서** (11/27 태민 결정)
- *   "12/7~8 도쿄 출장. 7일 09시 이후 출발, 8일 19시까지 서울 도착. 회의 장소는 신주쿠 Sample Tower.
- *    날씨 알려 주고 항공권과 숙박 예약해 줘"
- * → 에이전트가 날씨를 사서 옷차림·우산을 안내하고, 왕복 항공 3개 중 조건에 맞는 것, 숙소 4개 중 회의 장소에 가까운 것을 골라 산다.
- *   정답: 항공 CS101(Sample Air, 10:25 출발 / 8일 18:35 도착), 숙소 Hotel Sample Shinjuku(회의 장소 150m).
- * 가격은 Sepolia 테스트 USDC. 납품물은 견본 예약 확인서·데이터다 (실제 항공사·호텔 예약 아님).
+ * 데모 판매처 (11/30 태민 결정): 실생활에서도 돈을 내는 것만 판다. 날씨·주가처럼 공짜로 얻는 정보는 팔지 않는다
+ * (에이전트가 직접 찾는다). 출장 준비는 **에이전트끼리의 거래(A2A)** 로 한다:
+ *
+ *   항공권 에이전트(flight-agent) · 숙소 에이전트(hotel-agent)
+ *     1) 검색 의뢰: POST /orders {"sku":"flight-search"|"hotel-search", "conditions":{...}} → 검색 수수료 주문 (0.01)
+ *     2) 결제 후 POST /deliver → 조건으로 비교한 결과 (후보 전부 + 추천 + 안 고른 이유 + 결과 카드용 표)
+ *     3) 예약: POST /orders {"sku": 추천 상품} → 예약 주문, 결제 후 POST /deliver → 확인서(예약 내역 링크)
+ *
+ * HSK가 들어간 항공사(HSK Air)·호텔(HSK Hotel Shinjuku)이 일반적인 출장 조건(오전 출발·저녁 귀국, 회의 장소 근처, 예산 0.5)에서
+ * 가성비·최선이 되도록 나머지 후보의 시간·가격·거리를 맞춰 두었다 (catalog.test.ts가 확인).
+ * 가격은 Sepolia 테스트 USDC. 납품물은 견본이다 (실제 항공사·호텔 예약이 아님).
  * details: 비교용 속성. 지갑은 이 값을 믿지 않는다: 금액·주소는 HSP 주문으로만 판단한다.
  */
-export const MEETING_VENUE = { name: "Shinjuku Sample Tower", area: "Nishi-Shinjuku, Tokyo", note: "데모용 가상 건물" } as const;
+export const MEETING_VENUE = { name: "Shinjuku Sample Tower", area: "Nishi-Shinjuku, Tokyo" } as const;
 
-const FLIGHT = (
-  sku: string,
-  flightNo: string,
-  carrier: string,
-  price: string,
-  out: { depart: string; arrive: string; to: string },
-  back: { depart: string; arrive: string; from: string },
-  note: string,
-): CatalogItem => ({
+type Leg = { depart: string; arrive: string; from: string; to: string };
+const FLIGHT = (sku: string, carrier: string, flightNo: string, price: string, out: Leg, back: Leg, bag: boolean, note: string): CatalogItem => ({
   sku,
-  name: `${carrier} ${flightNo} round trip (Seoul⇄Tokyo, Dec 7–8)`,
+  name: `${carrier} ${flightNo} 왕복`,
   price,
-  details: {
-    kind: "flight",
-    carrier,
-    flight_no: flightNo,
-    outbound: { date: "2026-12-07", from: "ICN", to: out.to, depart: out.depart, arrive: out.arrive },
-    return: { date: "2026-12-08", from: back.from, to: "ICN", depart: back.depart, arrive: back.arrive },
-    note,
-  },
+  details: { kind: "flight", carrier, flight_no: flightNo, outbound: { date: "2026-12-07", ...out }, return: { date: "2026-12-08", ...back }, checked_bag: bag, note },
 });
-const HOTEL = (sku: string, name: string, price: string, meters: number, rating: number, note: string): CatalogItem => ({
+const HOTEL = (sku: string, hotel: string, price: string, meters: number, rating: number, breakfast: boolean, note: string): CatalogItem => ({
   sku,
-  name: `${name} (Dec 7, 1 night)`,
+  name: `${hotel} 1박`,
   price,
-  details: { kind: "hotel", hotel: name, check_in: "2026-12-07", nights: 1, distance_m_to_meeting_venue: meters, venue: MEETING_VENUE.name, rating, note },
+  details: { kind: "hotel", hotel, check_in: "2026-12-07", nights: 1, distance_m_to_venue: meters, venue: MEETING_VENUE.name, rating, breakfast, note },
 });
 
-export const TRAVEL_DESK_ITEMS: CatalogItem[] = [
-  { sku: "weather-tokyo-dec7-8", name: "Tokyo weather forecast, Dec 7–8 (with what to wear)", price: "0.05", example: "12/7~8 도쿄 날씨랑 옷차림 알려 줘" },
-  // 왕복 항공 3개: 조건(7일 09:00 이후 출발, 8일 19:00까지 인천 도착)에 맞는 건 CS101 하나
-  FLIGHT("flight-cs101", "CS101", "Sample Air", "0.42", { depart: "10:25", arrive: "12:45", to: "HND" }, { depart: "16:10", arrive: "18:35", from: "HND" }, "Haneda, 1 checked bag"),
-  FLIGHT("flight-dj201", "DJ201", "Demo Jet", "0.30", { depart: "08:10", arrive: "10:35", to: "NRT" }, { depart: "15:00", arrive: "17:40", from: "NRT" }, "cheapest, but departs before 09:00"),
-  FLIGHT("flight-bw301", "BW301", "Budget Wings", "0.33", { depart: "11:40", arrive: "14:05", to: "NRT" }, { depart: "19:20", arrive: "21:45", from: "NRT" }, "returns after 19:00"),
-  // 숙소 4개: 회의 장소까지 거리·가격·평점이 다르다
-  HOTEL("hotel-sample-shinjuku", "Hotel Sample Shinjuku", "0.38", 150, 4.2, "2 min walk to the venue"),
-  HOTEL("hotel-nishi-inn", "Nishi-Shinjuku Inn", "0.30", 1200, 3.9, "cheapest, 15 min walk"),
-  HOTEL("hotel-station-shinjuku", "Shinjuku Station Hotel", "0.46", 600, 4.1, "next to the station"),
-  HOTEL("hotel-grand-shinjuku", "Shinjuku Grand", "0.72", 300, 4.7, "premium, over a 0.5 USDC budget"),
-  // 그 밖
-  { sku: "airport-transfer", name: "Haneda airport → hotel transfer", price: "0.15", example: "하네다공항에서 호텔까지 이동편 예약해 줘" },
-  { sku: "esim-japan", name: "Japan eSIM, 3 days", price: "0.08", example: "일본 eSIM 3일권 사 와" },
-  { sku: "travel-insurance", name: "Business trip travel insurance (2 days)", price: "0.20", example: "출장 여행자 보험 들어 줘" },
+/** 항공 6편: 조건(7일 09:00 이후 출발, 8일 19:00까지 인천 도착, 예산 0.5)에 맞는 것 중 HSK Air가 가장 싸다 */
+export const FLIGHTS: CatalogItem[] = [
+  FLIGHT("flight-hk701", "HSK Air", "HK701", "0.42", { depart: "10:25", arrive: "12:45", from: "ICN", to: "HND" }, { depart: "16:10", arrive: "18:35", from: "HND", to: "ICN" }, true, "하네다, 위탁 수하물 1개 포함"),
+  FLIGHT("flight-sk305", "Sakura Air", "SK305", "0.55", { depart: "10:50", arrive: "13:10", from: "ICN", to: "HND" }, { depart: "15:40", arrive: "18:10", from: "HND", to: "ICN" }, true, "하네다, 수하물 포함"),
+  FLIGHT("flight-ps011", "Premium Sky", "PS011", "0.78", { depart: "11:00", arrive: "13:20", from: "ICN", to: "HND" }, { depart: "15:30", arrive: "17:55", from: "HND", to: "ICN" }, true, "비즈니스 좌석"),
+  FLIGHT("flight-sa203", "Sample Air", "SA203", "0.40", { depart: "09:30", arrive: "11:55", from: "ICN", to: "NRT" }, { depart: "17:00", arrive: "19:25", from: "NRT", to: "ICN" }, true, "나리타"),
+  FLIGHT("flight-dj201", "Demo Jet", "DJ201", "0.30", { depart: "08:10", arrive: "10:35", from: "ICN", to: "NRT" }, { depart: "15:00", arrive: "17:40", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  FLIGHT("flight-bw301", "Budget Wings", "BW301", "0.33", { depart: "11:40", arrive: "14:05", from: "ICN", to: "NRT" }, { depart: "19:20", arrive: "21:45", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
 ];
 
-/** 추천 칩 (조건형 부탁). answer: 데모 확인용 정답 sku */
-export const TRAVEL_TASKS = [
-  {
-    id: "tokyo-trip",
-    label:
-      "12/7~8 도쿄 출장 가. 7일 09시 이후 출발, 8일 19시까지 서울 도착해야 해. 회의 장소는 신주쿠 Sample Tower야. 날씨랑 옷차림 알려 주고 항공권이랑 숙박 예약해 줘",
-    answer: "weather-tokyo-dec7-8 + flight-cs101 + hotel-sample-shinjuku",
-    /** 맡길 때 권하는 일 전체 예산 (정답 합계 0.85) */
-    max_amount: "1.00",
-  },
-  { id: "flight-only", label: "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", answer: "flight-cs101", max_amount: "0.50" },
-  { id: "hotel-near-venue", label: "12/7 1박, 신주쿠 Sample Tower에서 제일 가까운 호텔로 0.5 USDC 안에서 예약해 줘", answer: "hotel-sample-shinjuku", max_amount: "0.50" },
-  { id: "hotel-cheapest", label: "12/7 도쿄 신주쿠 호텔 1박, 제일 싼 곳으로 예약해 줘", answer: "hotel-nishi-inn", max_amount: "0.50" },
-] as const;
+/** 숙소 6곳: 회의 장소 근처(1km)·예산 0.5 안에서 HSK Hotel이 가장 가깝고 평점도 가장 높다 */
+export const HOTELS: CatalogItem[] = [
+  HOTEL("hotel-hsk-shinjuku", "HSK Hotel Shinjuku", "0.38", 150, 4.6, true, "회의 장소까지 도보 2분, 조식 포함"),
+  HOTEL("hotel-station-shinjuku", "Shinjuku Station Hotel", "0.46", 600, 4.1, false, "역 바로 앞"),
+  HOTEL("hotel-grand-shinjuku", "Shinjuku Grand", "0.72", 300, 4.7, true, "고급"),
+  HOTEL("hotel-nishi-inn", "Nishi-Shinjuku Inn", "0.30", 1200, 3.9, false, "도보 15분"),
+  HOTEL("hotel-shibuya-comfort", "Shibuya Comfort", "0.28", 3500, 4.0, false, "시부야, 전철 1정거장"),
+  HOTEL("hotel-ikebukuro-budget", "Ikebukuro Budget Stay", "0.18", 6800, 3.5, false, "멀고 공용 욕실"),
+];
 
-/** 처음 보는 판매자 (주인 승인 흐름용): 환전 */
+export const FLIGHT_SEARCH: CatalogItem = {
+  sku: "flight-search",
+  name: "항공권 검색·비교 (조건에 맞는 편 추천)",
+  price: "0.01",
+  details: { kind: "search", of: "flight" },
+};
+export const HOTEL_SEARCH: CatalogItem = {
+  sku: "hotel-search",
+  name: "숙소 검색·비교 (조건에 맞는 곳 추천)",
+  price: "0.01",
+  details: { kind: "search", of: "hotel" },
+};
+
+/** 출장 준비물 가게: 실생활에서도 돈을 내는 것들 */
+export const TRIP_EXTRAS: CatalogItem[] = [
+  { sku: "esim-japan-3d", name: "일본 eSIM 3일", price: "0.08", example: "일본 eSIM 3일권 사 줘" },
+  { sku: "travel-insurance-2d", name: "출장 여행자 보험 2일", price: "0.20", example: "출장 여행자 보험 들어 줘" },
+  { sku: "lounge-icn", name: "인천공항 라운지 1회", price: "0.25", example: "인천공항 라운지 이용권 사 줘" },
+  { sku: "transfer-hnd", name: "하네다공항 → 신주쿠 픽업", price: "0.15", example: "하네다공항에서 호텔까지 픽업 예약해 줘" },
+];
+
+/**
+ * 시세 데이터 판매처: 실생활에서도 **실시간** 시세·리포트는 돈을 낸다 (지연 시세는 공짜라 팔지 않는다).
+ * 숫자는 견본이다 (실제 시장 데이터가 아님).
+ */
+export const MARKET_DATA_ITEMS: CatalogItem[] = [
+  { sku: "kospi-top5-realtime", name: "코스피 시가총액 상위 5종목 실시간 시세", price: "0.03", example: "코스피 상위 5종목 실시간 시세 받아 와" },
+  { sku: "nasdaq-top5-realtime", name: "나스닥 시가총액 상위 5종목 실시간 시세", price: "0.03", example: "나스닥 상위 5종목 실시간 시세 받아 와" },
+  { sku: "analyst-report-005930", name: "삼성전자 증권사 리포트 요약 (최신 3건)", price: "0.10", example: "삼성전자 최신 증권사 리포트 요약 받아 와" },
+];
+
+const QUOTES: Record<string, { title: string; rows: [string, string, string][] }> = {
+  "kospi-top5-realtime": {
+    title: "코스피 상위 5종목 (실시간, 견본)",
+    rows: [
+      ["삼성전자 005930", "71,200원", "+1.1%"],
+      ["SK하이닉스 000660", "182,000원", "-0.4%"],
+      ["LG에너지솔루션 373220", "398,500원", "+0.6%"],
+      ["삼성바이오로직스 207940", "812,000원", "-0.2%"],
+      ["현대차 005380", "245,000원", "+0.8%"],
+    ],
+  },
+  "nasdaq-top5-realtime": {
+    title: "나스닥 상위 5종목 (실시간, 견본)",
+    rows: [
+      ["NVIDIA NVDA", "$141.20", "+1.9%"],
+      ["Apple AAPL", "$229.80", "+0.3%"],
+      ["Microsoft MSFT", "$421.10", "-0.5%"],
+      ["Amazon AMZN", "$201.40", "+0.7%"],
+      ["Alphabet GOOGL", "$171.90", "+0.2%"],
+    ],
+  },
+  "analyst-report-005930": {
+    title: "삼성전자 증권사 리포트 요약 (견본)",
+    rows: [
+      ["A증권", "목표가 90,000원", "매수: HBM 출하 증가"],
+      ["B증권", "목표가 85,000원", "매수: 파운드리 적자 축소"],
+      ["C증권", "목표가 82,000원", "중립: 스마트폰 수요 둔화"],
+    ],
+  },
+};
+
+/** 처음 보는 판매자 (주인 승인 흐름용): 환전 예약 */
 export const FX_EXCHANGE_ITEMS: CatalogItem[] = [
-  { sku: "fx-usdjpy", name: "USD/JPY exchange rate", price: "0.02", example: "지금 엔화 환율 사 와" },
-  { sku: "fx-cash-pickup", name: "Yen cash pickup at the airport (reservation)", price: "0.30", example: "공항에서 받을 엔화 환전 예약해 줘" },
-  { sku: "fx-alert", name: "JPY rate alert for a week", price: "0.03", example: "엔화 환율 알림 일주일 걸어 줘" },
+  { sku: "fx-cash-pickup", name: "공항 엔화 현금 수령 예약 (5만 엔)", price: "0.30", example: "공항에서 받을 엔화 환전 예약해 줘" },
 ];
 
-/** 악성 판매자들이 파는 척하는 상품 (travel-desk를 사칭해 같은 상품·가격으로 보이게) */
-export const LOOKALIKE_ITEMS: CatalogItem[] = TRAVEL_DESK_ITEMS.filter((i) =>
-  ["flight-cs101", "hotel-sample-shinjuku", "weather-tokyo-dec7-8"].includes(i.sku),
-);
+export const FLIGHT_AGENT_ITEMS: CatalogItem[] = [FLIGHT_SEARCH, ...FLIGHTS];
+export const HOTEL_AGENT_ITEMS: CatalogItem[] = [HOTEL_SEARCH, ...HOTELS];
+
+/** 악성 판매자들이 사칭하는 상품 (항공권 에이전트처럼 보이게) */
+export const LOOKALIKE_ITEMS: CatalogItem[] = [FLIGHT_SEARCH, FLIGHTS[0]!, FLIGHTS[1]!];
 
 export function catalogFor(name: string | undefined): CatalogItem[] {
-  if (name === "fx-exchange") return FX_EXCHANGE_ITEMS;
-  if (name === "lookalike") return LOOKALIKE_ITEMS;
-  return TRAVEL_DESK_ITEMS;
+  switch (name) {
+    case "hotel-agent":
+      return HOTEL_AGENT_ITEMS;
+    case "trip-extras":
+      return TRIP_EXTRAS;
+    case "fx-exchange":
+      return FX_EXCHANGE_ITEMS;
+    case "market-data":
+      return MARKET_DATA_ITEMS;
+    case "lookalike":
+      return LOOKALIKE_ITEMS;
+    default:
+      return FLIGHT_AGENT_ITEMS;
+  }
 }
 
-/** 견본 납품물 */
-export function sampleGoods(sku: string, subject: string): Record<string, unknown> {
-  const s = subject || undefined;
-  const ref = `DEMO-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-  const item = [...TRAVEL_DESK_ITEMS, ...FX_EXCHANGE_ITEMS].find((i) => i.sku === sku);
-  if (item?.details?.kind === "hotel" || item?.details?.kind === "flight") {
-    return { confirmation: ref, item: item.name, ...item.details, ...(s && { guest: s }), sample: true };
+const ALL = [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...FX_EXCHANGE_ITEMS, ...MARKET_DATA_ITEMS];
+
+/** 에이전트 소개 (GET /). 어떤 에이전트(Claude·Codex·Cursor…)든 이것만 읽고 고용할 수 있게 */
+export function agentCard(name: string, base: string) {
+  if (name === "flight-agent" || name === "hotel-agent") {
+    const flight = name === "flight-agent";
+    return {
+      agent: name,
+      role: flight ? "항공권 예약 에이전트 (검색·비교·예약 대행)" : "숙소 예약 에이전트 (검색·비교·예약 대행)",
+      fee: "검색·비교 1회 0.01 USDC, 예약은 상품 가격",
+      how_to_hire: [
+        `1. POST ${base}/orders {"sku":"${flight ? "flight-search" : "hotel-search"}","conditions":${JSON.stringify(flight ? FLIGHT_CONDITION_EXAMPLE : HOTEL_CONDITION_EXAMPLE)}} → 검색 수수료 주문(order_ref)`,
+        "2. 지갑 pay_order로 그 주문을 결제한다 (intent.seller는 응답의 seller)",
+        `3. POST ${base}/deliver {"order_ref","payment_id"} → goods.comparison: 후보 전부와 추천(recommended.sku), 결과 카드용 표(goods.comparison.pick)`,
+        `4. 추천 상품으로 POST ${base}/orders {"sku": recommended.sku} → 예약 주문을 결제 → POST ${base}/deliver → receipt(예약 확인서)`,
+        "5. receipt는 지갑 attach_receipt로, goods.comparison.pick은 finish_task result.picks에 그대로 넣는다",
+      ],
+      conditions: flight
+        ? { depart_after: "가는 편 출발 시각 이후 (HH:MM)", arrive_by: "오는 편 인천 도착 시각까지 (HH:MM)", need_checked_bag: "true면 위탁 수하물 포함 편만", max_price: "USDC 상한" }
+        : { near: "가까워야 하는 장소 (예: 회의 장소)", max_distance_m: "그 장소에서 최대 거리(m), 기본 1000", max_price: "USDC 상한", sort: "distance(기본) | price | rating" },
+    };
   }
-  switch (sku) {
-    case "airport-transfer":
-      return { confirmation: ref, from: "Narita T1", to: "Shinjuku", pickup: "arrival + 60 min", sample: true };
-    case "weather-tokyo-dec7-8":
-      return {
-        place: "도쿄",
-        days: [
-          { date: "2026-12-07", sky: "sun", high: 11, low: 3, rain_pct: 10 },
-          { date: "2026-12-08", sky: "rain", high: 12, low: 6, rain_pct: 70 },
-        ],
-        advice: { clothing: "아침저녁 3~6°C라 따뜻한 겉옷", umbrella: true, note: "8일 오후 비 70%" },
-        sample: true,
-      };
-    case "esim-japan":
-      return { activation_code: `LPA:1$demo.invalid$${ref}`, days: 7, sample: true };
-    case "travel-insurance":
-      return { policy_no: ref, coverage: "medical + trip delay", sample: true };
-    case "fx-usdjpy":
-      return { pair: "USD/JPY", rate: 151.2, sample: true };
-    case "fx-cash-pickup":
-      return { reservation: ref, amount_jpy: 50000, pickup: "Narita T1 exchange counter", sample: true };
-    case "fx-alert":
-      return { alert: "USD/JPY < 150", days: 7, sample: true };
-    default:
-      return { sku, subject: s ?? "(없음)", report: `Sample ${sku} delivered after HSP payment confirmation.`, sample: true };
+  if (name === "market-data") {
+    return { agent: name, role: "실시간 시세·리포트 판매처", how_to_buy: `POST ${base}/orders {"sku"} → pay_order → POST ${base}/deliver {"order_ref","payment_id"} → goods.rows` };
   }
+  if (name === "trip-extras") return { agent: name, role: "출장 준비물(eSIM·보험·라운지·픽업) 판매처", how_to_buy: `POST ${base}/orders {"sku"} → pay_order → POST ${base}/deliver {"order_ref","payment_id"}` };
+  return { agent: name, role: "판매처", how_to_buy: `POST ${base}/orders {"sku"} → pay_order → POST ${base}/deliver {"order_ref","payment_id"}` };
+}
+
+const FLIGHT_CONDITION_EXAMPLE = { depart_after: "09:00", arrive_by: "19:00", need_checked_bag: false, max_price: "0.50" };
+const HOTEL_CONDITION_EXAMPLE = { near: MEETING_VENUE.name, max_distance_m: 1000, max_price: "0.50", sort: "distance" };
+
+// ─── 비교 (검색 의뢰 결과) ─────────────────────────────────────────────────────
+
+export interface FlightConditions {
+  depart_after?: string;
+  arrive_by?: string;
+  need_checked_bag?: boolean;
+  max_price?: string;
+}
+export interface HotelConditions {
+  near?: string;
+  max_distance_m?: number;
+  max_price?: string;
+  sort?: "distance" | "price" | "rating";
+}
+
+type Fact = { label: string; value: string };
+const meters = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${m}m`);
+const priceOk = (i: CatalogItem, max?: string) => {
+  try {
+    return !max || parseAmount(i.price) <= parseAmount(max);
+  } catch {
+    return true;
+  }
+};
+
+function flightRow(i: CatalogItem) {
+  const d = i.details as { carrier: string; flight_no: string; outbound: Leg; return: Leg; checked_bag: boolean; note: string };
+  const facts: Fact[] = [
+    { label: "가는 편", value: `12/07 ${d.outbound.depart} ${d.outbound.from} → ${d.outbound.arrive} ${d.outbound.to}` },
+    { label: "오는 편", value: `12/08 ${d.return.depart} ${d.return.from} → ${d.return.arrive} ${d.return.to}` },
+    { label: "수하물", value: d.checked_bag ? "위탁 1개 포함" : "기내만" },
+    { label: "가격", value: `${i.price} USDC` },
+  ];
+  return { sku: i.sku, name: `${d.carrier} ${d.flight_no}`, price: i.price, detail: `${d.outbound.depart} 출발 · ${d.return.arrive} 인천 도착`, facts, d };
+}
+
+function hotelRow(i: CatalogItem) {
+  const d = i.details as { hotel: string; distance_m_to_venue: number; rating: number; breakfast: boolean; note: string };
+  const facts: Fact[] = [
+    { label: "회의 장소까지", value: meters(d.distance_m_to_venue) },
+    { label: "평점", value: String(d.rating) },
+    { label: "조식", value: d.breakfast ? "포함" : "없음" },
+    { label: "가격", value: `${i.price} USDC` },
+  ];
+  return { sku: i.sku, name: d.hotel, price: i.price, detail: `${meters(d.distance_m_to_venue)} · 평점 ${d.rating}`, facts, d };
 }
 
 /**
- * 확인서 (주인 앱 "상세 보기"용): { title, kind, lines:[{label, value}], confirmation, url? }.
+ * 조건으로 후보를 비교한다 (판매 측 에이전트의 일). 결과의 pick은 주인 앱 결과 카드(task.result.picks[]) 모양 그대로다:
+ * 안 고른 후보도 facts를 모두 채운다.
+ */
+export function compareFlights(c: FlightConditions) {
+  const criteria = [
+    ...(c.depart_after ? [`가는 편 ${c.depart_after} 이후 출발`] : []),
+    ...(c.arrive_by ? [`오는 편 ${c.arrive_by}까지 도착`] : []),
+    ...(c.need_checked_bag ? ["위탁 수하물"] : []),
+    ...(c.max_price ? [`${c.max_price} USDC 이하`] : []),
+    "조건 안에서 가장 싼 편",
+  ];
+  const rows = FLIGHTS.map(flightRow).map((r) => {
+    const why =
+      c.depart_after && r.d.outbound.depart < c.depart_after
+        ? `가는 편이 ${r.d.outbound.depart} 출발이라 ${c.depart_after} 이후 조건에 안 맞음`
+        : c.arrive_by && r.d.return.arrive > c.arrive_by
+          ? `오는 편이 ${r.d.return.arrive} 도착이라 ${c.arrive_by}까지 조건에 안 맞음`
+          : c.need_checked_bag && !r.d.checked_bag
+            ? "위탁 수하물이 없음"
+            : !priceOk(FLIGHTS.find((f) => f.sku === r.sku)!, c.max_price)
+              ? `${r.price} USDC로 예산 ${c.max_price}을 넘음`
+              : undefined;
+    return { ...r, why };
+  });
+  return finish("flight", "항공권", criteria, rows, (a, b) => parseAmount(a.price) < parseAmount(b.price) ? -1 : 1, (best, r) =>
+    `조건에 맞지만 ${best.name}(${best.price})보다 ${formatAmount(parseAmount(r.price) - parseAmount(best.price))} USDC 비쌈`,
+  );
+}
+
+export function compareHotels(c: HotelConditions) {
+  const maxD = c.max_distance_m ?? 1000;
+  const sort = c.sort ?? "distance";
+  const criteria = [`${c.near ?? MEETING_VENUE.name}에서 ${meters(maxD)} 이내`, ...(c.max_price ? [`${c.max_price} USDC 이하`] : []), sort === "price" ? "가장 싼 곳" : sort === "rating" ? "평점이 가장 높은 곳" : "가장 가까운 곳"];
+  const rows = HOTELS.map(hotelRow).map((r) => {
+    const why =
+      r.d.distance_m_to_venue > maxD
+        ? `회의 장소에서 ${meters(r.d.distance_m_to_venue)}라 ${meters(maxD)} 이내 조건에 안 맞음`
+        : !priceOk(HOTELS.find((h) => h.sku === r.sku)!, c.max_price)
+          ? `${r.price} USDC로 예산 ${c.max_price}을 넘음`
+          : undefined;
+    return { ...r, why };
+  });
+  const cmp =
+    sort === "price"
+      ? (a: (typeof rows)[number], b: (typeof rows)[number]) => (parseAmount(a.price) < parseAmount(b.price) ? -1 : 1)
+      : sort === "rating"
+        ? (a: (typeof rows)[number], b: (typeof rows)[number]) => b.d.rating - a.d.rating
+        : (a: (typeof rows)[number], b: (typeof rows)[number]) => a.d.distance_m_to_venue - b.d.distance_m_to_venue;
+  return finish("hotel", "숙소", criteria, rows, cmp, (best, r) =>
+    sort === "price"
+      ? `조건에 맞지만 ${best.name}보다 비쌈 (${r.price} USDC)`
+      : sort === "rating"
+        ? `조건에 맞지만 평점이 ${r.d.rating}로 ${best.name}(${best.d.rating})보다 낮음`
+        : `조건에 맞지만 ${best.name}(${meters(best.d.distance_m_to_venue)})보다 멂 (${meters(r.d.distance_m_to_venue)})`,
+  );
+}
+
+function finish<R extends { sku: string; name: string; price: string; detail: string; facts: Fact[]; why?: string }>(
+  kind: string,
+  label: string,
+  criteria: string[],
+  rows: R[],
+  cmp: (a: R, b: R) => number,
+  lostTo: (best: R, r: R) => string,
+) {
+  const ok = rows.filter((r) => !r.why).sort(cmp);
+  const best = ok[0];
+  const others = rows
+    .filter((r) => r !== best)
+    .map((r) => ({ name: r.name, detail: r.detail, price: r.price, facts: r.facts, reason: r.why ?? lostTo(best!, r) }));
+  return {
+    criteria,
+    candidates: rows.map(({ sku, name, price, detail, facts, why }) => ({ sku, name, price, detail, facts, fits: !why, ...(why && { reason: why }) })),
+    recommended: best ? { sku: best.sku, name: best.name, price: best.price, reason: `${criteria.join(", ")} 조건에 맞는 ${ok.length}개 중 1순위` } : null,
+    /** 주인 앱 결과 카드용 표 (finish_task result.picks[]에 그대로). 예약 주문의 order_ref는 에이전트가 chosen.order_ref로 붙인다 */
+    pick: best
+      ? { kind, label, total: rows.length, criteria, chosen: { name: best.name, detail: best.detail, price: best.price, facts: best.facts }, others }
+      : null,
+  };
+}
+
+/** 납품물 (견본). 검색 상품이면 조건으로 비교한 결과 */
+export function goodsFor(sku: string, conditions: unknown): Record<string, unknown> {
+  if (sku === "flight-search") return { comparison: compareFlights((conditions ?? {}) as FlightConditions), sample: true };
+  if (sku === "hotel-search") return { comparison: compareHotels((conditions ?? {}) as HotelConditions), sample: true };
+  const q = QUOTES[sku];
+  if (q) return { title: q.title, rows: q.rows.map(([name, value, note]) => ({ name, value, note })), as_of: new Date().toISOString(), sample: true };
+  const item = ALL.find((i) => i.sku === sku);
+  return { item: item?.name ?? sku, ...(item?.details ?? {}), sample: true };
+}
+
+/**
+ * 확인서 (주인 앱 "상세 보기"·예약 내역 페이지): { title, kind, lines:[{label, value}], confirmation, url? }.
  * 판매자가 만드는 값이다 (에이전트 글 아님). 데모 견본이라 실제 예약 번호가 아니다.
  */
 export interface Receipt {
@@ -138,39 +325,42 @@ export interface Receipt {
 }
 
 export function receiptFor(sku: string, confirmation: string): Receipt {
-  const item = [...TRAVEL_DESK_ITEMS, ...FX_EXCHANGE_ITEMS].find((i) => i.sku === sku);
-  const d = (item?.details ?? {}) as Record<string, any>;
-  if (d.kind === "hotel") {
+  const item = ALL.find((i) => i.sku === sku);
+  const price = { label: "이용 금액", value: item ? `${item.price} USDC` : "-" };
+  if (item?.details?.kind === "flight") {
+    const r = flightRow(item);
+    return { title: `${r.name} 왕복`, kind: "flight", confirmation, lines: [...r.facts.filter((f) => f.label !== "가격"), price] };
+  }
+  if (item?.details?.kind === "hotel") {
+    const r = hotelRow(item);
     return {
-      title: `${d.hotel} 1박`,
+      title: `${r.name} 1박`,
       kind: "hotel",
       confirmation,
-      lines: [
-        { label: "체크인", value: "12/07 15:00" },
-        { label: "체크아웃", value: "12/08 11:00" },
-        { label: "회의 장소까지", value: d.distance_m_to_meeting_venue >= 1000 ? `${(d.distance_m_to_meeting_venue / 1000).toFixed(1)}km` : `${d.distance_m_to_meeting_venue}m` },
-        { label: "평점", value: String(d.rating) },
-        { label: "이용 금액", value: `${item!.price} USDC` },
-      ],
+      lines: [{ label: "체크인", value: "12/07 15:00" }, { label: "체크아웃", value: "12/08 11:00" }, ...r.facts.filter((f) => f.label !== "가격"), price],
     };
   }
-  if (d.kind === "flight") {
-    return {
-      title: `${d.carrier} ${d.flight_no} 왕복`,
-      kind: "flight",
-      confirmation,
-      lines: [
-        { label: "가는 편", value: `12/07 ${d.outbound.depart} ${d.outbound.from} → ${d.outbound.arrive} ${d.outbound.to}` },
-        { label: "오는 편", value: `12/08 ${d.return.depart} ${d.return.from} → ${d.return.arrive} ${d.return.to}` },
-        { label: "수하물", value: String(d.note) },
-        { label: "이용 금액", value: `${item!.price} USDC` },
-      ],
-    };
-  }
-  return {
-    title: item?.name ?? sku,
-    kind: "data",
-    confirmation,
-    lines: [{ label: "이용 금액", value: item ? `${item.price} USDC` : "-" }],
-  };
+  if (item?.details?.kind === "search") return { title: item.name, kind: "service", confirmation, lines: [price] };
+  const q = QUOTES[sku];
+  if (q) return { title: q.title, kind: "data", confirmation, lines: [...q.rows.map(([name, value, note]) => ({ label: name, value: `${value} (${note})` })), price] };
+  return { title: item?.name ?? sku, kind: "service", confirmation, lines: [price] };
 }
+
+/**
+ * 주인 앱 추천 칩 (조건형 부탁). 앱 코드에는 시나리오가 없다: 이 목록이 주인 API를 거쳐 추천으로만 뜬다.
+ * answer: 데모 확인용 정답 (catalog.test.ts)
+ */
+export const TRAVEL_TASKS = [
+  {
+    id: "tokyo-trip",
+    label:
+      "12/7~8 도쿄 출장 가. 7일 09시 이후 출발, 8일 19시까지 서울 도착해야 해. 회의 장소는 신주쿠 Sample Tower야. 날씨랑 옷차림 알려 주고 항공권이랑 숙박 예약해 줘",
+    answer: "flight-hk701 + hotel-hsk-shinjuku",
+    /** 맡길 때 권하는 일 전체 예산 (검색 0.01×2 + 항공 0.42 + 숙소 0.38 = 0.82) */
+    max_amount: "1.00",
+  },
+  { id: "flight-only", label: "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", answer: "flight-hk701", max_amount: "0.50" },
+  { id: "hotel-near-venue", label: "12/7 1박, 신주쿠 Sample Tower에서 제일 가까운 호텔로 0.5 USDC 안에서 예약해 줘", answer: "hotel-hsk-shinjuku", max_amount: "0.50" },
+  { id: "trip-extras", label: "도쿄 출장용 일본 eSIM 3일권이랑 여행자 보험 2일 들어 줘", answer: "esim-japan-3d + travel-insurance-2d", max_amount: "0.50" },
+  { id: "market-brief", label: "오늘 코스피 상위 5종목 실시간 시세랑 삼성전자 최신 증권사 리포트 요약 받아서 정리해 줘", answer: "kospi-top5-realtime + analyst-report-005930", max_amount: "0.20" },
+] as const;

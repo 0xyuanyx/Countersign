@@ -7,7 +7,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { receiptFor, sampleGoods, type Receipt } from "./catalog.js";
+import { agentCard, goodsFor, receiptFor, type Receipt } from "./catalog.js";
 
 /**
  * 단순 판매 서버 (AI 없음). 발표에서는 "판매 에이전트"라고 부른다.
@@ -74,12 +74,20 @@ interface SoldOrder {
   paymentRequestId?: string;
   sku: string;
   subject: string;
+  conditions?: Record<string, unknown>;
   payTo: Address;
   amount: bigint;
   delivered: boolean;
 }
 
-const OrderReqSchema = z.object({ sku: z.string().min(1).max(64), subject: z.string().max(200).optional() }).strict();
+const OrderReqSchema = z
+  .object({
+    sku: z.string().min(1).max(64),
+    subject: z.string().max(200).optional(),
+    /** 검색 의뢰 조건 (항공권·숙소 에이전트). 비교에만 쓰고 금액에는 영향이 없다 */
+    conditions: z.record(z.string(), z.union([z.string().max(100), z.number(), z.boolean()])).optional(),
+  })
+  .strict();
 const DeliverReqSchema = z
   .object({ order_ref: z.string().min(1).max(200), payment_id: z.string().min(1).max(200) })
   .strict();
@@ -100,6 +108,7 @@ export function createSeller(d: SellerDeps): Server {
     if (route === "GET /" || route === "GET /catalog") {
       return send(res, 200, {
         seller: d.name,
+        ...agentCard(d.name, baseUrl()),
         items: d.catalog.map((i) => ({ ...i, token: "USDC", chain_id: d.chainId })),
         ...(d.tasks && { task_examples: d.tasks }),
         how_to_buy: `POST ${baseUrl()}/orders {"sku": "..."} → pay the returned order_ref with your wallet → POST ${baseUrl()}/deliver {"order_ref","payment_id"}`,
@@ -135,6 +144,7 @@ export function createSeller(d: SellerDeps): Server {
       ...(raw.payment_request_id && { paymentRequestId: raw.payment_request_id }),
       sku: item.sku,
       subject: body.data.subject ?? "",
+      ...(body.data.conditions && { conditions: body.data.conditions }),
       payTo: actual.payTo,
       amount: actual.amount,
       delivered: false,
@@ -198,7 +208,7 @@ export function createSeller(d: SellerDeps): Server {
       order_ref: o.orderRef,
       payment_id: q.payment_id,
       ...(q.tx_hash && { tx_hash: q.tx_hash }),
-      goods: { item: o.sku, ...sampleGoods(o.sku, o.subject), delivered_at: new Date().toISOString() },
+      goods: { item: o.sku, ...goodsFor(o.sku, o.conditions), delivered_at: new Date().toISOString() },
       // 주인 앱 상세 보기용 확인서 (판매자가 만든 값, 견본). url = 판매자 홈페이지의 예약 내역
       receipt,
     });

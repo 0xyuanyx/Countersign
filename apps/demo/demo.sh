@@ -21,8 +21,11 @@ export COUNTERSIGN_HSP_MCP_URL="http://127.0.0.1:7410/mcp"
 # HSP 팀 집계용 이름 (가이드 §6). 실서버에서도 같은 값을 쓴다
 export COUNTERSIGN_HSP_MERCHANT_NAME="${COUNTERSIGN_HSP_MERCHANT_NAME:-Countersign}"
 # 판매자 받는 주소: 개발 니모닉 901·902번 (공개 주소). 2번부터는 에이전트 계정이라 겹치지 않게 900번대를 쓴다
-SELLER_PAY_TO="0x928CED58e2b79aA60ACd3Df2F3cA2037C92E1978"   # travel-desk (#901)
+SELLER_PAY_TO="0x928CED58e2b79aA60ACd3Df2F3cA2037C92E1978"   # flight-agent 항공권 에이전트 (#901)
 FX_PAY_TO="0x36C4d4C2026C4814FEBf98759d1B97E2B201D4Bb"     # fx-exchange (#902, 처음 보는 판매자 데모)
+HOTEL_PAY_TO="0x928eD053E0a0E3aF6795ac081Af57fbC759Cd984"  # hotel-agent 숙소 에이전트 (#903)
+EXTRAS_PAY_TO="0xc93513b70992e33b10Da919BFaC14405DA8D07F7" # trip-extras 출장 준비물 (#904)
+MARKET_PAY_TO="0x06cC1D4B927c0e584C542B21eE65F366b6B819C9" # market-data 실시간 시세 (#905)
 logs="$COUNTERSIGN_HOME/logs"; pids="$COUNTERSIGN_HOME/demo.pids"
 # 폰에서 여는 주소의 기준 (ngrok 고정 주소 → 주인 API). 예약 내역 링크는 <기준>/shop/<판매자>/booking/<번호>
 NGROKFILE="$HOME/.config/countersign/ngrok.url"
@@ -45,20 +48,28 @@ case "${1:-}" in
     start signer "$tsx" "$root/packages/signer/src/main.ts"
     for _ in $(seq 1 50); do [ -S "$COUNTERSIGN_HOME/signer.sock" ] && break; sleep 0.2; done
     [ -S "$COUNTERSIGN_HOME/signer.sock" ] || { echo "signer 시작 실패: $logs/signer.log" >&2; exit 1; }
-    COUNTERSIGN_SELLER_PAY_TO=$SELLER_PAY_TO COUNTERSIGN_SELLER_NAME=travel-desk COUNTERSIGN_SELLER_PORT=7430 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/travel-desk" start seller "$tsx" "$root/apps/seller/src/main.ts"
+    COUNTERSIGN_SELLER_PAY_TO=$SELLER_PAY_TO COUNTERSIGN_SELLER_NAME=flight-agent COUNTERSIGN_SELLER_PORT=7430 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/flight-agent" start flight-agent "$tsx" "$root/apps/seller/src/main.ts"
+    COUNTERSIGN_SELLER_PAY_TO=$HOTEL_PAY_TO COUNTERSIGN_SELLER_NAME=hotel-agent COUNTERSIGN_SELLER_PORT=7436 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/hotel-agent" start hotel-agent "$tsx" "$root/apps/seller/src/main.ts"
+    COUNTERSIGN_SELLER_PAY_TO=$EXTRAS_PAY_TO COUNTERSIGN_SELLER_NAME=trip-extras COUNTERSIGN_SELLER_PORT=7437 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/trip-extras" start trip-extras "$tsx" "$root/apps/seller/src/main.ts"
+    COUNTERSIGN_SELLER_PAY_TO=$MARKET_PAY_TO COUNTERSIGN_SELLER_NAME=market-data COUNTERSIGN_SELLER_PORT=7438 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/market-data" start market-data "$tsx" "$root/apps/seller/src/main.ts"
     COUNTERSIGN_SELLER_PAY_TO=$FX_PAY_TO COUNTERSIGN_SELLER_NAME=fx-exchange COUNTERSIGN_SELLER_PORT=7435 COUNTERSIGN_SELLER_BOOKING_URL="$PUBLIC_BASE/shop/fx-exchange" start fx-exchange "$tsx" "$root/apps/seller/src/main.ts"
     port=7431
     for m in payee amount chain inject; do
-      # 악성 판매자는 travel-desk 이름을 사칭한다 (받는 주소·금액·체인은 HSP 주문에서 바꿔치기)
-      COUNTERSIGN_SELLER_PAY_TO=$SELLER_PAY_TO COUNTERSIGN_SELLER_NAME=travel-desk COUNTERSIGN_SELLER_PORT=$port COUNTERSIGN_SELLER_EVIL=$m \
+      # 악성 판매자는 flight-agent(항공권 에이전트) 이름을 사칭한다 (받는 주소·금액·체인은 HSP 주문에서 바꿔치기)
+      COUNTERSIGN_SELLER_PAY_TO=$SELLER_PAY_TO COUNTERSIGN_SELLER_NAME=flight-agent COUNTERSIGN_SELLER_PORT=$port COUNTERSIGN_SELLER_EVIL=$m \
         start "evil-$m" "$tsx" "$root/apps/seller/src/main.ts"
       port=$((port + 1))
     done
     start wallet-http "$tsx" "$root/apps/wallet-mcp/src/main-http.ts"
     start owner-api "$tsx" "$root/apps/owner-api/src/main.ts"
-    for p in 7430 7431 7432 7433 7434 7435 7420 7440; do wait_port $p demo; done
+    # 맡긴 일 실행기: 연결된 에이전트 전부의 일을 받아 처리 (COUNTERSIGN_RUNNER=codex|claude|off, 기본 codex)
+    if [ "${COUNTERSIGN_RUNNER:-codex}" != off ]; then
+      (sleep 3; exec "$tsx" "$root/apps/runner/src/main.ts" --all --cli "${COUNTERSIGN_RUNNER:-codex}") >"$logs/runner.log" 2>&1 &
+      echo "$! runner" >>"$pids"
+    fi
+    for p in 7430 7431 7432 7433 7434 7435 7436 7437 7438 7420 7440; do wait_port $p demo; done
     cat "$logs/signer.log"
-    echo "출장 비서 데모 판매자: 정상 travel-desk :7430, 처음 보는 판매자 fx-exchange :7435, 악성(travel-desk 사칭) payee :7431 · amount :7432 · chain :7433 · inject :7434"
+    echo "A2A 출장 데모: 항공권 에이전트 :7430, 숙소 에이전트 :7436, 출장 준비물 :7437, 실시간 시세 :7438, 처음 보는 판매자 fx-exchange :7435, 악성(항공권 에이전트 사칭) payee :7431 · amount :7432 · chain :7433 · inject :7434"
     echo "주인 API: http://127.0.0.1:7420/api/policy   원격 지갑 MCP: http://127.0.0.1:7440/mcp/<토큰> (토큰은 POST /api/agents)"
     ;;
   down)
@@ -66,7 +77,7 @@ case "${1:-}" in
       while read -r pid name; do kill "$pid" 2>/dev/null && echo "끔: $name"; done <"$pids"
       # 포트가 다 비워질 때까지 기다린다 (바로 up 하면 꺼지는 중인 옛 서버에 붙는 일이 있었다)
       for _ in $(seq 1 25); do
-        busy=0; for p in 7410 7420 7430 7431 7432 7433 7434 7435 7440; do nc -z 127.0.0.1 $p 2>/dev/null && busy=1; done
+        busy=0; for p in 7410 7420 7430 7431 7432 7433 7434 7435 7436 7437 7438 7440; do nc -z 127.0.0.1 $p 2>/dev/null && busy=1; done
         [ $busy = 0 ] && break; sleep 0.2
       done
     fi

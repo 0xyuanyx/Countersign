@@ -86,7 +86,7 @@ export function buildMcpServer(wallet: WalletService, caller: string | Caller): 
       instructions:
         "Countersign agent wallet. Use get_policy to see which sellers you may pay, then pay_order with the seller's order_ref. " +
         "The wallet verifies every order against HSP and the owner's policy before signing; if it rejects, read code and next_action. " +
-        "Use next_task to pick up errands the owner delegated from their phone.",
+        "Use next_task to pick up errands the owner delegated from their phone (follow its how_to). Agents and shops you are told about explain how to hire or buy at GET <url>/.",
     },
   );
   registerWalletTools(server, wallet, caller);

@@ -6,7 +6,7 @@ import { z } from "zod";
  * scenario로 그 판매자에게서 사면 지갑이 무엇을 보여 주는지 알려 준다 (발표·데모용 표시).
  */
 export const SCENARIOS = {
-  normal: "등록된 판매자: 검증 통과하면 바로 결제 (새 에이전트는 첫 구매 때 주인 승인)",
+  normal: "에이전트·판매처: 검증 통과하면 결제 (처음 쓰는 에이전트는 첫 결제 때 주인 승인)",
   new_seller: "처음 보는 판매자: 주인 승인 요청이 뜸",
   payee_swap: "판매자 사칭 + 받는 주소 바꿔치기: 지갑이 거절 (PAYEE_MISMATCH)",
   amount_swap: "말한 가격의 1000배 청구: 지갑이 거절 (AMOUNT_OVER_INTENT)",
@@ -23,6 +23,9 @@ export interface CatalogSource {
 /** demo.sh가 띄우는 판매자들 */
 export const DEMO_SELLERS: CatalogSource[] = [
   { url: "http://127.0.0.1:7430", scenario: "normal" },
+  { url: "http://127.0.0.1:7436", scenario: "normal" },
+  { url: "http://127.0.0.1:7437", scenario: "normal" },
+  { url: "http://127.0.0.1:7438", scenario: "normal" },
   { url: "http://127.0.0.1:7435", scenario: "new_seller" },
   { url: "http://127.0.0.1:7431", scenario: "payee_swap" },
   { url: "http://127.0.0.1:7432", scenario: "amount_swap" },
@@ -32,6 +35,7 @@ export const DEMO_SELLERS: CatalogSource[] = [
 
 const SellerIndexSchema = z.object({
   seller: z.string(),
+  role: z.string().optional(),
   items: z.array(
     z.object({
       sku: z.string(),
@@ -57,6 +61,7 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
           scenario: src.scenario,
           scenario_label: SCENARIOS[src.scenario],
           reachable: true,
+          role: idx.role,
           items: idx.items,
           tasks: idx.task_examples ?? [],
         };
@@ -91,7 +96,11 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       };
     }),
   );
-  // 비교 과제 칩: 조건만 주고 에이전트가 목록에서 고르게 한다 (출장 비서 시나리오의 중심)
+  // 조건형 부탁 칩: 조건만 주고 에이전트가 알아서 에이전트·판매처를 고르고 고용한다. 앱에는 시나리오가 없다
+  const directory = sellers
+    .filter((s) => s.reachable && s.scenario === "normal")
+    .map((s) => `${s.name}${s.role ? `(${s.role})` : ""} ${s.url}`)
+    .join(", ");
   const compareChips = sellers.flatMap((s) =>
     s.tasks.map((t) => ({
       id: `${s.url.split(":").pop()}-task-${t.id}`,
@@ -99,14 +108,12 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       seller: s.name,
       seller_url: s.url,
       scenario: "compare" as const,
-      scenario_label: "조건에 맞게 비교해서 고르기: 고른 이유가 승인 화면·내역에 남음",
-      /** 데모 확인용: 조건에 맞는 정답 상품 */
+      scenario_label: "에이전트에게 일을 맡기고(A2A) 비교 결과를 받아 결제: 고른 것·안 고른 후보가 결과 카드에 남음",
+      /** 데모 확인용: 조건에 맞는 정답 */
       expected: t.answer,
       /** 맡길 때 권하는 일 전체 예산 (POST /api/tasks의 maxAmount) */
       ...(t.max_amount && { suggested_max_amount: t.max_amount }),
-      task_text:
-        `${t.label}. 판매자 ${s.url} 의 목록(GET ${s.url}/)에서 items의 price와 details(거리·평점·시간·짐)를 비교해 조건에 맞는 상품을 고르고, ` +
-        `pay_order의 intent.reason에 비교 근거(후보와 고른 이유)를 한두 문장으로 적어 결제해 줘.`,
+      task_text: `${t.label}. 이용할 수 있는 에이전트·판매처: ${directory}. 각 주소의 GET / 에 고용·구매 방법이 있어.`,
     })),
   );
   return { sellers, chips: [...compareChips, ...chips] };

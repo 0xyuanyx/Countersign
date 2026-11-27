@@ -508,15 +508,37 @@ export class WalletService {
   }
 
   /** 에이전트용: 주인이 맡긴 일 하나를 받아 간다 (가장 오래된 대기 일) */
-  nextTask(who: string | Caller = "local"): { task: Pick<Task, "id" | "text" | "max_amount"> | null; how_to?: string } {
+  nextTask(who: string | Caller = "local"): {
+    task: Pick<Task, "id" | "text" | "max_amount"> | null;
+    resume?: { approved_orders: { order_ref: string; seller: string; amount: string; purpose: string }[] };
+    how_to?: string;
+  } {
     const c: Caller = typeof who === "string" ? { name: who } : who;
+    const me = c.id ?? "local";
     const store = this.d.tasks;
-    const t = store?.nextOpen(c.id ?? "local");
-    if (!store || !t) return { task: null };
-    store.update(t.id, { status: "working", agent: c.name }, this.now());
+    if (!store) return { task: null };
+    const t = store.nextOpen(me);
+    if (t) {
+      store.update(t.id, { status: "working", agent: c.name }, this.now());
+      return { task: { id: t.id, text: t.text, max_amount: t.max_amount }, how_to: TASK_HOW_TO(t.id, t.max_amount) };
+    }
+    // 이어서 하기: 주인 승인을 기다리다 멈춘 일 (승인은 났는데 아직 결제 안 한 주문이 있는 진행 중 일). 1분 넘게 손대지 않은 것만
+    const paid = new Set(this.d.history.list(2000).filter((e) => e.status === "paid" || e.status === "confirming").map((e) => e.order_ref));
+    const approved = (this.d.approvals?.list("approved") ?? []).filter((r) => (r.agent_id ?? "local") === me && r.task_id && !paid.has(r.order_ref));
+    const r = store
+      .list()
+      .filter((x) => (x.agent_id ?? me) === me && x.status === "working" && this.now() - x.updated_at > 60)
+      .find((x) => approved.some((a) => a.task_id === x.id));
+    if (!r) return { task: null };
+    store.update(r.id, { agent: c.name }, this.now());
+    const orders = approved.filter((a) => a.task_id === r.id).map((a) => ({ order_ref: a.order_ref, seller: a.seller, amount: a.amount, purpose: a.purpose }));
     return {
-      task: { id: t.id, text: t.text, max_amount: t.max_amount },
-      how_to: `When paying for this task, call pay_order with intent.task_id="${t.id}". The wallet caps it at ${t.max_amount} USDC no matter what you or a seller says. Call finish_task when done.`,
+      task: { id: r.id, text: r.text, max_amount: r.max_amount },
+      resume: { approved_orders: orders },
+      how_to:
+        `RESUME: the owner approved ${orders.length} order(s) you were waiting for. Call pay_order again for each approved order_ref with the same intent (seller, max_amount = its price, task_id "${r.id}"), ` +
+        "then continue the task from where you stopped (deliver, attach_receipt, remaining purchases) and finish_task. " +
+        TASK_HOW_TO(r.id, r.max_amount),
     };
   }
 
@@ -542,6 +564,12 @@ export class WalletService {
         const { history_id: _ignored, ...rest } = pick.chosen;
         const hit = ref ? mine.find((e) => e.order_ref === ref) : undefined;
         pick.chosen = { ...rest, ...(hit && { history_id: hit.id }) };
+      }
+      for (const d of parsed.data ?? []) {
+        const { history_id: _ignored, ...rest } = d;
+        const hit = d.order_ref ? mine.find((e) => e.order_ref === d.order_ref) : undefined;
+        Object.assign(d, rest, { history_id: hit?.id });
+        if (!hit) delete d.history_id;
       }
     }
     const next = store.update(taskId, { status, note: note.slice(0, 1000), agent: caller, ...(parsed && { result: parsed }) }, this.now())!;
@@ -607,6 +635,18 @@ export interface Caller {
   id?: string;
   paused?: () => boolean;
 }
+
+/**
+ * 맡긴 일을 받은 에이전트(어떤 에이전트든)에게 주는 일하는 법. 시나리오는 없다: 일반 규칙만.
+ */
+const TASK_HOW_TO = (taskId: string, max: string) =>
+  [
+    `Budget: ${max} USDC in total for everything you buy for this task (the wallet enforces it). Pass intent.task_id="${taskId}" on every pay_order.`,
+    "Free information (weather, public schedules, maps) — look it up yourself; only pay for things that cost money in real life (bookings, services).",
+    "Agents and shops named in the task describe how to hire or buy at GET <their url>/. If an agent offers a paid search/comparison, use it and pay through the wallet.",
+    "Put your comparison reason in intent.reason. If pay_order returns NEEDS_OWNER_APPROVAL, wait about a minute and retry a few times; if still pending, stop — call next_task later and you will get this task back to resume once the owner approves.",
+    "After each delivery call attach_receipt with the seller's receipt. Finish with finish_task: put each comparison (an agent's goods.comparison.pick, or your own with facts for every candidate) into result.picks — set chosen.order_ref to the order you paid — and weather/advice into result.weather when relevant.",
+  ].join(" ");
 
 interface PendingPayment {
   id: string;

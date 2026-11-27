@@ -491,7 +491,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     expect(pay.ok).toBe(true);
     // 납품 → 판매자 확인서를 내역에 붙인다
     const d = await post(`${sellers.profile}/deliver`, { order_ref: offer.order_ref, payment_id: pay.payment_id });
-    expect(d.receipt).toMatchObject({ title: expect.any(String), kind: "data", lines: expect.any(Array), confirmation: expect.any(String) });
+    expect(d.receipt).toMatchObject({ title: expect.any(String), kind: "service", lines: expect.any(Array), confirmation: expect.any(String) });
     // 판매자 홈페이지 예약 내역: 확인 번호로 열린다 (주인 API /shop/<판매자>/... 로 토큰 없이)
     expect(d.receipt.url).toContain(`/booking/${d.receipt.confirmation}`);
     const page = await fetch(`${ownerUrl}/shop/profile-seller/booking/${d.receipt.confirmation}`);
@@ -534,7 +534,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     expect((await owner("POST", `/api/tasks/${t.json.id}/ack`, {})).json.acknowledged_at).toEqual(expect.any(Number));
 
     const entry = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries[0];
-    expect(entry.receipt).toMatchObject({ kind: "data" });
+    expect(entry.receipt).toMatchObject({ kind: "service" });
     expect((await owner("POST", `/api/history/${entry.id}/hide`, {}, false)).status).toBe(401);
     expect((await owner("POST", `/api/history/${entry.id}/hide`, {})).json).toMatchObject({ hidden: true });
     const after = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries;
