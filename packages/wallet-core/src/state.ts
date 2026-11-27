@@ -3,7 +3,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameS
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { parseUint, uintToString } from "./amount.js";
+import { parseAmount as parseAmountText, parseUint, uintToString } from "./amount.js";
 import type { SpendLedger } from "./policy.js";
 
 /**
@@ -141,6 +141,18 @@ export const HistoryEntrySchema = z.object({
       }),
     )
     .optional(),
+  /** 판매자 확인서 (주인 앱 상세 보기). 에이전트가 판매자 /deliver 응답을 그대로 옮긴다 */
+  receipt: z
+    .object({
+      title: z.string().max(200),
+      kind: z.string().max(20),
+      lines: z.array(z.object({ label: z.string().max(40), value: z.string().max(200) })).max(20),
+      confirmation: z.string().max(100),
+      url: z.string().max(300).optional(),
+    })
+    .optional(),
+  /** 에이전트가 적은 고른 이유 (intent.reason, 표시용) */
+  agent_reason: z.string().max(500).optional(),
   /** 결제를 요청한 에이전트 연결 이름 (stdio면 "local") */
   agent: z.string().optional(),
   /** 원격 연결 id (이름을 바꿔도 이어지게). stdio 로컬 에이전트는 "local" */
@@ -194,6 +206,7 @@ export interface StatePaths {
   tasks: string;
   connections: string;
   seen: string;
+  historyHidden: string;
 }
 
 export function statePaths(env: NodeJS.ProcessEnv = process.env): StatePaths {
@@ -211,6 +224,7 @@ export function statePaths(env: NodeJS.ProcessEnv = process.env): StatePaths {
     tasks: join(dir, "tasks"),
     connections: join(dir, "connections"),
     seen: join(dir, "connections-seen"),
+    historyHidden: join(dir, "history-hidden.json"),
   };
 }
 
@@ -233,4 +247,37 @@ export function readOrCreateSharedSecret(path: string, create: boolean): string 
 /** 공유값을 새로 만든다 (주인 토큰 바꾸기). 이전 값은 바로 무효. 새 값은 출력하지 않는다 */
 export function rotateSharedSecret(path: string): void {
   writePrivate(path, randomBytes(32).toString("hex"));
+}
+
+/**
+ * 내역 숨기기 (11/27 태민: 내역은 지우지 않고 숨기기만). 내역 파일은 그대로 두고, 숨긴 id 목록만 따로 둔다.
+ * 숨겨도 정책 한도 계산·증거·에이전트 조회는 그대로다. 주인 앱 목록에서만 접는다.
+ */
+export class HiddenSet {
+  constructor(private readonly path: string) {}
+  ids(): Set<string> {
+    if (!existsSync(this.path)) return new Set();
+    try {
+      const v = JSON.parse(readFileSync(this.path, "utf8"));
+      return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  }
+  set(id: string, hidden: boolean): void {
+    const s = this.ids();
+    if (hidden) s.add(id);
+    else s.delete(id);
+    writePrivate(this.path, JSON.stringify([...s]));
+  }
+}
+
+/** 맡긴 일 하나로 이미 쓴 금액 (최소 단위). 결제 완료(paid)와 확인 중(confirming)을 센다 */
+export function taskSpent(history: HistoryStore, taskId: string): bigint {
+  let sum = 0n;
+  for (const e of history.list(5000)) {
+    if (e.task_id !== taskId || e.kind === "withdraw" || (e.status !== "paid" && e.status !== "confirming") || !e.amount) continue;
+    sum += parseAmountText(e.amount);
+  }
+  return sum;
 }

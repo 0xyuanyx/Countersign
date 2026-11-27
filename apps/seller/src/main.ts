@@ -1,14 +1,14 @@
 #!/usr/bin/env -S npx tsx
 import { KNOWN_USDC, createHspClient, loadHspConfig } from "@countersign/hsp";
 import { getAddress } from "viem";
-import { catalogFor } from "./catalog.js";
+import { TRAVEL_TASKS, catalogFor } from "./catalog.js";
 import { EVIL_MODES, createSeller, listenSeller, type EvilMode } from "./server.js";
 
 /**
  * 판매 서버 실행 (키 없음):
  *   COUNTERSIGN_SELLER_PAY_TO=0x... COUNTERSIGN_HSP_MCP_URL=http://127.0.0.1:7410/mcp pnpm --filter @countersign/seller start
  * 악성 판매자: COUNTERSIGN_SELLER_EVIL=payee|amount|chain|inject
- * 그 밖: COUNTERSIGN_SELLER_NAME (기본 data-mart), COUNTERSIGN_SELLER_PORT (기본 7430), COUNTERSIGN_PAY_CHAIN_ID (기본 11155111 Ethereum Sepolia, HSK 테스트넷은 133)
+ * 그 밖: COUNTERSIGN_SELLER_NAME (기본 travel-desk), COUNTERSIGN_SELLER_PORT (기본 7430), COUNTERSIGN_PAY_CHAIN_ID (기본 11155111 Ethereum Sepolia, HSK 테스트넷은 133)
  */
 const env = process.env;
 const payToRaw = env.COUNTERSIGN_SELLER_PAY_TO;
@@ -42,13 +42,14 @@ if (KNOWN_USDC[hspConfig.payChainId] && token.toLowerCase() !== KNOWN_USDC[hspCo
 let url = "";
 const server = createSeller({
   hsp,
-  name: env.COUNTERSIGN_SELLER_NAME || "data-mart",
+  name: env.COUNTERSIGN_SELLER_NAME || "travel-desk",
   payTo: getAddress(payToRaw),
   chainId: hspConfig.payChainId,
   token,
-  // 상품 목록: COUNTERSIGN_SELLER_CATALOG = data-mart(기본) | news-wire | lookalike(악성 판매자용)
+  // 상품 목록: COUNTERSIGN_SELLER_CATALOG = travel-desk(기본) | fx-exchange | lookalike(악성 판매자용)
   catalog: catalogFor(env.COUNTERSIGN_SELLER_CATALOG || (evil ? "lookalike" : env.COUNTERSIGN_SELLER_NAME)),
   ...(evil && { evil }),
+  ...(!evil && (env.COUNTERSIGN_SELLER_CATALOG || env.COUNTERSIGN_SELLER_NAME || "travel-desk") === "travel-desk" && { tasks: TRAVEL_TASKS }),
   publicUrl: () => url,
 });
 url = await listenSeller(server, Number(env.COUNTERSIGN_SELLER_PORT || 7430));

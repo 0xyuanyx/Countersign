@@ -62,6 +62,14 @@ describe("checkOrder", () => {
     const approval = { orderRef: o.orderRef, payTo: SELLER, amount: o.amount, chainId: CHAIN, token: USDC };
     expect(checkOrder(o, intent, strict, new MemorySpendLedger(), NOW, { approval }).ok).toBe(true);
   });
+  it("맡긴 일 예산은 일 전체 합계: 이미 쓴 금액 + 이번 금액이 예산을 넘으면 거절", () => {
+    const i = { ...intent, task_id: "t2" };
+    const task = { id: "t2", maxAmount: 200_000n, active: true, spent: 150_000n };
+    expect(checkOrder(order({ amount: 50_000n }), i, policy, new MemorySpendLedger(), NOW, { task }).ok).toBe(true);
+    expect(checkOrder(order({ amount: 50_001n }), i, policy, new MemorySpendLedger(), NOW, { task })).toMatchObject({ code: "AMOUNT_OVER_INTENT" });
+    expect(checkOrder(order({ amount: 1n }), i, policy, new MemorySpendLedger(), NOW, { task: { ...task, status: "paused", active: false } })).toMatchObject({ code: "TASK_PAUSED" });
+  });
+
   it("맡긴 일: 일의 최대 금액을 넘거나 없는/끝난 일이면 거절", () => {
     const task = { id: "t1", maxAmount: 50_000n, active: true };
     const i = { ...intent, task_id: "t1" };

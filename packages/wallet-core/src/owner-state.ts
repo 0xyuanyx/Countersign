@@ -69,6 +69,8 @@ export const ApprovalRequestSchema = z.object({
   order_expires_at: z.number().int(),
   task_id: z.string().optional(),
   agent: z.string().optional(),
+  /** 에이전트가 적은 고른 이유 (intent.reason, 승인 화면에 그대로 보여 준다. 판단에는 안 씀) */
+  agent_reason: z.string().max(500).optional(),
   /** 요청한 에이전트 연결 id (승인 때 "다음부터 묻지 않기"는 이 에이전트 정책에 들어간다) */
   agent_id: z.string().optional(),
   decided_at: z.number().int().optional(),
@@ -117,6 +119,7 @@ export class ApprovalStore {
     taskId?: string;
     agent?: string;
     agentId?: string;
+    agentReason?: string;
     now: number;
   }): ApprovalRequest {
     const agentId = args.agentId ?? "local";
@@ -139,6 +142,7 @@ export class ApprovalStore {
       ...(args.taskId && { task_id: args.taskId }),
       ...(args.agent && { agent: args.agent }),
       agent_id: agentId,
+      ...(args.agentReason && { agent_reason: args.agentReason.slice(0, 500) }),
     };
     this.rec.put(req.id, req);
     return req;
@@ -163,6 +167,61 @@ export class ApprovalStore {
 
 // ─── 맡긴 일 ─────────────────────────────────────────────────────────────────
 
+/**
+ * 에이전트가 finish_task로 남기는 일의 결과 (주인 앱 결과 카드용). 에이전트가 쓴 글이라 표시만 하고 판단에는 쓰지 않는다.
+ * 결제 사실(금액·tx)은 이 값이 아니라 지갑 내역(order_ref)이 기준이다.
+ */
+const Fact = z.object({ label: z.string().max(40), value: z.string().max(120) });
+const Option = z.object({
+  name: z.string().max(200),
+  /** "10:25 출발 · 18:35 인천 도착" 같은 한 줄 */
+  detail: z.string().max(300),
+  price: z.string().max(32).optional(),
+  facts: z.array(Fact).max(10).optional(),
+});
+export const TaskResultSchema = z
+  .object({
+    summary: z.string().max(1000).optional(),
+    weather: z
+      .object({
+        place: z.string().max(60),
+        days: z
+          .array(
+            z.object({
+              date: z.string().max(20),
+              sky: z.enum(["sun", "cloud", "rain", "snow"]),
+              high: z.number().optional(),
+              low: z.number().optional(),
+              rain_pct: z.number().min(0).max(100).optional(),
+            }),
+          )
+          .max(14),
+        advice: z.object({ clothing: z.string().max(300), umbrella: z.boolean(), note: z.string().max(300).optional() }),
+      })
+      .optional(),
+    /** 항목마다 고른 것 1개 + 안 고른 후보와 이유 */
+    picks: z
+      .array(
+        z.object({
+          kind: z.string().max(20), // "flight" | "hotel" | ...
+          label: z.string().max(40), // "항공권"
+          /** 비교한 후보 수 (고른 것 포함) */
+          total: z.number().int().min(1).max(50),
+          criteria: z.array(z.string().max(40)).max(8).optional(),
+          chosen: Option.extend({
+            /** 이 선택으로 결제한 주문. 서버가 history_id로 바꿔 붙인다 */
+            order_ref: z.string().max(200).optional(),
+            history_id: z.string().max(64).optional(),
+          }),
+          others: z.array(Option.extend({ reason: z.string().max(300) })).max(20),
+        }),
+      )
+      .max(10)
+      .optional(),
+  })
+  .strict();
+export type TaskResult = z.infer<typeof TaskResultSchema>;
+
 export const TaskSchema = z.object({
   id: z.string(),
   text: z.string().max(2000),
@@ -180,6 +239,10 @@ export const TaskSchema = z.object({
   agent_id: z.string().optional(),
   order_refs: z.array(z.string()),
   note: z.string().max(1000).optional(),
+  /** finish_task의 구조화된 결과 (결과 카드). 주인이 확인 전까지 앱에 남긴다 */
+  result: TaskResultSchema.optional(),
+  /** 주인이 앱에서 결과를 확인한 시각 (확인 전에는 홈의 일 카드를 그대로 둔다) */
+  acknowledged_at: z.number().int().optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 const ACTIVE: Task["status"][] = ["open", "working", "paid"];
@@ -230,7 +293,7 @@ export class TaskStore {
     this.rec.put(id, next);
     return next;
   }
-  update(id: string, patch: Partial<Pick<Task, "status" | "agent" | "note">> & { addOrder?: string }, now: number) {
+  update(id: string, patch: Partial<Pick<Task, "status" | "agent" | "note" | "result" | "acknowledged_at">> & { addOrder?: string }, now: number) {
     const t = this.rec.get(id);
     if (!t) return undefined;
     const { addOrder, ...rest } = patch;

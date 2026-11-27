@@ -6,6 +6,7 @@ import {
   AgentRegistry,
   ApprovalStore,
   FileSpendLedger,
+  HiddenSet,
   PolicyFile,
   SeenStore,
   formatAmount,
@@ -127,7 +128,8 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
   }
   function historyFor(info: AgentInfo | undefined, limit: number) {
     const all = new HistoryStore(d.paths.history).list(info ? 2000 : limit);
-    return (info ? all.filter((e) => belongs(e, info)) : all).slice(0, limit);
+    const hidden = new HiddenSet(d.paths.historyHidden).ids();
+    return (info ? all.filter((e) => belongs(e, info)) : all).slice(0, limit).map((e) => ({ ...e, hidden: hidden.has(e.id) }));
   }
   async function summaryFor(info: AgentInfo) {
     const ledger = new FileSpendLedger(info.signerLedger);
@@ -284,6 +286,20 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       if (max === 0n) return send(res, 400, { ok: false, error: "maxAmount는 0보다 커야 함" });
       if (body.data.agentId && !connections.get(body.data.agentId)) return send(res, 404, { ok: false, error: "없는 에이전트" });
       return send(res, 201, tasks.create(body.data.text, max, now(), body.data.agentId));
+    }
+    // ── 일 결과 확인 (홈의 끝난 일 카드는 확인 전까지 남는다) ──
+    if ((m = /^POST \/api\/tasks\/([a-z0-9_]+)\/ack$/.exec(route))) {
+      const t = tasks.get(m[1]!);
+      if (!t) return send(res, 404, { ok: false, error: "없는 일" });
+      return send(res, 200, tasks.update(t.id, { acknowledged_at: t.acknowledged_at ?? now() }, now()));
+    }
+    // ── 내역 숨기기 (지우지 않는다) ──
+    if ((m = /^POST \/api\/history\/([A-Za-z0-9_-]+)\/(hide|unhide)$/.exec(route))) {
+      if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+      const id = m[1]!;
+      if (!new HistoryStore(d.paths.history).list(100_000).some((e) => e.id === id)) return send(res, 404, { ok: false, error: "없는 내역" });
+      new HiddenSet(d.paths.historyHidden).set(id, m[2] === "hide");
+      return send(res, 200, { id, hidden: m[2] === "hide" });
     }
     if ((m = /^POST \/api\/tasks\/([a-z0-9_]+)\/(pause|resume|cancel)$/.exec(route))) {
       const t = tasks.get(m[1]!);

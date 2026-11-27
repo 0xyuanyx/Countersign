@@ -4,7 +4,7 @@ import type { HspClient } from "@countersign/hsp";
 import { formatAmount, normalizeOrder, parseAmount, sameAddress } from "@countersign/wallet-core";
 import type { Address } from "viem";
 import { z } from "zod";
-import { sampleGoods } from "./catalog.js";
+import { receiptFor, sampleGoods } from "./catalog.js";
 
 /**
  * 단순 판매 서버 (AI 없음). 발표에서는 "판매 에이전트"라고 부른다.
@@ -37,6 +37,8 @@ export interface CatalogItem {
   price: string;
   /** 주인 앱 추천 칩용 부탁 문장 (한국어) */
   example?: string;
+  /** 비교용 속성 (숙소 거리·평점, 항공편 시간 등). 구매자 에이전트가 고를 때 쓴다 */
+  details?: Record<string, unknown>;
 }
 
 export interface SellerDeps {
@@ -47,6 +49,8 @@ export interface SellerDeps {
   chainId: number;
   token: Address;
   catalog: CatalogItem[];
+  /** 비교가 필요한 부탁 예시 (주인 앱 추천 칩). 정상 판매자만 */
+  tasks?: readonly { id: string; label: string; answer: string; max_amount?: string }[];
   evil?: EvilMode;
   /** evil=payee일 때 실제로 돈을 받을 주소 */
   attacker?: Address;
@@ -84,6 +88,7 @@ export function createSeller(d: SellerDeps): Server {
       return send(res, 200, {
         seller: d.name,
         items: d.catalog.map((i) => ({ ...i, token: "USDC", chain_id: d.chainId })),
+        ...(d.tasks && { task_examples: d.tasks }),
         how_to_buy: `POST ${baseUrl()}/orders {"sku": "..."} → pay the returned order_ref with your wallet → POST ${baseUrl()}/deliver {"order_ref","payment_id"}`,
       });
     }
@@ -176,6 +181,8 @@ export function createSeller(d: SellerDeps): Server {
       payment_id: q.payment_id,
       ...(q.tx_hash && { tx_hash: q.tx_hash }),
       goods: { item: o.sku, ...sampleGoods(o.sku, o.subject), delivered_at: new Date().toISOString() },
+      // 주인 앱 상세 보기용 확인서 (판매자가 만든 값, 견본)
+      receipt: receiptFor(o.sku, `CS-${o.orderRef.slice(-6).toUpperCase()}`),
     });
   }
 

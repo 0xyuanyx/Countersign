@@ -465,6 +465,71 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await b1.client.close();
   });
 
+  it("에이전트가 적은 고른 이유(intent.reason)가 승인 요청과 내역에 남는다", async () => {
+    const r1 = await connectAgent("reasoner");
+    const why = "후보 3곳 중 신주쿠역 1.2km에 가장 싼 곳 (0.32)";
+    const { pay } = await buyFrom(r1.call, "news", { reason: why });
+    expect(pay).toMatchObject({ code: "NEEDS_OWNER_APPROVAL" });
+    const req = (await owner("GET", `/api/requests?agentId=${r1.created.id}`, undefined, false)).json.requests[0];
+    expect(req.agent_reason).toBe(why);
+    await owner("POST", `/api/requests/${req.id}/approve`, {});
+    const again = await buyFrom(r1.call, "profile", { reason: why });
+    expect(again.pay.ok).toBe(true);
+    const h = (await owner("GET", `/api/agents/${r1.created.id}/history`, undefined, false)).json.entries;
+    expect(h.find((e: any) => e.status === "paid").agent_reason).toBe(why);
+    await r1.client.close();
+  });
+
+  it("일 결과 카드: finish_task의 구조화된 결과가 남고, 주인이 확인(ack)하기 전까지 유지 / 내역은 지우지 않고 숨기기만", async () => {
+    const ag = await connectAgent("trip-agent");
+    const t = await owner("POST", "/api/tasks", { text: "도쿄 출장", maxAmount: "0.50", agentId: ag.created.id });
+    await ag.call("next_task");
+    const { pay, offer } = await buyFrom(ag.call, "profile", { task_id: t.json.id });
+    expect(pay.ok).toBe(true);
+    // 납품 → 판매자 확인서를 내역에 붙인다
+    const d = await post(`${sellers.profile}/deliver`, { order_ref: offer.order_ref, payment_id: pay.payment_id });
+    expect(d.receipt).toMatchObject({ title: expect.any(String), kind: "data", lines: expect.any(Array), confirmation: expect.any(String) });
+    const att = await ag.call("attach_receipt", { order_ref: offer.order_ref, receipt: d.receipt });
+    expect(att).toMatchObject({ ok: true, history_id: expect.any(String) });
+    expect(await ag.call("attach_receipt", { order_ref: "someone-elses", receipt: d.receipt })).toMatchObject({ ok: false });
+
+    const result = {
+      summary: "항공·숙소 예약 완료",
+      weather: {
+        place: "도쿄",
+        days: [{ date: "2026-12-08", sky: "rain", high: 12, low: 6, rain_pct: 70 }],
+        advice: { clothing: "따뜻한 겉옷", umbrella: true, note: "8일 오후 비" },
+      },
+      picks: [
+        {
+          kind: "flight",
+          label: "항공권",
+          total: 3,
+          criteria: ["출발 시각", "도착 시각"],
+          chosen: { name: "Sample Air CS101", detail: "10:25 출발 · 18:35 인천 도착", price: "0.42", order_ref: offer.order_ref, history_id: "forged" },
+          others: [{ name: "Demo Jet DJ201", detail: "08:10 출발", reason: "09시 전 출발" }],
+        },
+      ],
+    };
+    const bad = await ag.client.callTool({ name: "finish_task", arguments: { task_id: t.json.id, status: "done", note: "x", result: { ...result, extra: 1 } } });
+    expect(bad.isError).toBe(true);
+    expect(await ag.call("finish_task", { task_id: t.json.id, status: "done", note: "완료", result })).toMatchObject({ ok: true });
+    const got = (await owner("GET", `/api/tasks?agentId=${ag.created.id}`, undefined, false)).json.tasks[0];
+    expect(got).toMatchObject({ status: "done", result: { picks: [{ total: 3, others: [{ reason: "09시 전 출발" }] }] } });
+    // 에이전트가 적은 history_id는 버리고, 서버가 order_ref로 찾은 내역 id를 붙인다
+    expect(got.result.picks[0].chosen.history_id).toBe(att.history_id);
+    expect(got.acknowledged_at).toBeUndefined();
+    expect((await owner("POST", `/api/tasks/${t.json.id}/ack`, {})).json.acknowledged_at).toEqual(expect.any(Number));
+
+    const entry = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries[0];
+    expect(entry.receipt).toMatchObject({ kind: "data" });
+    expect((await owner("POST", `/api/history/${entry.id}/hide`, {}, false)).status).toBe(401);
+    expect((await owner("POST", `/api/history/${entry.id}/hide`, {})).json).toMatchObject({ hidden: true });
+    const after = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries;
+    expect(after.find((e: any) => e.id === entry.id)).toMatchObject({ hidden: true }); // 지워지지 않고 표시만
+    await ag.client.close();
+  });
+
   it("연결을 끊으면 그 주소는 바로 401, 연결 목록에 마지막 활동이 보인다", async () => {
     const { created, call } = await connectAgent("temp");
     await call("get_policy");

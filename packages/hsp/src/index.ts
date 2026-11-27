@@ -20,7 +20,7 @@ export async function createHspClient(config: HspConfig = loadHspConfig()): Prom
     return new MockHsp({ chainId: config.payChainId, token, tokenName: KNOWN_USDC_NAME[config.payChainId] ?? "USD Coin" });
   }
   // mock 서버에 붙을 때도 같은 클라이언트 (팀 이름은 실서버만 필수)
-  const c = new McpHspClient(url, { merchantName: config.mode === "mcp" ? config.merchantName : "countersign-mock" });
+  const c = new McpHspClient(url, { merchantName: config.mode === "mcp" ? config.merchantName : process.env.COUNTERSIGN_HSP_MERCHANT_NAME || "Countersign" });
   await c.connect();
   return c;
 }

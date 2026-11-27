@@ -6,6 +6,8 @@ import {
   ApprovalStore,
   FileSpendLedger,
   TaskStore,
+  HistoryStore,
+  taskSpent,
   PolicyFile,
   deriveAccount,
   parseTicketSecret,
@@ -52,6 +54,7 @@ async function main() {
   const registry = new AgentRegistry(paths, policyPath);
   const approvals = new ApprovalStore(paths.approvals);
   const tasks = new TaskStore(paths.tasks);
+  const history = new HistoryStore(paths.history);
   const signer = createSigner({
     account,
     policy: () => policyFile.get(),
@@ -68,7 +71,10 @@ async function main() {
     pause: () => readPause(paths.pause),
     extras: (orderRef, intent, agentId) => ({
       approval: approvals.approvalFor(orderRef, agentId),
-      task: tasks.extraFor(taskIdOf(intent), agentId),
+      task: (() => {
+        const t = tasks.extraFor(taskIdOf(intent), agentId);
+        return t ? { ...t, spent: taskSpent(history, t.id) } : undefined;
+      })(),
     }),
   });
   const server = await listen(signer, socketPath);

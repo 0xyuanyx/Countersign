@@ -81,6 +81,8 @@ export const IntentSchema = z
     seller: z.string().min(1).max(64),
     /** 주인이 앱에서 맡긴 일(next_task)로 하는 결제면 그 id. 지갑이 그 일의 최대 금액을 강제한다 */
     task_id: z.string().min(1).max(64).optional(),
+    /** 에이전트가 적는 고른 이유·비교 근거. 주인 앱 승인 화면·내역에 보여 줄 뿐, 지갑 판단에는 쓰지 않는다 (에이전트 입력은 믿지 않는다) */
+    reason: z.string().max(500).optional(),
   })
   .strict();
 export type Intent = z.infer<typeof IntentSchema>;
@@ -122,7 +124,8 @@ export interface CheckExtras {
   /** 주인이 앱에서 승인한 이 주문 (order_ref·받는 주소·금액·체인·토큰이 모두 같아야 효력) */
   approval?: { orderRef: string; payTo: string; amount: bigint; chainId: number; token: string };
   /** intent.task_id가 가리키는 맡긴 일. 없거나 끝난 일이면 undefined */
-  task?: { id: string; maxAmount: bigint; active: boolean; status?: string };
+  /** maxAmount = 이 일 전체 예산. spent = 이 일로 이미 나간(또는 확인 중인) 금액 */
+  task?: { id: string; maxAmount: bigint; active: boolean; status?: string; spent?: bigint };
 }
 
 export function approvalMatches(a: CheckExtras["approval"], o: Order): boolean {
@@ -179,8 +182,13 @@ export function checkOrder(
     if (!t || t.id !== intent.task_id || !t.active) {
       return reject("INVALID_INPUT", step, `맡긴 일 ${intent.task_id}이 없거나, 주인이 멈추거나 취소했거나, 이미 끝남`);
     }
-    if (order.amount > t.maxAmount) {
-      return reject("AMOUNT_OVER_INTENT", step, `주문 ${formatAmount(order.amount)} USDC > 맡긴 일의 최대 ${formatAmount(t.maxAmount)} USDC`);
+    const spent = t.spent ?? 0n;
+    if (spent + order.amount > t.maxAmount) {
+      return reject(
+        "AMOUNT_OVER_INTENT",
+        step,
+        `맡긴 일 예산 초과: 이번 ${formatAmount(order.amount)} + 이미 ${formatAmount(spent)} > 예산 ${formatAmount(t.maxAmount)} USDC`,
+      );
     }
   }
   const maxByIntent = parseAmount(intent.max_amount);

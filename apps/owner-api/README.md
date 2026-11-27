@@ -77,9 +77,23 @@ COUNTERSIGN_POLICY=apps/demo/policy.testnet.json node_modules/.bin/tsx apps/owne
 
 ## 맡기기 추천 칩 (11/26)
 
-`GET /api/catalog[?agent=<id>]` → `{sellers:[{name, url, scenario, scenario_label, reachable, items[]}], chips:[{id, label, item, sku, price, seller, seller_url, scenario, scenario_label, exceeds_per_tx?, task_text}]}`
+`GET /api/catalog[?agent=<id>]` → `{sellers:[{name, url, scenario, scenario_label, reachable, items[], tasks[]}], chips:[{id, label, item?, sku?, price?, seller, seller_url, scenario, scenario_label, exceeds_per_tx?, expected?, task_text}]}`
+
+- 시나리오는 **출장 비서**(11/27). `scenario:"compare"` 칩이 맨 앞에 온다: "신주쿠역 1.5km 안 호텔 2박, 제일 싼 곳으로 예약해 줘"처럼 조건만 주고, 에이전트가 판매자 목록의 숙소 5개·항공편 4개를 `price`·`details`(거리·평점·출발 시각·짐)로 비교해 고른다. `expected`는 데모 확인용 정답 sku.
+- 에이전트는 고른 이유를 `pay_order`의 `intent.reason`에 적는다. 승인 요청·내역에 `agent_reason`으로 남으니 **승인 카드에 그대로 보여 주면 된다**. 에이전트가 쓴 글이라 판단에는 쓰지 않는다(금액·주소는 지갑이 HSP 주문으로 확인).
 
 - `label`: 칩에 보일 한국어 부탁 문장 (예: "내일 서울 날씨 예보 사 와"), `task_text`: `POST /api/tasks`의 `text`로 그대로 쓰면 되는 문장(판매자 주소·상품·가격이 붙어 있어 에이전트가 어디서 살지 안다).
 - `scenario`: 그 칩을 맡기면 지갑이 보여 줄 장면. `normal`(등록 판매자, 바로 결제), `new_seller`(처음 보는 판매자 → 승인 요청), `over_limit`(그 에이전트 1회 한도를 넘는 가격 → 거절, `?agent=`를 줄 때만 계산), `payee_swap`·`amount_swap`·`chain_swap`·`injection`(악성 판매자 → 거절).
-- 판매자 목록은 `demo.sh`가 띄우는 6곳: data-mart :7430(상품 10개, 0.01~0.8), news-wire :7435(처음 보는 판매자, 3개), data-mart 사칭 악성 :7431~7434(3개씩). 다른 곳은 `COUNTERSIGN_CATALOG_SELLERS`로.
+- 판매자 목록은 `demo.sh`가 띄우는 6곳: travel-desk :7430(항공편 4·숙소 5·이동·날씨·eSIM·보험, 0.05~0.75), fx-exchange :7435(처음 보는 판매자, 환전 3개), travel-desk 사칭 악성 :7431~7434(3개씩). 다른 곳은 `COUNTERSIGN_CATALOG_SELLERS`로.
 - 상품 납품물은 견본 데이터다(`sample:true`). 결제는 HSP 허용 전까지 mock.
+
+## 일 결과 카드·확인, 내역 숨기기 (11/27)
+
+- `finish_task`에 에이전트가 구조화된 `result`를 남긴다 → `GET /api/tasks` 항목의 `result` (모든 필드 선택):
+  `{summary?, weather?:{place, days:[{date, sky:"sun"|"cloud"|"rain"|"snow", high?, low?, rain_pct?}], advice:{clothing, umbrella:boolean, note?}}, picks?:[{kind:"flight"|"hotel"|…, label, total, criteria?:[…], chosen:{name, detail, price?, facts?:[{label,value}], order_ref?, history_id?}, others:[{name, detail, price?, facts?, reason}]}]}`.
+  에이전트가 쓴 글이라 표시만 한다. `chosen.history_id`는 서버가 `order_ref`로 그 에이전트의 결제 내역을 찾아 붙인다(에이전트가 적은 값은 버림) → 결과 카드에서 영수증(내역 `receipt`)으로 이어 가면 된다.
+- 내역 항목의 `receipt`: 판매자 `/deliver` 응답의 확인서 `{title, kind:"hotel"|"flight"|"data", lines:[{label, value}], confirmation, url?}`. 에이전트가 `attach_receipt` 도구로 그대로 옮기고, 결제가 끝난 자기 주문에만 붙는다. 데모 확인서는 견본.
+- `POST /api/tasks/:id/ack` (주인 토큰): 주인이 결과를 확인함 → `acknowledged_at`. 홈의 끝난 일 카드는 이게 없을 때만 남기면 된다.
+- 내역은 지우지 않는다. `POST /api/history/:id/hide` / `unhide` (주인 토큰)로 앱 목록에서만 숨긴다. `GET /api/history` 항목에 `hidden`. 숨겨도 한도 계산·증거·에이전트 쪽 내역은 그대로.
+- 데모 시나리오 정답 (출장 비서): 날씨 `weather-tokyo-dec7-8` → 항공 `flight-cs101`(Sample Air CS101, 12/7 10:25 출발, 12/8 18:35 인천 도착) → 숙소 `hotel-sample-shinjuku`(Shinjuku Sample Tower 150m). 안 고른 항공 2개(DJ201: 09시 전 출발, BW301: 19시 뒤 도착), 숙소 3개(1.2km·600m·예산 초과).
+- **맡긴 일의 `maxAmount`는 그 일 전체 예산**이다 (11/27). 한 일로 여러 번 사면(날씨+항공+숙소) 지갑과 signer가 이미 쓴 금액(결제 완료·확인 중)을 더해 예산을 넘는 결제를 `AMOUNT_OVER_INTENT`로 막는다. compare 칩의 `suggested_max_amount`를 맡기기 기본값으로 쓰면 된다 (출장 전체 1.00).

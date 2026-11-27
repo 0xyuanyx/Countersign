@@ -14,11 +14,15 @@ import {
   normalizeOrder,
   reject,
   summarizePolicy,
+  taskSpent,
   verifyPayment,
   type ApprovalStore,
   type CheckExtras,
   type HistoryEntry,
   type Task,
+  type TaskResult,
+  TaskResultSchema,
+  HistoryEntrySchema,
   type TaskStore,
   type HistoryStore,
   type Order,
@@ -297,6 +301,7 @@ export class WalletService {
       agent: caller,
       ...(who.id && { agent_id: who.id }),
       ...(v.intent.task_id && { task_id: v.intent.task_id }),
+      ...(v.intent.reason && { agent_reason: v.intent.reason }),
     };
     const events: { stage: string; at: number }[] = [{ stage: "signed", at: t }];
 
@@ -439,6 +444,22 @@ export class WalletService {
     );
   }
 
+  /**
+   * 납품 확인서를 결제 내역에 붙인다 (판매자 /deliver 응답의 receipt). 결제가 끝난(paid·confirming) 자기 주문에만.
+   * 확인서는 표시용이다: 금액·주소 판단에는 쓰지 않는다.
+   */
+  attachReceipt(orderRef: string, receipt: unknown, who: string | Caller = "local") {
+    const c: Caller = typeof who === "string" ? { name: who } : who;
+    const entry = this.d.history
+      .list(500)
+      .find((e) => e.order_ref === orderRef && this.mine(e, c) && (e.status === "paid" || e.status === "confirming") && e.kind !== "withdraw");
+    if (!entry) return reject("INVALID_INPUT", "input", "이 주문의 결제 내역이 없음 (결제가 끝난 자기 주문에만 붙일 수 있음)");
+    const p = HistoryEntrySchema.shape.receipt.unwrap().safeParse(receipt);
+    if (!p.success) return reject("INVALID_INPUT", "input", "receipt 형식: {title, kind, lines:[{label,value}], confirmation, url?}");
+    this.d.history.append({ ...entry, receipt: p.data });
+    return { ok: true as const, history_id: entry.id };
+  }
+
   /** 이 에이전트의 내역인지 (원격 연결 id, 로컬은 "local") */
   private mine(e: HistoryEntry, c: Caller): boolean {
     const me = c.id ?? "local";
@@ -448,7 +469,10 @@ export class WalletService {
   private extras(orderRef: string, taskId: string | undefined, agentId: string | undefined): CheckExtras {
     return {
       approval: this.d.approvals?.approvalFor(orderRef, agentId ?? "local"),
-      task: this.d.tasks?.extraFor(taskId, agentId ?? "local"),
+      task: (() => {
+        const t = this.d.tasks?.extraFor(taskId, agentId ?? "local");
+        return t ? { ...t, spent: taskSpent(this.d.history, t.id) } : undefined;
+      })(),
     };
   }
 
@@ -477,6 +501,7 @@ export class WalletService {
         ...(intent.task_id && { taskId: intent.task_id }),
         agent: ctx.caller,
         ...(ctx.callerId && { agentId: ctx.callerId }),
+        ...(intent.agent_reason && { agentReason: intent.agent_reason }),
         now: this.now(),
       });
     return this.rejected(id, orderRef, { ...r, request_id: req.id }, intent, order, ctx);
@@ -496,7 +521,7 @@ export class WalletService {
   }
 
   /** 에이전트용: 맡긴 일 결과 보고. 상태 말고는 아무것도 바꾸지 못한다 */
-  finishTask(taskId: string, status: "done" | "failed", note: string, who: string | Caller = "local") {
+  finishTask(taskId: string, status: "done" | "failed", note: string, who: string | Caller = "local", result?: unknown) {
     const c: Caller = typeof who === "string" ? { name: who } : who;
     const caller = c.name;
     const store = this.d.tasks;
@@ -505,7 +530,21 @@ export class WalletService {
       return reject("INVALID_INPUT", "input", `맡긴 일 ${taskId}이 없음`);
     }
     if (t.status === "cancelled") return reject("INVALID_INPUT", "input", "주인이 그만둔 일");
-    const next = store.update(taskId, { status, note: note.slice(0, 1000), agent: caller }, this.now())!;
+    let parsed: TaskResult | undefined;
+    if (result !== undefined) {
+      const p = TaskResultSchema.safeParse(result);
+      if (!p.success) return reject("INVALID_INPUT", "input", `result 형식이 맞지 않음: ${p.error.issues[0]?.path.join(".") ?? ""}`);
+      parsed = p.data;
+      // 고른 항목의 결제 주문 → 지갑 내역 id (앱이 결과 카드에서 영수증으로 이어 간다). 에이전트가 적은 id는 쓰지 않는다
+      const mine = this.d.history.list(500).filter((e) => this.mine(e, c) && e.kind !== "withdraw" && e.status !== "rejected");
+      for (const pick of parsed.picks ?? []) {
+        const ref = pick.chosen.order_ref;
+        const { history_id: _ignored, ...rest } = pick.chosen;
+        const hit = ref ? mine.find((e) => e.order_ref === ref) : undefined;
+        pick.chosen = { ...rest, ...(hit && { history_id: hit.id }) };
+      }
+    }
+    const next = store.update(taskId, { status, note: note.slice(0, 1000), agent: caller, ...(parsed && { result: parsed }) }, this.now())!;
     return { ok: true as const, task: { id: next.id, status: next.status } };
   }
 
@@ -580,7 +619,7 @@ interface PendingPayment {
   v: { orderHash: Hex; typedDataHash: Hex };
 }
 
-type IntentInfo = { seller?: string; purpose?: string; task_id?: string };
+type IntentInfo = { seller?: string; purpose?: string; task_id?: string; agent_reason?: string };
 
 interface CheckCtx {
   intent: unknown;
@@ -600,6 +639,7 @@ function intentFields(intent: unknown): IntentInfo {
     ...(typeof o.seller === "string" && { seller: o.seller.slice(0, 64) }),
     ...(typeof o.purpose === "string" && { purpose: o.purpose.slice(0, 200) }),
     ...(typeof o.task_id === "string" && { task_id: o.task_id.slice(0, 64) }),
+    ...(typeof o.reason === "string" && o.reason && { agent_reason: o.reason.slice(0, 500) }),
   };
 }
 

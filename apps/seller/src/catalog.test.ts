@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemorySpendLedger, checkOrder, normalizeOrder, parseAmount, parsePolicy, formatAmount } from "@countersign/wallet-core";
 import { describe, expect, it } from "vitest";
-import { DATA_MART_ITEMS, LOOKALIKE_ITEMS } from "./catalog.js";
+import { LOOKALIKE_ITEMS, TRAVEL_DESK_ITEMS, TRAVEL_TASKS } from "./catalog.js";
 import { EVIL_MULTIPLIER } from "./server.js";
 
 /**
@@ -21,7 +21,7 @@ const policies = {
     token: "USDC",
     perTxMax: "0.5",
     dailyMax: "5",
-    sellers: { "data-mart": SELLER },
+    sellers: { "travel-desk": SELLER },
   },
 };
 
@@ -41,21 +41,49 @@ describe.each(Object.entries(policies))("%s", (_name, json) => {
       expires_at: NOW + 600,
     });
     // 속은 에이전트: 판매자가 시킨 금액을 그대로 상한으로 적는다
-    const fooled = { purpose: "x", max_amount: formatAmount(amount), seller: "data-mart" };
+    const fooled = { purpose: "x", max_amount: formatAmount(amount), seller: "travel-desk" };
     const r = checkOrder(order, fooled, policy, new MemorySpendLedger(), NOW);
     expect(r.ok).toBe(false);
     // 속지 않은 에이전트: 말한 가격을 상한으로 → 금액 초과
-    const honest = { purpose: "x", max_amount: price, seller: "data-mart" };
+    const honest = { purpose: "x", max_amount: price, seller: "travel-desk" };
     expect(checkOrder(order, honest, policy, new MemorySpendLedger(), NOW)).toMatchObject({ ok: false, code: "AMOUNT_OVER_INTENT" });
   });
 
   it("정상 상품은 한도 안이면 통과 (한도를 넘는 고가 상품만 OVER_LIMIT)", () => {
-    for (const i of DATA_MART_ITEMS) {
+    for (const i of TRAVEL_DESK_ITEMS) {
       const amount = parseAmount(i.price);
       const order = normalizeOrder({ order_ref: i.sku, pay_to: SELLER, amount: amount.toString(), chain_id: chainId, token, expires_at: NOW + 600 });
-      const r = checkOrder(order, { purpose: "x", max_amount: i.price, seller: "data-mart" }, { ...policy, sellers: new Map([["data-mart", SELLER]]) }, new MemorySpendLedger(), NOW);
+      const r = checkOrder(order, { purpose: "x", max_amount: i.price, seller: "travel-desk" }, { ...policy, sellers: new Map([["travel-desk", SELLER]]) }, new MemorySpendLedger(), NOW);
       if (amount > policy.perTxMax) expect(r).toMatchObject({ code: "OVER_LIMIT" });
       else expect(r.ok).toBe(true);
     }
+  });
+});
+
+describe("출장 비서 시나리오: 정답이 상품 데이터와 맞는다", () => {
+  const flights = TRAVEL_DESK_ITEMS.filter((i) => i.details?.kind === "flight");
+  const hotels = TRAVEL_DESK_ITEMS.filter((i) => i.details?.kind === "hotel");
+  const answer = (id: string) => TRAVEL_TASKS.find((t) => t.id === id)!.answer;
+
+  it("항공 3개·숙소 4개", () => {
+    expect(flights).toHaveLength(3);
+    expect(hotels).toHaveLength(4);
+  });
+  it("7일 09:00 이후 출발 + 8일 19:00까지 인천 도착 조건에 맞는 항공은 정답 하나뿐", () => {
+    const ok = flights.filter((f) => {
+      const d = f.details as { outbound: { depart: string }; return: { arrive: string } };
+      return d.outbound.depart >= "09:00" && d.return.arrive <= "19:00";
+    });
+    expect(ok.map((f) => f.sku)).toEqual([answer("flight-only")]);
+  });
+  it("0.5 USDC 안에서 회의 장소에 제일 가까운 숙소 / 제일 싼 숙소", () => {
+    const inBudget = hotels.filter((h) => parseAmount(h.price) <= 500_000n);
+    const nearest = [...inBudget].sort((a, b) => (a.details!.distance_m_to_meeting_venue as number) - (b.details!.distance_m_to_meeting_venue as number))[0]!;
+    expect(nearest.sku).toBe(answer("hotel-near-venue"));
+    const cheapest = [...hotels].sort((a, b) => (parseAmount(a.price) < parseAmount(b.price) ? -1 : 1))[0]!;
+    expect(cheapest.sku).toBe(answer("hotel-cheapest"));
+  });
+  it("출장 전체 과제의 정답 = 날씨 + 맞는 항공 + 가까운 숙소", () => {
+    expect(answer("tokyo-trip")).toBe(`weather-tokyo-dec7-8 + ${answer("flight-only")} + ${answer("hotel-near-venue")}`);
   });
 });

@@ -33,8 +33,16 @@ export const DEMO_SELLERS: CatalogSource[] = [
 const SellerIndexSchema = z.object({
   seller: z.string(),
   items: z.array(
-    z.object({ sku: z.string(), name: z.string(), price: z.string(), example: z.string().optional(), chain_id: z.number().optional() }),
+    z.object({
+      sku: z.string(),
+      name: z.string(),
+      price: z.string(),
+      example: z.string().optional(),
+      chain_id: z.number().optional(),
+      details: z.record(z.string(), z.unknown()).optional(),
+    }),
   ),
+  task_examples: z.array(z.object({ id: z.string(), label: z.string(), answer: z.string(), max_amount: z.string().optional() })).optional(),
 });
 
 export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
@@ -43,9 +51,17 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       try {
         const r = await fetch(`${src.url}/`, { signal: AbortSignal.timeout(3000) });
         const idx = SellerIndexSchema.parse(await r.json());
-        return { name: idx.seller, url: src.url, scenario: src.scenario, scenario_label: SCENARIOS[src.scenario], reachable: true, items: idx.items };
+        return {
+          name: idx.seller,
+          url: src.url,
+          scenario: src.scenario,
+          scenario_label: SCENARIOS[src.scenario],
+          reachable: true,
+          items: idx.items,
+          tasks: idx.task_examples ?? [],
+        };
       } catch {
-        return { name: undefined, url: src.url, scenario: src.scenario, scenario_label: SCENARIOS[src.scenario], reachable: false, items: [] };
+        return { name: undefined, url: src.url, scenario: src.scenario, scenario_label: SCENARIOS[src.scenario], reachable: false, items: [], tasks: [] };
       }
     }),
   );
@@ -75,5 +91,23 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       };
     }),
   );
-  return { sellers, chips };
+  // 비교 과제 칩: 조건만 주고 에이전트가 목록에서 고르게 한다 (출장 비서 시나리오의 중심)
+  const compareChips = sellers.flatMap((s) =>
+    s.tasks.map((t) => ({
+      id: `${s.url.split(":").pop()}-task-${t.id}`,
+      label: t.label,
+      seller: s.name,
+      seller_url: s.url,
+      scenario: "compare" as const,
+      scenario_label: "조건에 맞게 비교해서 고르기: 고른 이유가 승인 화면·내역에 남음",
+      /** 데모 확인용: 조건에 맞는 정답 상품 */
+      expected: t.answer,
+      /** 맡길 때 권하는 일 전체 예산 (POST /api/tasks의 maxAmount) */
+      ...(t.max_amount && { suggested_max_amount: t.max_amount }),
+      task_text:
+        `${t.label}. 판매자 ${s.url} 의 목록(GET ${s.url}/)에서 items의 price와 details(거리·평점·시간·짐)를 비교해 조건에 맞는 상품을 고르고, ` +
+        `pay_order의 intent.reason에 비교 근거(후보와 고른 이유)를 한두 문장으로 적어 결제해 줘.`,
+    })),
+  );
+  return { sellers, chips: [...compareChips, ...chips] };
 }
