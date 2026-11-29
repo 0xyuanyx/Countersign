@@ -89,7 +89,7 @@ export function homeEmpty(): Screen {
       ${step(3, s.funds, "USDC 넣기", `지금 잔액 ${bal !== undefined ? usdc(bal) : "-.--"} · 먼저 넣어도 돼요`, "#/deposit", s.agent && s.rules)}
     </ol>
   </div>
-  <div class="cmd-input"><div aria-disabled="true">${ic.lock(18)}<span class="dim" style="flex:1;font-size:15px">${s.agent ? "기본 규칙을 정하면 일을 맡길 수 있어요" : "에이전트를 연결하면 일을 맡길 수 있어요"}</span></div></div>
+  <div class="cmd-input"><div aria-disabled="true">${ic.lock(18)}<span class="dim" style="flex:1;font-size:15px">${!s.agent ? "에이전트를 연결하면 일을 맡길 수 있어요" : !s.rules ? "기본 규칙을 정하면 일을 맡길 수 있어요" : "USDC를 넣으면 일을 맡길 수 있어요"}</span></div></div>
   ${tabs("home")}`;
   return {
     html,

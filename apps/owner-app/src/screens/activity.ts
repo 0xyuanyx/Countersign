@@ -58,7 +58,8 @@ function row(e: HistoryEntry): string {
 export function activity(): Screen {
   const gs = groups();
   const today = gs.filter((g) => dayLabel(g.at) === "오늘");
-  const spentToday = Number(app.data.policy?.spent_24h ?? 0);
+  // 화면에 보이는 내역과 맞게: 오늘 결제된 것만 더한다 (출금 제외)
+  const spentToday = sum(app.data.history.filter((e) => dayLabel(e.at) === "오늘"));
   // 날짜별로 나눈다
   const sections = new Map<string, Group[]>();
   for (const g of gs) {
@@ -95,7 +96,7 @@ export function activity(): Screen {
         ${
           gs.length
             ? [...sections.entries()]
-                .map(([day, list], i) => `${i > 0 ? `<div class="t13 dim" style="margin-top:20px">${esc(day)}</div>` : ""}${list.map(groupHtml).join("")}`)
+                .map(([day, list], i) => `${i > 0 || day !== "오늘" ? `<div class="t13 dim" style="margin-top:${i > 0 ? 20 : 14}px">${esc(day)}</div>` : ""}${list.map(groupHtml).join("")}`)
                 .join("")
             : `<div class="empty-state"><span class="t15" style="font-weight:500">아직 결제가 없어요</span><span class="dim t13" style="line-height:20px">아래 입력칸에 할 일을 적으면<br>에이전트가 결제할 때마다 여기 보여요</span></div>`
         }
