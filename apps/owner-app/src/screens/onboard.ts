@@ -26,10 +26,11 @@ function markSetup(id: string): void {
   }
 }
 
-/** 지금 보는 에이전트의 기본 규칙을 마쳤는지: 이 폰에서 마쳤거나, 그 에이전트에 이미 결제 기록이 있으면 마친 걸로 본다 (정책은 에이전트마다 따로) */
+/** 지금 보는 에이전트의 기본 규칙을 주인이 이 폰에서 확인했는지 (정책은 에이전트마다 따로).
+ *  예전엔 결제 기록이 있으면 마친 걸로 봤는데, 그러면 주인이 규칙을 안 봤는데도 단계를 건너뛰어서 뺐다 */
 export function setupDone(): boolean {
   const me = currentAgent();
-  return (!!me && setupIds().includes(me.id)) || app.data.history.length > 0;
+  return !!me && setupIds().includes(me.id);
 }
 
 export type StartSteps = { agent: boolean; rules: boolean; funds: boolean };
@@ -39,8 +40,8 @@ export function startSteps(): StartSteps {
     // 연결 주소를 만들기만 해선 안 되고, 에이전트가 실제로 붙어야(첫 활동) 넘어간다
     agent: !!currentAgent() && attached(currentAgent()!),
     rules: setupDone(),
-    // 잔액을 못 읽으면(signer 꺼짐) 막지 않는다
-    funds: bal === undefined ? app.data.balance !== undefined : Number(bal) > 0,
+    // 잔액을 읽어서 0보다 클 때만 (못 읽으면 넣었는지 모르니 넘어가지 않는다)
+    funds: bal !== undefined && Number(bal) > 0,
   };
 }
 /** 세 단계를 다 마치기 전이면 처음 홈 */
