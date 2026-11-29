@@ -30,12 +30,46 @@ function openBooking(url: string, seller: string): void {
       <div class="stack" style="align-items:center"><span class="t14" style="font-weight:600">${esc(seller)} 예약 내역</span><span class="t12 dim">${esc(host === location.host ? "데모 사이트" : host)}</span></div>
       <a class="t13 muted" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="padding:8px 4px">새 창</a>
     </div>
-    <iframe src="${esc(url)}" title="${esc(seller)} 예약 내역" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" referrerpolicy="no-referrer"></iframe>`;
+    <div class="booking-body"><p class="t13 dim" style="text-align:center;margin-top:40px">예약 페이지를 불러오는 중…</p></div>`;
   const close = () => {
     wrap.remove();
   };
   wrap.querySelector('[data-act="x"]')!.addEventListener("click", close);
   document.body.appendChild(wrap);
+  void fillBooking(wrap.querySelector<HTMLElement>(".booking-body")!, url, seller);
+}
+
+/**
+ * 앱의 데모 페이지는 그대로 iframe으로. 판매자 페이지(ngrok)는 iframe이 요청 헤더를 못 붙여 경고 화면이 뜨므로,
+ * 앱이 ngrok-skip-browser-warning 헤더로 직접 받아 스크립트 없는 격리 iframe(srcdoc)에 넣는다.
+ */
+async function fillBooking(body: HTMLElement, url: string, seller: string): Promise<void> {
+  const frame = document.createElement("iframe");
+  frame.title = `${seller} 예약 내역`;
+  frame.referrerPolicy = "no-referrer";
+  if (new URL(url).origin === location.origin) {
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    frame.src = url;
+    body.replaceChildren(frame);
+    return;
+  }
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 12000);
+    const res = await fetch(url, { headers: { "ngrok-skip-browser-warning": "1" }, credentials: "omit", referrerPolicy: "no-referrer", signal: ctl.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(String(res.status));
+    const html = (await res.text()).slice(0, 512_000);
+    // 판매자 글은 남의 것: 스크립트·외부 요청 없이 (CSP + 빈 sandbox), 링크는 새 창으로
+    const guard = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><base target="_blank">`;
+    frame.setAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox");
+    frame.srcdoc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + guard) : guard + html;
+    body.replaceChildren(frame);
+  } catch {
+    body.innerHTML = `<div style="text-align:center;margin-top:40px;padding:0 24px;display:flex;flex-direction:column;gap:12px;align-items:center">
+      <p class="t14">예약 페이지를 불러오지 못했어요</p>
+      <p class="t13 dim" style="line-height:20px">판매 서버가 꺼져 있거나 연결이 느려요. 위의 "새 창"으로 열어 볼 수 있어요</p></div>`;
+  }
 }
 
 /** 결제 상세 맨 위: 무엇을 샀는지 */
