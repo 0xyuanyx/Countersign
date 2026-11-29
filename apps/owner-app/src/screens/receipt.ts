@@ -5,7 +5,7 @@ import type { HistoryEntry, Receipt } from "../api.js";
 import { openSheet } from "../app.js";
 import { esc, usdc } from "../ui.js";
 
-const KIND: Record<string, string> = { flight: "항공권", hotel: "숙박", data: "데이터" };
+const KIND: Record<string, string> = { flight: "항공권", hotel: "숙박", data: "데이터", weather: "날씨", stock: "주가", fx: "환율", news: "뉴스" };
 
 /** 판매자 예약 페이지: https 주소, 또는 앱 안의 데모 페이지(같은 주소에서 오는 것)만 연다 */
 function safeUrl(u?: string): string | undefined {
@@ -79,11 +79,11 @@ export function receiptSummary(e: HistoryEntry): string {
   // 요약엔 앞의 두 줄만 (나머지는 상세보기)
   const lines = (r.lines ?? []).filter((l) => l.label !== "결제").slice(0, 2);
   return `<section class="receipt-sum" aria-label="산 것">
-    <span class="t12 dim">${esc(KIND[r.kind ?? ""] ?? "산 것")} · ${esc(e.seller ?? "판매자")}가 보낸 확인서</span>
+    <span class="t12 dim">${esc(KIND[r.kind ?? ""] ?? "산 것")} · ${esc(e.seller ?? "판매자")}가 보낸 ${isBooking(r) ? "확인서" : "결과"}</span>
     <span class="t17b">${esc(r.title)}</span>
     ${lines.map((l) => `<span class="t13 muted">${esc(l.label)} ${esc(l.value)}</span>`).join("")}
-    ${r.confirmation ? `<span class="t13">확인 번호 <span class="mono">${esc(r.confirmation)}</span></span>` : ""}
-    <button type="button" class="pill press" data-act="receipt" style="align-self:flex-start;margin-top:6px">예약 상세보기</button>
+    ${r.confirmation ? `<span class="t13">${isBooking(r) ? "확인 번호" : "주문 번호"} <span class="mono">${esc(r.confirmation)}</span></span>` : ""}
+    <button type="button" class="pill press" data-act="receipt" style="align-self:flex-start;margin-top:6px">${isBooking(r) ? "예약 상세보기" : "받은 내용 보기"}</button>
   </section>`;
 }
 
@@ -100,6 +100,21 @@ function cell(label: string, value: string, mono = false): string {
 }
 
 /** 티켓 모양: 항공은 탑승권처럼, 숙박은 체크인·체크아웃을 크게. 모양을 모르면 제목 + 칸 */
+/** 항공·숙박만 예약(티켓). 날씨·주가 같은 데이터 구매는 결과 카드로 */
+function isBooking(r: Receipt): boolean {
+  return r.kind === "flight" || r.kind === "hotel";
+}
+
+/** 데이터 구매 결과: 제목과 받은 값 줄들 (티켓 모양 아님) */
+function dataCard(r: Receipt): string {
+  const lines = (r.lines ?? []).filter((l) => l.label !== "결제");
+  return `<div class="data-result">
+    <span class="t17b">${esc(r.title)}</span>
+    ${lines.length ? `<div class="receipt-lines">${lines.map((l) => `<div><span>${esc(l.label)}</span><span>${esc(l.value)}</span></div>`).join("")}</div>` : ""}
+    ${r.confirmation ? `<span class="t12 dim">주문 번호 <span class="mono">${esc(r.confirmation)}</span></span>` : ""}
+  </div>`;
+}
+
 function ticket(r: Receipt, seller: string): string {
   const lines = (r.lines ?? []).filter((l) => l.label !== "결제");
   const used = new Set<string>();
@@ -135,15 +150,15 @@ export function openReceipt(e: HistoryEntry): void {
   if (!r) return;
   const url = safeUrl(r.url);
   openSheet(
-    `<span class="t12 dim">${esc(KIND[r.kind ?? ""] ?? "산 것")} · ${esc(e.seller ?? "판매자")}가 보낸 확인서</span>
-     <div style="margin-top:12px">${ticket(r, e.seller ?? "")}</div>
+    `<span class="t12 dim">${esc(KIND[r.kind ?? ""] ?? "산 것")} · ${esc(e.seller ?? "판매자")}가 보낸 ${isBooking(r) ? "확인서" : "결과"}</span>
+     <div style="margin-top:12px">${isBooking(r) ? ticket(r, e.seller ?? "") : dataCard(r)}</div>
      <div class="receipt-pay"><span>사용 금액</span><span>${usdc(e.amount)} USDC</span></div>
-     ${url ? `<button type="button" class="receipt-link" data-act="booking">${esc(e.seller ?? "판매자")}에서 예약 내역 확인하기 ›</button>` : ""}
+     ${url ? `<button type="button" class="receipt-link" data-act="booking">${esc(e.seller ?? "판매자")}${isBooking(r) ? "에서 예약 내역 확인하기" : " 페이지에서 보기"} ›</button>` : ""}
      <div class="bottom-actions" style="padding-top:12px"><button class="btn btn-primary press" data-act="close">닫기</button></div>`,
     (sheet, close) => {
       sheet.querySelector('[data-act="close"]')?.addEventListener("click", () => void close());
       sheet.querySelector('[data-act="booking"]')?.addEventListener("click", () => url && openBooking(url, e.seller ?? "판매자"));
     },
-    { label: "예약 상세" },
+    { label: isBooking(r) ? "예약 상세" : "받은 내용" },
   );
 }

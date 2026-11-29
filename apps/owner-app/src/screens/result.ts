@@ -63,7 +63,7 @@ function compareTable(label: string, c: PickOption, others: (PickOption & { reas
   const n = 1 + cols.length + (price ? 1 : 0);
   const head = ["후보", ...cols, ...(price ? ["값"] : [])].map((h) => `<span class="th">${esc(h)}</span>`).join("");
   const row = (o: PickOption, chosen: boolean) =>
-    [`${esc(o.name)}${chosen ? " ✓" : ""}`, ...cols.map((col) => esc(val(o, col))), ...(price ? [esc(o.price ?? "–")] : [])]
+    [`${esc(o.name)}${chosen ? " ✓" : ""}${!chosen && o.detail ? `<small>${esc(o.detail)}</small>` : ""}`, ...cols.map((col) => esc(val(o, col))), ...(price ? [esc(o.price ?? "–")] : [])]
       .map((v) => `<span class="${chosen ? "td sel" : "td"}">${v}</span>`)
       .join("");
   return `<details class="pick-others" data-k="${esc(k)}"><summary class="press"><span>${esc(label)} 후보 ${all.length}곳 비교 · 탈락 이유</span><span class="dim">${ic.chevD()}</span></summary>

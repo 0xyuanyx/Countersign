@@ -238,7 +238,7 @@ function paintExtra(): void {
     .join("");
   const sg = el.querySelector<HTMLElement>("[data-suggest]")!;
   // 정상 칩 3개를 먼저, 공격 칩은 "공격 시험해 보기"에 시나리오마다 하나씩 접어 둔다 (데모용)
-  // 비교해서 고르는 일(compare, 출장 비서)을 앞에, 그다음 정상 구매. 둘 다 "맡겨 보세요"에 3개까지
+  // 비교해서 고르는 일(compare)을 앞에, 그다음 정상 구매. 둘 다 "맡겨 보세요"에 3개까지
   const SAFE = ["compare", "normal"];
   const normal = [...catalogChips.filter((c) => c.scenario === "compare"), ...catalogChips.filter((c) => c.scenario === "normal")].slice(0, 3);
   const seen = new Set<string>();
