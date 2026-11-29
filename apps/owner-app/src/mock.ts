@@ -385,6 +385,10 @@ export class MockOwnerApi implements OwnerApi {
   }
 
   /** 데모 입금: 주인이 "가짜 USDC 받기"를 누르면 잔액이 생긴다 (빈 지갑일 때만) */
+  /** 미리 채운 데모(?sample): 심사용이라 기본 규칙은 이미 정한 것으로 본다 */
+  get seeded(): boolean {
+    return !this.fresh;
+  }
   demoEmpty(): boolean {
     return this.startBalance - this.spent() <= 0;
   }

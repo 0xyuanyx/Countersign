@@ -144,8 +144,12 @@ export function selectAgent(id: string): void {
 }
 let lastBalanceFor: string | undefined;
 
+/** 늦게 온 옛 응답(다른 에이전트로 바꾸기 전, 또는 뒤에 시작한 새로 고침보다 먼저 시작한 것)이 새 값을 덮지 않게 */
+let refreshSeq = 0;
 export async function refresh(): Promise<void> {
   const a = app.api;
+  const seq = ++refreshSeq;
+  const stale = () => seq !== refreshSeq || a !== app.api;
   try {
     const hidden = hiddenHere();
     const agents = (await a.agents().catch(() => [] as Agent[])).filter((x) => !x.hidden && !hidden.includes(x.id));
@@ -165,12 +169,14 @@ export async function refresh(): Promise<void> {
     let balance = lastBalanceFor === a.agentId ? app.data.balance : undefined;
     lastBalanceFor = a.agentId;
     if (!balance || !app.data.loadedAt || now - app.data.loadedAt > 15_000 || fast > 0) balance = await a.balance().catch(() => balance);
+    if (stale() || a.agentId !== id) return;
     const next: Data = { policy, balance, history, requests, tasks, agents, loadedAt: balance === app.data.balance ? app.data.loadedAt : now, okAt: now };
     const changed = JSON.stringify({ ...next, loadedAt: 0, okAt: 0 }) !== JSON.stringify({ ...app.data, loadedAt: 0, okAt: 0 });
     app.data = next;
     if (changed) app.render();
     app.afterRefresh();
   } catch (e) {
+    if (stale()) return;
     const authFailed = e instanceof ApiError && e.status === 401;
     const msg = authFailed ? "주인 토큰이 바뀌었어요" : e instanceof Error ? e.message : "지갑 서버에 닿지 않아요";
     if (app.data.offline !== msg) {
@@ -180,27 +186,33 @@ export async function refresh(): Promise<void> {
   }
 }
 
-/** 화면이 보일 때 3초마다 (방금 무언가를 했으면 1초마다 몇 번). 가려져 있으면 알림 확인용으로 15초마다 */
-export function startPolling(): void {
+/** 화면이 보일 때 3초마다 (방금 무언가를 했으면 1초마다 몇 번). 가려져 있으면 알림 확인용으로 15초마다.
+ * 도는 고리는 늘 하나: 순번(loopTurn)이 바뀌면 이전 고리는 다음 차례에 멈춘다. */
+let loopTurn = 0;
+let pollingStarted = false;
+function kick(): void {
+  const turn = ++loopTurn;
+  clearTimeout(timer);
   const loop = async () => {
+    if (turn !== loopTurn) return;
     const visible = document.visibilityState === "visible";
     if (visible || hiddenTick++ % 5 === 0) await refresh();
+    if (turn !== loopTurn) return;
     if (visible) hiddenTick = 0;
     fast = Math.max(0, fast - 1);
     timer = window.setTimeout(loop, fast > 0 ? 1000 : 3000);
   };
-  clearTimeout(timer);
   void loop();
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      clearTimeout(timer);
-      void loop();
-    }
-  });
+}
+export function startPolling(): void {
+  if (!pollingStarted) {
+    pollingStarted = true;
+    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && kick());
+  }
+  kick();
 }
 export function refreshSoon(): void {
   fast = 6;
-  clearTimeout(timer);
   startPolling();
 }
 
@@ -246,7 +258,18 @@ export function strip(e: Pick<HistoryEntry, "status" | "checks">, opts: { size?:
 }
 
 // ─── 시트 ───
-export function openSheet(html: string, bind?: (sheet: HTMLElement, close: () => Promise<void>) => void, opts: { label?: string; dismissable?: boolean } = {}): () => Promise<void> {
+/** 열린 시트들의 정리 함수 (closeAllSheets가 타이머·폴링까지 멈추게) */
+const sheetCleanups = new Set<() => void>();
+
+/**
+ * 아래에서 올라오는 시트. bind가 함수를 돌려주면 시트가 닫힐 때(버튼·바깥 누르기·closeAllSheets 모두) 한 번 부른다.
+ * 타이머·폴링·카메라처럼 시트가 사라지면 멈춰야 하는 것은 거기서 멈춘다.
+ */
+export function openSheet(
+  html: string,
+  bind?: (sheet: HTMLElement, close: () => Promise<void>) => void | (() => void),
+  opts: { label?: string; dismissable?: boolean } = {},
+): () => Promise<void> {
   const host = document.getElementById("sheet-root")!;
   const scrim = document.createElement("div");
   scrim.className = "scrim";
@@ -258,10 +281,25 @@ export function openSheet(html: string, bind?: (sheet: HTMLElement, close: () =>
   sheet.innerHTML = `<span class="grabber"></span>${html}`;
   host.append(scrim, sheet);
   let closed = false;
+  let cleanup: (() => void) | undefined;
+  const finish = () => {
+    if (!cleanup) return;
+    sheetCleanups.delete(finish);
+    const c = cleanup;
+    cleanup = undefined;
+    try {
+      c();
+    } catch {
+      /* 정리 실패는 무시 */
+    }
+  };
   const close = () =>
     new Promise<void>((resolve) => {
       if (closed) return resolve();
       closed = true;
+      finish();
+      // 닫히는 동안(애니메이션) 한 번 더 누른 것이 저장·잠금을 두 번 부르지 않게
+      sheet.inert = true;
       scrim.classList.add("closing");
       sheet.classList.add("closing");
       setTimeout(() => {
@@ -270,13 +308,22 @@ export function openSheet(html: string, bind?: (sheet: HTMLElement, close: () =>
         resolve();
       }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240);
     });
+  // 닫히기 시작한 시트는 누름을 받지 않는다 (bind의 click 처리보다 먼저 막음)
+  sheet.addEventListener("click", (e) => closed && e.stopImmediatePropagation(), true);
   if (opts.dismissable !== false) scrim.addEventListener("click", () => void close());
-  bind?.(sheet, close);
+  const c = bind?.(sheet, close);
+  if (typeof c === "function") {
+    cleanup = c;
+    sheetCleanups.add(finish);
+  }
   return close;
 }
 
 export function closeAllSheets(): void {
+  for (const f of [...sheetCleanups]) f();
   document.getElementById("sheet-root")!.innerHTML = "";
+  // 시트 위에 띄운 전체 화면(판매자 예약 페이지)도 함께 닫는다
+  document.querySelectorAll(".booking-view").forEach((el) => el.remove());
 }
 
 // ─── 화면 그리기 (열린 <details>와 스크롤 위치는 지킨다) ───

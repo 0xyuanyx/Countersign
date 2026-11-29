@@ -43,7 +43,7 @@ export function openApproval(r: PurchaseRequest): void {
   const task = app.data.tasks.find((t) => t.id === r.task_id);
   const amt = usdc(r.amount);
   let tick: number | undefined;
-  const close = openSheet(
+  openSheet(
     `
     <span class="t13" style="color:var(--ask)" data-left>${fmtLeft(left(r))} · 답이 없으면 결제하지 않아요</span>
     <h1 class="title-md" style="margin-top:8px" id="ask-title">${r.reason === "every_payment" ? "결제해도 될까요?" : "처음 보는 판매자예요"}</h1>
@@ -55,7 +55,7 @@ export function openApproval(r: PurchaseRequest): void {
       <div style="margin-top:4px">${strip(requestStripEntry(r))}</div>
     </div>
     ${agentNote(r.agent_reason, r.agent)}
-    <p class="dim t13" style="margin-top:12px;line-height:20px">이 주소에 처음 보내는 거라 물어봐요. 금액·체인·토큰·만료는 HSP 주문과 맞았어요</p>
+    <p class="dim t13" style="margin-top:12px;line-height:20px">${r.reason === "every_payment" ? "결제마다 묻기로 해 둬서 물어봐요" : "이 주소에 처음 보내는 거라 물어봐요"}. 금액·체인·토큰·만료는 HSP 주문과 맞았어요</p>
     <div class="bottom-actions" style="padding-top:16px">
       <button class="btn btn-primary press" data-act="pay">${amt} USDC 결제</button>
       <button class="btn btn-ghost btn-danger" data-act="reject">거절</button>
@@ -75,12 +75,9 @@ export function openApproval(r: PurchaseRequest): void {
       sheet.addEventListener("click", async (e) => {
         const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
         if (act === "pay") {
-          clearInterval(tick);
           await closeSheet();
-          openId = undefined;
           await pay(r);
         } else if (act === "reject") {
-          clearInterval(tick);
           try {
             await busy(sheet.querySelector<HTMLElement>('[data-act="reject"]'), "거절하는 중…", () => app.api.reject(r.id));
             toast("거절했어요. 돈은 나가지 않아요");
@@ -88,20 +85,18 @@ export function openApproval(r: PurchaseRequest): void {
             toast(err instanceof ApiError ? err.message : "거절하지 못했어요");
           }
           await closeSheet();
-          openId = undefined;
           refreshSoon();
         }
       });
+      // 어떻게 닫히든(버튼·바깥 누르기·잠금으로 모두 닫기) 남은 시간 타이머를 멈추고 다시 열 수 있게.
+      // 바깥을 눌러 닫은 요청은 app.prompted에 있어서 저절로 다시 뜨지 않는다 (홈 카드로 다시 열 수 있음)
+      return () => {
+        clearInterval(tick);
+        if (openId === r.id) openId = undefined;
+      };
     },
     { label: "구매 요청", dismissable: true },
   );
-  // 배경을 눌러 닫으면 다음 새로고침 때 다시 띄우지 않는다 (홈 카드로 다시 열 수 있음)
-  const sheetEl = document.querySelector<HTMLElement>("#sheet-root .scrim");
-  sheetEl?.addEventListener("click", () => {
-    clearInterval(tick);
-    openId = undefined;
-  });
-  void close;
 }
 
 async function pay(r: PurchaseRequest): Promise<void> {
@@ -163,7 +158,8 @@ function askRemember(r: PurchaseRequest): void {
 
 /** 새 요청이 들어오면 한 번 자동으로 띄운다 */
 export function autoPrompt(): void {
-  if (document.querySelector("#sheet-root .sheet") || document.querySelector('[style*="z-index:80"]')) return;
+  // 다른 시트나 잠금 화면(.lock-overlay)이 떠 있으면 기다린다
+  if (document.querySelector("#sheet-root .sheet") || document.querySelector(".lock-overlay")) return;
   const r = app.data.requests.find((x) => x.status === "pending" && !app.prompted.has(x.id) && left(x) > 0);
   if (r) openApproval(r);
 }

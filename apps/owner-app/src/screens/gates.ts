@@ -131,6 +131,9 @@ function bindPad(scope: HTMLElement, onChange: (v: string) => void, onFull: (v: 
     if (b) press(b.dataset.key!);
   });
   const onKey = (e: KeyboardEvent) => {
+    // 잠금 화면이 겹쳐 있으면 맨 위 것만 키보드를 받는다
+    const top = [...document.querySelectorAll(".lock-overlay")].pop();
+    if (top && top !== scope) return;
     if (/^\d$/.test(e.key)) press(e.key);
     else if (e.key === "Backspace") press("del");
   };
@@ -231,6 +234,13 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
     let error = "";
     let busy = false;
     let stopCam: (() => void) | undefined;
+    /** 카메라를 끈다. 켜는 중이었다면 켜지자마자 꺼지게 순번을 올린다 */
+    let camTurn = 0;
+    const camOff = () => {
+      camTurn++;
+      stopCam?.();
+      stopCam = undefined;
+    };
     /** 어디까지 됐는지 (카메라 해상도 · 디코더 · 읽은 프레임 · 찾은 글) */
     let scanStatus = "";
     const setStatus = (t: string) => {
@@ -285,9 +295,10 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
     };
 
     const attempt = async (p: Pairing | undefined) => {
+      // 읽은 뒤엔 카메라가 더 필요 없다 (화면을 다시 그리면 영상도 사라진다)
+      camOff();
       if (!p) {
         error = "연결 코드 모양이 아니에요";
-        stopCam?.();
         mode = "intro";
         draw();
         return;
@@ -297,7 +308,6 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
       draw();
       try {
         await new HttpOwnerApi(p.base, p.token).verify();
-        stopCam?.();
         cleanup();
         resolve(p);
       } catch (e) {
@@ -344,8 +354,9 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
         scanStatus = "";
         return draw();
       }
+      const turn = ++camTurn;
       try {
-        stopCam = await startCamera(
+        const stop = await startCamera(
           video,
           (t) => gotText(t, "camera"),
           (i) => {
@@ -353,8 +364,12 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
             setStatus(`카메라 ${i.camera} · ${i.decoder} · ${i.frames}장 확인 · ${i.lastText ? "다른 QR 읽음" : "QR 아직 못 찾음"}${hint}`);
           },
         );
+        // 켜는 사이에 다른 버튼을 눌렀거나 QR을 이미 읽었으면 바로 끈다
+        if (turn !== camTurn || mode !== "scan") return stop();
+        stopCam = stop;
         setStatus("카메라 켜짐 · QR 찾는 중");
       } catch (e) {
+        if (turn !== camTurn) return;
         mode = "intro";
         const name = e instanceof DOMException ? e.name : "";
         error =
@@ -372,7 +387,7 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
       const input = e.target as HTMLInputElement;
       if (!input.matches("[data-photo]") || !input.files?.[0]) return;
       const file = input.files[0];
-      stopCam?.();
+      camOff();
       mode = "intro";
       error = "";
       scanStatus = "사진에서 QR 찾는 중…";
@@ -397,7 +412,7 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
       if (!act || busy) return;
       if (act === "scan") void startScan();
       if (act === "code" || act === "intro") {
-        stopCam?.();
+        camOff();
         mode = act;
         error = "";
         draw();
@@ -405,7 +420,7 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
       }
       if (act === "submit") void attempt(parsePairing(root().querySelector<HTMLInputElement>("#pair-code")?.value ?? ""));
       if (act === "demo") {
-        stopCam?.();
+        camOff();
         cleanup();
         resolve({ base: "", token: "", label: "데모", mock: true });
       }
@@ -413,7 +428,17 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && mode === "code") void attempt(parsePairing(root().querySelector<HTMLInputElement>("#pair-code")?.value ?? ""));
     };
+    /** 다른 앱으로 가면 카메라를 끈다 (돌아오면 다시 "QR 찍기") */
+    const onHide = () => {
+      if (document.visibilityState !== "hidden" || mode !== "scan") return;
+      camOff();
+      mode = "intro";
+      scanStatus = "";
+      draw();
+    };
     const cleanup = () => {
+      camOff();
+      document.removeEventListener("visibilitychange", onHide);
       root().removeEventListener("change", onPhoto);
       root().removeEventListener("click", onClick);
       root().removeEventListener("keydown", onKey);
@@ -421,6 +446,7 @@ export function pairScreen(prefill?: Pairing): Promise<Pairing> {
     root().addEventListener("click", onClick);
     root().addEventListener("keydown", onKey);
     root().addEventListener("change", onPhoto);
+    document.addEventListener("visibilitychange", onHide);
     draw();
     if (prefill) void attempt(prefill);
   });
@@ -511,7 +537,7 @@ function askPasskey(): Promise<void> {
 export function unlock(opts: { title?: string; subtitle?: string; closable?: boolean; autoFace?: boolean } = {}): Promise<boolean> {
   return new Promise((resolve) => {
     const layer = document.createElement("div");
-    layer.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto";
+    layer.className = "lock-overlay";
     const hasFace = !!store.passkeyId() && passkeySupported();
     layer.innerHTML = `
     <div class="pin-screen" style="max-width:480px;margin:0 auto">
@@ -562,7 +588,7 @@ export function unlock(opts: { title?: string; subtitle?: string; closable?: boo
 export function pinChange(): Promise<boolean> {
   return new Promise((resolve) => {
     const layer = document.createElement("div");
-    layer.style.cssText = "position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto";
+    layer.className = "lock-overlay";
     document.body.append(layer);
     let step: 1 | 2 | 3 = 1;
     let fresh = "";

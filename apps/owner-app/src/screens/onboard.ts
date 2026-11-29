@@ -30,7 +30,9 @@ function markSetup(id: string): void {
  *  예전엔 결제 기록이 있으면 마친 걸로 봤는데, 그러면 주인이 규칙을 안 봤는데도 단계를 건너뛰어서 뺐다 */
 export function setupDone(): boolean {
   const me = currentAgent();
-  return !!me && setupIds().includes(me.id);
+  if (!me) return false;
+  if (app.api instanceof MockOwnerApi && app.api.seeded) return true;
+  return setupIds().includes(me.id);
 }
 
 export type StartSteps = { agent: boolean; rules: boolean; funds: boolean };

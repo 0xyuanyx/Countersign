@@ -114,7 +114,7 @@ export function home(): Screen {
       (r) => `<button type="button" class="alert-card ask press" style="text-align:left;width:100%" id="req-${esc(r.id)}" data-req="${esc(r.id)}">
         <div class="alert-head">
           <span class="round-ic ask">${ic.ask()}</span>
-          <div class="stack"><span class="t15b">결제 전에 물어봐요</span><span class="muted t13 ellipsis">${esc(r.seller)} · ${usdc(r.amount)} USDC · 처음 보는 판매자</span></div>
+          <div class="stack"><span class="t15b">결제 전에 물어봐요</span><span class="muted t13 ellipsis">${esc(r.seller)} · ${usdc(r.amount)} USDC · ${r.reason === "every_payment" ? "결제마다 묻기" : "처음 보는 판매자"}</span></div>
           ${ic.chevR()}
         </div>
       </button>`,
@@ -370,7 +370,7 @@ export function deposit(): void {
     `<h1 class="title-md">${esc(me?.name ?? "에이전트")} 입금 주소</h1>
      <p class="muted t13" style="margin-top:6px">${esc(net)} · Circle 테스트 USDC만 보내 주세요${me?.account_index !== undefined ? ` · 이 에이전트 전용 계정(${me.account_index}번)` : ""}</p>
      ${acct ? `<div style="align-self:center;margin-top:16px;width:200px;height:200px;border-radius:16px;background:#F7F7F9;padding:12px"><img data-qr alt="입금 주소 QR" width="176" height="176" style="display:block;width:176px;height:176px"></div>` : ""}
-     <div class="inner" style="margin-top:16px">${acct ? addrHtml(acct) : '<span class="dim">signer가 꺼져 있어 주소를 몰라요</span>'}</div>
+     <div class="inner" style="margin-top:16px">${acct ? addrHtml(acct) : '<span class="dim">지갑 서버가 이 계정 주소를 아직 안 알려 줬어요</span>'}</div>
      ${
        acct
          ? `<div class="btn-pair" style="margin-top:16px">
@@ -553,11 +553,7 @@ function withdrawProgress(agentId: string, chainId: number, amount: string, requ
       };
       sheet.addEventListener("click", async (e) => {
         const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
-        if (act === "close") {
-          open = false;
-          clearTimeout(poll);
-          void close();
-        }
+        if (act === "close") void close();
         if (act === "retry") {
           // 돈이 나가는 동작이라 다시 확인. 요청 id는 그대로 → 이미 보냈다면 새로 보내지 않는다
           if (!(await unlock({ title: "출금을 다시 시도해요", subtitle: `${usdc(amount)} USDC · 같은 출금 요청이에요`, closable: true }))) return;
@@ -569,6 +565,12 @@ function withdrawProgress(agentId: string, chainId: number, amount: string, requ
         }
       });
       send();
+      // 시트가 어떻게 닫히든(닫기·화면 이동·잠금) 진행 표시와 다시 묻기를 멈춘다. 출금 요청 자체는 서버에서 계속된다
+      return () => {
+        open = false;
+        clearInterval(timer);
+        clearTimeout(poll);
+      };
     },
     { label: "출금 진행", dismissable: false },
   );
