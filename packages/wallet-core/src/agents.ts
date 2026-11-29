@@ -66,7 +66,7 @@ export class AgentRegistry {
       const base = new PolicyFile(this.mainPolicyPath).json();
       mkdirSync(join(this.paths.dir, "policies"), { recursive: true, mode: 0o700 });
       const tmp = `${info.policyPath}.${process.pid}.tmp`;
-      writeFileSync(tmp, `${JSON.stringify({ ...base, agent: name, accountIndex: index }, null, 2)}\n`, { mode: 0o600 });
+      writeFileSync(tmp, `${JSON.stringify({ ...base, agent: name, accountIndex: index, unconfirmed: true }, null, 2)}\n`, { mode: 0o600 });
       renameSync(tmp, info.policyPath);
       chmodSync(info.policyPath, 0o600);
       new PolicyFile(info.policyPath).get(); // 형식 확인

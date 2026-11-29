@@ -10,6 +10,8 @@ import {
   parseTypedData,
   resolvePolicy,
   formatAmount,
+  parseAmount,
+  sameAddress,
   issueTicket,
   normalizeOrder,
   reject,
@@ -248,6 +250,10 @@ export class WalletService {
     }
     if (pre.intent.task_id) this.d.tasks?.update(pre.intent.task_id, { status: "working", agent: caller, addOrder: orderRef }, this.now());
 
+    // 2.5 잔액: 계정 USDC가 금액 이상인지 (가이드 §5). 모자라거나 확인할 수 없으면 HSP에 서명 대상을 만들게 하지도 않는다
+    const funds = await this.checkFunds(agent, order);
+    if (!funds.ok) return this.rejected(id, orderRef, funds, intentInfo, order, ctx);
+
     // 3. 서명 대상 받기 → 주문과 필드별 대조
     let typedData: unknown;
     let prepared: PrepareResult;
@@ -365,7 +371,11 @@ export class WalletService {
     }
     const finalized = q.status === "payment-finalized";
     this.d.history.append({ ...common, status: finalized ? "paid" : "confirming" });
-    if (finalized && p.base.task_id) this.d.tasks?.update(p.base.task_id, { status: "paid" }, this.now());
+    // 진행 중인 일만 paid로 (나중에 확정된 결제가 주인이 멈추거나 취소한 일, 이미 끝난 일을 되살리지 않게)
+    if (finalized && p.base.task_id) {
+      const t = this.d.tasks?.get(p.base.task_id);
+      if (t && (t.status === "open" || t.status === "working")) this.d.tasks!.update(t.id, { status: "paid" }, this.now());
+    }
     return {
       ok: true,
       order_ref: p.orderRef,
@@ -427,7 +437,8 @@ export class WalletService {
       return reject("PAYMENT_UNCONFIRMED", "hsp", hspRejection("query", e).reason);
     }
     if (!entry.events?.some((x) => x.stage === q.status)) entry.events = [...(entry.events ?? []), { stage: q.status, at: this.now() }];
-    const { id, payment_id, ...rest } = entry;
+    // 옛 확인 중 기록의 시각·오류 표시는 버리고 결제 정보만 이어 간다
+    const { id, payment_id, at: _at, status: _st, code: _code, reason: _reason, next_action: _next, step: _step, ...rest } = entry;
     return this.settle(
       {
         id,
@@ -507,16 +518,54 @@ export class WalletService {
     return this.rejected(id, orderRef, { ...r, request_id: req.id }, intent, order, ctx);
   }
 
+  /**
+   * 이 계정에서 쓸 수 있는 USDC ≥ 주문 금액인지. HSP mock이면 체인에서 돈이 빠지지 않으므로,
+   * 이 계정이 mock으로 이미 낸 금액(결제 완료·확인 중)을 체인 잔액에서 빼고 본다.
+   */
+  private async checkFunds(agent: Address, order: Order): Promise<{ ok: true } | Rejection> {
+    if (!this.d.balances) return reject("BALANCE_UNAVAILABLE", "policy", "잔액 조회기가 없어 잔액을 확인할 수 없음");
+    let bal: bigint;
+    try {
+      bal = await this.d.balances.usdcBalance(order.chainId, order.token, agent);
+    } catch {
+      return reject("BALANCE_UNAVAILABLE", "policy", "잔액을 확인할 수 없음 (RPC 실패)");
+    }
+    let simulated = 0n;
+    if (this.d.hspMode === "mock") {
+      for (const e of this.d.history.list(5000)) {
+        if (e.simulated && e.amount && e.from && sameAddress(e.from, agent) && (e.status === "paid" || e.status === "confirming")) simulated += parseAmount(e.amount);
+      }
+    }
+    const available = bal > simulated ? bal - simulated : 0n;
+    if (available < order.amount) {
+      return reject(
+        "INSUFFICIENT_FUNDS",
+        "policy",
+        `잔액 부족: 필요 ${formatAmount(order.amount)} USDC, 쓸 수 있는 금액 ${formatAmount(available)} USDC${this.d.hspMode === "mock" ? ` (체인 잔액 ${formatAmount(bal)} − 모의 결제 ${formatAmount(simulated)})` : ""}`,
+      );
+    }
+    return { ok: true };
+  }
+
   /** 에이전트용: 주인이 맡긴 일 하나를 받아 간다 (가장 오래된 대기 일) */
   nextTask(who: string | Caller = "local"): {
     task: Pick<Task, "id" | "text" | "max_amount"> | null;
-    resume?: { approved_orders: { order_ref: string; seller: string; amount: string; purpose: string }[] };
+    resume?: {
+      approved_orders: { order_ref: string; seller: string; amount: string; purpose: string }[];
+      rejected_orders: { order_ref: string; seller: string; amount: string; purpose: string }[];
+    };
     how_to?: string;
   } {
     const c: Caller = typeof who === "string" ? { name: who } : who;
     const me = c.id ?? "local";
     const store = this.d.tasks;
     if (!store) return { task: null };
+    // 주인이 이 에이전트의 규칙을 확인하기 전에는 일을 주지 않는다
+    try {
+      if (this.pol().unconfirmed) return { task: null, how_to: "주인이 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않아 맡긴 일을 줄 수 없음" };
+    } catch {
+      return { task: null };
+    }
     const t = store.nextOpen(me);
     if (t) {
       store.update(t.id, { status: "working", agent: c.name }, this.now());
@@ -524,20 +573,27 @@ export class WalletService {
     }
     // 이어서 하기: 주인 승인을 기다리다 멈춘 일 (승인은 났는데 아직 결제 안 한 주문이 있는 진행 중 일). 1분 넘게 손대지 않은 것만
     const paid = new Set(this.d.history.list(2000).filter((e) => e.status === "paid" || e.status === "confirming").map((e) => e.order_ref));
-    const approved = (this.d.approvals?.list("approved") ?? []).filter((r) => (r.agent_id ?? "local") === me && r.task_id && !paid.has(r.order_ref));
+    // 주인이 결정한(승인·거절) 요청 중, 일을 마지막으로 손댄 뒤에 결정된 것
+    const decided = [...(this.d.approvals?.list("approved") ?? []), ...(this.d.approvals?.list("rejected") ?? [])].filter(
+      (q) => (q.agent_id ?? "local") === me && q.task_id && !paid.has(q.order_ref),
+    );
     const r = store
       .list()
-      .filter((x) => (x.agent_id ?? me) === me && x.status === "working" && this.now() - x.updated_at > 60)
-      .find((x) => approved.some((a) => a.task_id === x.id));
+      .filter((x) => (x.agent_id ?? me) === me && (x.status === "working" || x.status === "paid") && this.now() - x.updated_at > 60)
+      .find((x) => decided.some((q) => q.task_id === x.id && (q.decided_at ?? 0) >= x.updated_at - 60));
     if (!r) return { task: null };
     store.update(r.id, { agent: c.name }, this.now());
-    const orders = approved.filter((a) => a.task_id === r.id).map((a) => ({ order_ref: a.order_ref, seller: a.seller, amount: a.amount, purpose: a.purpose }));
+    const mine = decided.filter((q) => q.task_id === r.id);
+    const pick = (q: (typeof mine)[number]) => ({ order_ref: q.order_ref, seller: q.seller, amount: q.amount, purpose: q.purpose });
+    const approvedOrders = mine.filter((q) => q.status === "approved").map(pick);
+    const rejectedOrders = mine.filter((q) => q.status === "rejected").map(pick);
     return {
       task: { id: r.id, text: r.text, max_amount: r.max_amount },
-      resume: { approved_orders: orders },
+      resume: { approved_orders: approvedOrders, rejected_orders: rejectedOrders },
       how_to:
-        `RESUME: the owner approved ${orders.length} order(s) you were waiting for. Call pay_order again for each approved order_ref with the same intent (seller, max_amount = its price, task_id "${r.id}"), ` +
-        "then continue the task from where you stopped (deliver, attach_receipt, remaining purchases) and finish_task. " +
+        `RESUME: the owner decided on orders you were waiting for: ${approvedOrders.length} approved, ${rejectedOrders.length} rejected. ` +
+        `Pay each approved order_ref again with the same intent (task_id "${r.id}"). Do not pay rejected ones: find another option or report it in finish_task. ` +
+        "Then continue from where you stopped (deliver, attach_receipt, remaining purchases) and finish_task. " +
         TASK_HOW_TO(r.id, r.max_amount),
     };
   }
@@ -551,6 +607,7 @@ export class WalletService {
     if (!store || !t || (t.agent_id && t.agent_id !== (c.id ?? "local"))) {
       return reject("INVALID_INPUT", "input", `맡긴 일 ${taskId}이 없음`);
     }
+    if (t.status === "paused") return reject("TASK_PAUSED", "input", "주인이 멈춘 일이라 끝낼 수 없음 (다시 켜지면 이어서)");
     if (t.status === "cancelled") return reject("INVALID_INPUT", "input", "주인이 그만둔 일");
     let parsed: TaskResult | undefined;
     if (result !== undefined) {

@@ -32,6 +32,11 @@ export const PolicyFileSchema = z
      * 어느 쪽이든 등록 판매자 이름 + 다른 주소는 묻지 않고 PAYEE_MISMATCH.
      */
     approvalMode: z.enum(["unknown_seller", "every_payment"]).optional(),
+    /**
+     * true면 주인이 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않았다. 새 에이전트는 이 상태로 만들어지고,
+     * 주인이 정책을 한 번 저장하면(PATCH) 지워진다. 이 동안 지갑과 signer는 결제하지 않고, 맡긴 일도 주지 않는다.
+     */
+    unconfirmed: z.boolean().optional(),
   })
   .strict();
 
@@ -46,6 +51,8 @@ export interface Policy {
   sellers: ReadonlyMap<string, Address>;
   maxAuthorizationSeconds: number;
   approvalMode: "unknown_seller" | "every_payment";
+  /** 주인이 아직 규칙을 확인하지 않음 */
+  unconfirmed: boolean;
 }
 
 export function parsePolicy(json: unknown): Policy {
@@ -70,6 +77,7 @@ export function parsePolicy(json: unknown): Policy {
     sellers: new Map(Object.entries(p.sellers).map(([k, v]) => [k, getAddress(v)])),
     maxAuthorizationSeconds: p.maxAuthorizationSeconds ?? 3600,
     approvalMode: p.approvalMode ?? "unknown_seller",
+    unconfirmed: p.unconfirmed === true,
   };
 }
 
@@ -148,6 +156,7 @@ export function checkOrder(
   extras: CheckExtras = {},
 ): { ok: true; intent: Intent } | Rejection {
   const step = "policy";
+  if (policy.unconfirmed) return reject("POLICY_NOT_CONFIRMED", step, "주인이 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않음");
   const parsed = IntentSchema.safeParse(intentInput);
   if (!parsed.success) return reject("INVALID_INPUT", step, "intent 형식이 맞지 않음");
   const intent = parsed.data;

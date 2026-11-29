@@ -253,6 +253,7 @@ describe("지갑 서비스: 그 밖의 거부", () => {
     history: { append: () => {}, list: () => [] } as unknown as HistoryStore,
     pause: () => ({ paused: false, at: 0 }),
     hspMode: "mock" as const,
+    balances: { usdcBalance: async () => 100_000_000n },
     pollIntervalMs: 0,
   };
   const intent = { purpose: "p", max_amount: "0.10", seller: "profile-seller" };

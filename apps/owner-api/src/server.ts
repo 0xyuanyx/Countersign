@@ -81,6 +81,11 @@ export interface OwnerApiDeps {
       | { ok: false; code: string; reason: string; next_action?: string }
     >;
   };
+  /**
+   * 폰에서 여는 공개 기준 주소 (터널). 확인서 receipt.url은 <이 주소>/shop/… 로 시작할 때만 앱에 내려 보낸다
+   * (에이전트가 attach_receipt로 아무 링크나 넣어 피싱 링크를 띄우지 못하게). 없으면 receipt.url을 모두 뺀다
+   */
+  publicBaseUrl?: string;
   /** 예약 내역 페이지를 넘겨 줄 판매자: 이름 → 로컬 주소 (GET /shop/<이름>/booking/<번호>) */
   shops?: Record<string, string>;
   /** 맡기기 추천 칩용 판매자 목록 (없으면 GET /api/catalog는 빈 목록) */
@@ -131,7 +136,12 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
   function historyFor(info: AgentInfo | undefined, limit: number) {
     const all = new HistoryStore(d.paths.history).list(info ? 2000 : limit);
     const hidden = new HiddenSet(d.paths.historyHidden).ids();
-    return (info ? all.filter((e) => belongs(e, info)) : all).slice(0, limit).map((e) => ({ ...e, hidden: hidden.has(e.id) }));
+    const shopBase = d.publicBaseUrl ? `${d.publicBaseUrl.replace(/\/+$/, "")}/shop/` : undefined;
+    return (info ? all.filter((e) => belongs(e, info)) : all).slice(0, limit).map((e) => {
+      const { url, ...receipt } = e.receipt ?? ({} as NonNullable<typeof e.receipt>);
+      const safeReceipt = e.receipt && { ...receipt, ...(url && shopBase && url.startsWith(shopBase) && { url }) };
+      return { ...e, ...(safeReceipt && { receipt: safeReceipt }), hidden: hidden.has(e.id) };
+    });
   }
   async function summaryFor(info: AgentInfo) {
     const ledger = new FileSpendLedger(info.signerLedger);
@@ -188,6 +198,14 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       connected: !c.disconnected_at && !!(s.attached_at ?? s.last_seen_at),
       paused: !!c.paused_at,
       hidden: !!c.hidden_at,
+      /** 주인이 아직 이 에이전트의 규칙을 확인(정책 저장)하지 않음 */
+      needs_setup: (() => {
+        try {
+          return policyOf(info).get().unconfirmed;
+        } catch {
+          return true;
+        }
+      })(),
       ...(s.attached_at && { attached_at: s.attached_at }),
       ...(s.last_seen_at && { last_seen_at: s.last_seen_at }),
       ...(last && { last_activity_at: last }),
@@ -335,7 +353,8 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       const { connection, token, info } = registry.create(body.data.name, now());
       if (info.accountIndex !== 1 && d.newAgentPolicy) {
         // 새 에이전트 기본 정책 (앱 요청: 1회 0.5, 하루 5, 판매자 없음, Ethereum Sepolia)
-        policyOf(info).update(d.newAgentPolicy);
+        // 기본값을 넣은 것은 서버다: 주인이 앱에서 저장하기 전까지는 미확인으로 둔다
+        policyOf(info).update(d.newAgentPolicy, { keepUnconfirmed: true });
       }
       const view = await agentView(connection);
       return send(res, 201, {
@@ -433,6 +452,8 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     // 내역 id = 요청 id: 같은 출금이 pending → done으로 바뀌면 같은 항목이 갱신된다
     const base = { id: requestId, at: now(), order_ref: "withdraw", kind: "withdraw" as const, agent_id: info.id };
     if (!r.ok) {
+      // 아직 처리 중(같은 요청 재시도·이전 출금 진행 중)은 실패가 아니다: 내역을 덮지 않고 409
+      if (r.code === "WITHDRAW_PENDING") return send(res, 409, { ok: false, error: r.reason, code: r.code });
       history.append({ ...base, status: "failed", code: r.code, reason: r.reason });
       return send(res, 502, { ok: false, error: r.reason, code: r.code });
     }

@@ -128,10 +128,20 @@ export function makeWithdraw(owner: LocalAccount, opts: { dir: string; env?: Nod
       if (prev.status === "done") return result(prev, "done");
       if (prev.status === "sent") return waitReceipt(prev);
       if (prev.status === "failed") return fail(prev.reason ?? "이전 출금이 실패함");
-      return fail("이 출금은 아직 처리 중 (잠시 뒤 같은 요청으로 다시 확인)");
+      return reject("WITHDRAW_PENDING", "withdraw", "이 출금은 아직 처리 중 (잠시 뒤 같은 요청으로 다시 확인)");
+    }
+    // 영수증 없이 오래된 전송: 승인(validBefore 10분)이 끝났으니 체인에서 결과를 확인해 정리한다
+    const stale = log.inflight(agentId, now());
+    if (stale?.status === "sent" && now() - stale.at > 900) {
+      // RPC 오류는 "없음"이 아니다: 확실히 성공·실패로 나온 경우만 정리하고, 모르면 그대로 둔다
+      const rc = await pub.getTransactionReceipt({ hash: stale.tx_hash as Hex }).catch((e: unknown) =>
+        e instanceof Error && /could not be found|TransactionReceiptNotFound/i.test(e.message) ? null : undefined,
+      );
+      if (rc === null) log.put({ ...stale, status: "failed", reason: "영수증 없이 승인 기간이 끝남" });
+      else if (rc) log.put({ ...stale, status: rc.status === "success" ? "done" : "failed", ...(rc.status !== "success" && { reason: "거래가 체인에서 실패함" }) });
     }
     if (locks.has(agentId) || log.inflight(agentId, now())) {
-      return fail("이 에이전트의 이전 출금이 아직 끝나지 않음 (영수증 확인 후 다시 시도)");
+      return reject("WITHDRAW_PENDING", "withdraw", "이 에이전트의 이전 출금이 아직 끝나지 않음 (영수증 확인 후 다시 시도)");
     }
     locks.add(agentId);
     const rec: Rec = { id: requestId, agent_id: agentId, status: "sending", at: now(), chain_id: chainId, token, from: agent.account.address, to: owner.address };

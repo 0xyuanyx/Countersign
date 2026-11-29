@@ -97,6 +97,10 @@ describe("A2A 출장 데모: 항공권·숙소 에이전트의 비교", () => {
     for (const o of c.pick!.others) expect(o.facts.length).toBeGreaterThanOrEqual(3);
     expect(compareHotels({ ...near, sort: "rating" }).recommended?.sku).toBe("hotel-hsk-shinjuku");
   });
+  it("조건 형식이 조금 달라도 같은 결과 ('9:00', 문자열 불·숫자)", () => {
+    expect(compareFlights({ depart_after: "9:00", arrive_by: "19", need_checked_bag: "false" } as never).recommended?.sku).toBe("flight-hk701");
+    expect(compareHotels({ near: "Shinjuku Sample Tower", max_price: 0.5, max_distance_m: "1000" } as never).recommended?.sku).toBe("hotel-hsk-shinjuku");
+  });
   it("조건을 바꾸면 결과도 바뀐다 (고정 답이 아니다)", () => {
     expect(compareHotels({ max_distance_m: 10_000, sort: "price" }).recommended?.sku).toBe("hotel-ikebukuro-budget");
     expect(compareFlights({}).recommended?.sku).toBe("flight-dj201");

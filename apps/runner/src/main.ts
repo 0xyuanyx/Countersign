@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +49,8 @@ interface Worker {
   mcpConfig: string;
   url: string;
   busy: boolean;
+  /** CLI 작업 폴더 (이 에이전트 것만) */
+  work: string;
 }
 const workers = new Map<string, Worker>();
 const dir = mkdtempSync(join(tmpdir(), "cs-runner-"));
@@ -72,10 +74,14 @@ async function startWorker(agent: AgentRow): Promise<Worker | undefined> {
     return JSON.parse((res.content as { text: string }[])[0]!.text) as Record<string, any>;
   };
   // CLI용 MCP 설정 (토큰이 든 주소라 0600 임시 폴더에 두고 끝나면 지운다)
-  const mcpConfig = join(dir, `${agent.id}.json`);
+  // 에이전트마다 따로 0700 폴더 (다른 에이전트의 실행기 주소를 읽지 못하게). 설정 파일은 CLI 작업 폴더 밖에 둔다
+  const own = mkdtempSync(join(dir, `${agent.id}-`));
+  const mcpConfig = join(own, "mcp.json");
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { countersign: { type: "http", url } } }), { mode: 0o600 });
   console.log(`countersign-runner: ${agent.name} 연결 (${cli})`);
-  return { agent, call, mcpConfig, url, busy: false };
+  const work = join(own, "work");
+  mkdirSync(work, { mode: 0o700 });
+  return { agent, call, mcpConfig, url, busy: false, work };
 }
 
 function runCli(w: Worker, prompt: string): Promise<number> {
@@ -101,9 +107,9 @@ function runCli(w: Worker, prompt: string): Promise<number> {
       : [
           "codex",
           [
+            "--search",
             "exec",
             "--skip-git-repo-check",
-            "--search",
             "-s",
             "workspace-write",
             "-c",
@@ -120,7 +126,7 @@ function runCli(w: Worker, prompt: string): Promise<number> {
           ],
         ];
   return new Promise((resolve) => {
-    const child = spawn(cmd as string, cmdArgs as string[], { cwd: dir, stdio: ["ignore", "inherit", "inherit"] });
+    const child = spawn(cmd as string, cmdArgs as string[], { cwd: w.work, stdio: ["ignore", "inherit", "inherit"] });
     const timer = setTimeout(() => child.kill("SIGTERM"), TASK_TIMEOUT_MS);
     child.on("exit", (code) => (clearTimeout(timer), resolve(code ?? 1)));
     child.on("error", () => (clearTimeout(timer), resolve(127)));
@@ -138,7 +144,8 @@ async function tick(w: Worker): Promise<void> {
     const code = await runCli(w, taskPrompt(task, String(next.how_to ?? ""), next.resume));
     // 에이전트가 보고 없이 끝났을 때: 주인 승인 대기면 그대로 두고, 아니면 실패로 남긴다
     const q = (p: string) => fetch(`${api}${p}`, { headers: auth() }).then((r) => r.json() as Promise<any>);
-    const st = ((await q(`/api/tasks?agentId=${w.agent.id}`)).tasks ?? []).find((t: { id: string }) => t.id === task.id)?.status;
+    // 담당 에이전트가 없는 일도 있으니 전체 목록에서 찾는다
+    const st = ((await q(`/api/tasks`)).tasks ?? []).find((t: { id: string }) => t.id === task.id)?.status;
     const waiting = ((await q(`/api/requests?status=pending&agentId=${w.agent.id}`)).requests ?? []).some((r: { task_id?: string }) => r.task_id === task.id);
     if ((st === "open" || st === "working") && !waiting) {
       await w.call("finish_task", { task_id: task.id, status: "failed", note: `에이전트가 보고 없이 끝남 (종료 코드 ${code})` });
@@ -161,10 +168,15 @@ for (;;) {
       }
       const w = workers.get(a.id);
       // 에이전트끼리는 동시에 돈다 (한 에이전트 안에서는 한 번에 일 하나)
-      if (w) void tick(w).catch((e) => console.error(`${a.name}: ${e instanceof Error ? e.message.split("\n")[0] : "오류"}`));
+      if (w)
+        void tick(w).catch((e) => {
+          console.error(`${a.name}: ${e instanceof Error ? e.message.split("\n")[0] : "오류"} (다시 연결)`);
+          // 지갑 서버가 다시 켜지는 등 연결이 끊겼을 수 있다: 일하는 중이 아니면 다음 차례에 새로 붙는다
+          if (!w.busy) workers.delete(a.id);
+        });
     }
-    // 끊긴 에이전트는 내려놓는다
-    for (const id of [...workers.keys()]) if (!agents.some((a) => a.id === id)) workers.delete(id);
+    // 끊긴 에이전트는 내려놓는다 (일하는 중이면 끝날 때까지 둔다)
+    for (const [id, w] of [...workers]) if (!agents.some((a) => a.id === id) && !w.busy) workers.delete(id);
   } catch (e) {
     console.error(`실행기 오류: ${e instanceof Error ? e.message.split("\n")[0] : "알 수 없음"}`);
   }

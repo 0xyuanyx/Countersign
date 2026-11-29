@@ -21,9 +21,13 @@ export const REJECTION_CODES = {
   NEEDS_OWNER_APPROVAL:
     "주인 확인을 기다린다. 결제는 아직 안 됐다. 1~2분 뒤 같은 order_ref·intent로 pay_order를 다시 부르거나, 다른 판매자를 찾는다",
   OWNER_REJECTED: "주인이 이 주문을 거절했다. 같은 주문은 결제하지 말고 다른 판매자를 찾거나 사람(주인)에게 묻는다",
+  WITHDRAW_PENDING: "이전 출금이 아직 처리 중이다. 잠시 뒤 같은 요청 id로 다시 확인한다",
   WITHDRAW_FAILED: "출금이 되지 않았다. 잔액·가스(주인 0번 계정 ETH)를 확인하고 다시 시도한다",
   TASK_PAUSED: "주인이 이 일을 멈췄다. 결제하지 말고 기다리거나, 다시 켜지면 같은 일로 이어서 한다",
   PAYMENT_UNCONFIRMED: "결제가 확정됐는지 아직 모른다. 같은 주문을 다시 결제하지 말고, 잠시 뒤 check_payment로 확인한다",
+  POLICY_NOT_CONFIRMED: "주인이 이 에이전트의 규칙을 아직 확인하지 않았다. 결제하지 말고 주인에게 앱에서 규칙을 확인해 달라고 알린다",
+  BALANCE_UNAVAILABLE: "잔액을 확인할 수 없어 결제하지 않았다. 잠시 뒤 다시 시도한다 (입금 요청은 하지 않는다)",
+  INSUFFICIENT_FUNDS: "이 에이전트 계정의 USDC가 모자란다. 결제하지 말고 주인에게 입금을 요청한다",
   POLICY_INVALID: "정책 파일을 읽을 수 없다. 결제하지 말고 사람(주인)에게 알린다",
 } as const;
 

@@ -224,7 +224,43 @@ function hotelRow(i: CatalogItem) {
  * 조건으로 후보를 비교한다 (판매 측 에이전트의 일). 결과의 pick은 주인 앱 결과 카드(task.result.picks[]) 모양 그대로다:
  * 안 고른 후보도 facts를 모두 채운다.
  */
-export function compareFlights(c: FlightConditions) {
+/** "9:00"·"09:00"·"9" → 분. 못 읽으면 undefined (조건에서 빠진다) */
+function minutes(v: unknown): number | undefined {
+  const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(v ?? "").trim());
+  if (!m) return undefined;
+  const h = Number(m[1]), mm = Number(m[2] ?? 0);
+  return h < 24 && mm < 60 ? h * 60 + mm : undefined;
+}
+const hhmm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+const bool = (v: unknown) => v === true || v === "true" || v === 1 || v === "1";
+const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? Number(v) : undefined);
+const priceText = (v: unknown) => (typeof v === "number" ? String(v) : typeof v === "string" && /^\d+(\.\d{1,6})?$/.test(v) ? v : undefined);
+
+/** 에이전트가 보낸 조건을 정리한다 (형식이 조금 달라도 같은 뜻이면 같은 결과) */
+export function normalizeFlightConditions(raw: unknown): FlightConditions {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const da = minutes(r.depart_after), ab = minutes(r.arrive_by), mp = priceText(r.max_price);
+  return {
+    ...(da !== undefined && { depart_after: hhmm(da) }),
+    ...(ab !== undefined && { arrive_by: hhmm(ab) }),
+    ...(bool(r.need_checked_bag) && { need_checked_bag: true }),
+    ...(mp && { max_price: mp }),
+  };
+}
+export function normalizeHotelConditions(raw: unknown): HotelConditions {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const md = num(r.max_distance_m), mp = priceText(r.max_price);
+  const sort = r.sort === "price" || r.sort === "rating" || r.sort === "distance" ? r.sort : undefined;
+  return {
+    ...(typeof r.near === "string" && { near: r.near.slice(0, 80) }),
+    ...(md !== undefined && { max_distance_m: md }),
+    ...(mp && { max_price: mp }),
+    ...(sort && { sort }),
+  };
+}
+
+export function compareFlights(raw: FlightConditions) {
+  const c = normalizeFlightConditions(raw);
   const criteria = [
     ...(c.depart_after ? [`가는 편 ${c.depart_after} 이후 출발`] : []),
     ...(c.arrive_by ? [`오는 편 ${c.arrive_by}까지 도착`] : []),
@@ -250,7 +286,8 @@ export function compareFlights(c: FlightConditions) {
   );
 }
 
-export function compareHotels(c: HotelConditions) {
+export function compareHotels(raw: HotelConditions) {
+  const c = normalizeHotelConditions(raw);
   const maxD = c.max_distance_m ?? 1000;
   const sort = c.sort ?? "distance";
   const criteria = [`${c.near ?? MEETING_VENUE.name}에서 ${meters(maxD)} 이내`, ...(c.max_price ? [`${c.max_price} USDC 이하`] : []), sort === "price" ? "가장 싼 곳" : sort === "rating" ? "평점이 가장 높은 곳" : "가장 가까운 곳"];

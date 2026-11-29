@@ -13,7 +13,7 @@ import { WalletService, type SignerPort } from "./service.js";
 const USDC = KNOWN_USDC[133]!;
 const intent = { purpose: "p", max_amount: "0.10", seller: "profile-seller" };
 
-function setup(hsp: MockHsp) {
+function setup(hsp: MockHsp, balance = 100_000_000n) {
   const secret = randomBytes(32);
   const dir = mkdtempSync(join(tmpdir(), "cs-confirm-"));
   const tasks = new TaskStore(join(dir, "tasks"));
@@ -35,6 +35,7 @@ function setup(hsp: MockHsp) {
     tasks,
     pause: () => ({ paused: false, at: 0 }),
     hspMode: "mock",
+    balances: { usdcBalance: async () => balance },
     pollIntervalMs: 0,
     pollTimeoutMs: 0,
   });
@@ -85,5 +86,19 @@ describe("결제 상태: 확정만 paid", () => {
     const o = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
     expect(await w.payOrder({ order_ref: o.order_ref, intent })).toMatchObject({ ok: false, code: "HSP_ERROR" });
     expect(history.list(1)[0]).toMatchObject({ status: "failed" });
+  });
+
+  it("잔액 확인: 체인 잔액이 모자라면 INSUFFICIENT_FUNDS, mock 결제로 이미 낸 금액도 뺀다", async () => {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    const { w } = setup(hsp, 150_000n); // 0.15 USDC
+    const o1 = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    const r1 = await w.payOrder({ order_ref: o1.order_ref, intent });
+    expect(r1.ok).toBe(true);
+    const o2 = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    expect(await w.payOrder({ order_ref: o2.order_ref, intent })).toMatchObject({ code: "INSUFFICIENT_FUNDS" });
+    const { w: broke } = setup(new MockHsp({ chainId: 133, token: USDC }), 0n);
+    const h = (broke as unknown as { d: { hsp: MockHsp } }).d.hsp;
+    const o3 = await h.createOrder({ pay_to: SELLER, amount: "1", chain_id: 133, token: USDC });
+    expect(await broke.payOrder({ order_ref: o3.order_ref, intent })).toMatchObject({ code: "INSUFFICIENT_FUNDS" });
   });
 });

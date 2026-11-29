@@ -5,17 +5,21 @@
 export function taskPrompt(
   task: { id: string; text: string; max_amount: string },
   howTo = "",
-  resume?: { approved_orders?: { order_ref: string; seller: string; amount: string; purpose: string }[] },
+  resume?: {
+    approved_orders?: { order_ref: string; seller: string; amount: string; purpose: string }[];
+    rejected_orders?: { order_ref: string; seller: string; amount: string; purpose: string }[];
+  },
 ): string {
   return [
     "You are an assistant agent working for your owner. You have a crypto wallet through the `countersign` MCP tools.",
     `Owner's task (task_id ${task.id}, total budget ${task.max_amount} USDC): ${task.text}`,
     "",
-    ...(resume?.approved_orders?.length
+    ...(resume
       ? [
-          "This is a RESUME: earlier you stopped because the owner had to approve some orders. They are approved now:",
-          ...resume.approved_orders.map((o) => `- order_ref ${o.order_ref} (seller ${o.seller}, ${o.amount} USDC, ${o.purpose})`),
-          "Pay those first (pay_order with the same seller and max_amount, task_id), then continue the task. Use get_history to see what you already did.",
+          "This is a RESUME: earlier you stopped because the owner had to decide on some orders.",
+          ...(resume.approved_orders ?? []).map((o) => `- APPROVED order_ref ${o.order_ref} (seller ${o.seller}, ${o.amount} USDC, ${o.purpose}): pay it now`),
+          ...(resume.rejected_orders ?? []).map((o) => `- REJECTED order_ref ${o.order_ref} (seller ${o.seller}, ${o.amount} USDC, ${o.purpose}): do not pay`),
+          "Use get_history to see what you already did, then continue the task.",
           "",
         ]
       : []),

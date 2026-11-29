@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -55,28 +55,42 @@ const LedgerLineSchema = z.object({ orderRef: z.string(), amount: z.string(), at
  * 한 프로세스가 한 파일을 쓴다 (signer는 signer-ledger.jsonl, 지갑 MCP는 wallet-ledger.jsonl).
  */
 export class FileSpendLedger implements SpendLedger {
-  private readonly entries: { orderRef: string; amount: bigint; at: number }[] = [];
-  private readonly paid = new Set<string>();
+  private entries: { orderRef: string; amount: bigint; at: number }[] = [];
+  private paid = new Set<string>();
+  /** 마지막으로 읽은 파일 크기. 다른 객체·프로세스(같은 계정을 쓰는 stdio 지갑, 원격 지갑)가 덧붙이면 다시 읽는다 */
+  private size = -1;
 
   constructor(private readonly path: string) {
-    for (const raw of readJsonLines(path)) {
+    this.sync();
+  }
+  private sync(): void {
+    const size = existsSync(this.path) ? statSync(this.path).size : 0;
+    if (size === this.size) return;
+    const entries: typeof this.entries = [];
+    const paid = new Set<string>();
+    for (const raw of readJsonLines(this.path)) {
       const p = LedgerLineSchema.safeParse(raw);
       if (!p.success) continue;
-      this.entries.push({ orderRef: p.data.orderRef, amount: parseUint(p.data.amount), at: p.data.at });
-      this.paid.add(p.data.orderRef);
+      entries.push({ orderRef: p.data.orderRef, amount: parseUint(p.data.amount), at: p.data.at });
+      paid.add(p.data.orderRef);
     }
+    this.entries = entries;
+    this.paid = paid;
+    this.size = size;
   }
   spentSince(since: number): bigint {
+    this.sync();
     return this.entries.filter((e) => e.at > since).reduce((s, e) => s + e.amount, 0n);
   }
   isPaid(orderRef: string): boolean {
+    this.sync();
     return this.paid.has(orderRef);
   }
   record(orderRef: string, amount: bigint, at: number): void {
+    this.sync();
     if (this.paid.has(orderRef)) throw new Error("이미 기록된 주문");
     appendPrivate(this.path, JSON.stringify({ orderRef, amount: uintToString(amount), at }));
-    this.paid.add(orderRef);
-    this.entries.push({ orderRef, amount, at });
+    this.sync();
   }
 }
 

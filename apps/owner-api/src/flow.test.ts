@@ -90,6 +90,7 @@ beforeAll(async () => {
     approvals,
     tasks,
     hspMode: "mock",
+    balances: { usdcBalance: async () => 100_000_000n },
     pollIntervalMs: 0,
   });
   walletSrv = createWalletHttp(walletFor, registry.connections, new SeenStore(paths.seen));
@@ -161,9 +162,11 @@ const owner = async (method: string, path: string, body?: unknown, auth = true) 
 const post = async (url: string, body: unknown) =>
   (await (await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json()) as any;
 
-async function connectAgent(name: string) {
+async function connectAgent(name: string, confirm = true) {
   const created = await owner("POST", "/api/agents", { name });
   expect(created.status).toBe(201);
+  // 새 에이전트는 주인이 규칙을 확인(정책 저장)해야 일하고 결제한다
+  if (confirm) expect((await owner("PATCH", `/api/agents/${created.json.id}/policy`, {})).json.needs_setup).toBe(false);
   const client = new Client({ name, version: "0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(created.json.connect.url)));
   const call = async (tool: string, args: Record<string, unknown> = {}) => {
@@ -535,11 +538,25 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
 
     const entry = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries[0];
     expect(entry.receipt).toMatchObject({ kind: "service" });
+    // 확인서 링크는 주인 API가 아는 공개 주소(/shop/…)일 때만 앱에 내려간다 (에이전트가 넣은 아무 링크는 빠짐)
+    expect(entry.receipt.url).toBeUndefined();
     expect((await owner("POST", `/api/history/${entry.id}/hide`, {}, false)).status).toBe(401);
     expect((await owner("POST", `/api/history/${entry.id}/hide`, {})).json).toMatchObject({ hidden: true });
     const after = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries;
     expect(after.find((e: any) => e.id === entry.id)).toMatchObject({ hidden: true }); // 지워지지 않고 표시만
     await ag.client.close();
+  });
+
+  it("주인이 규칙을 확인하기 전의 새 에이전트는 일을 받지도, 결제하지도 못한다", async () => {
+    const raw = await connectAgent("unconfirmed", false);
+    expect((await owner("GET", `/api/agents/${raw.created.id}/policy`, undefined, false)).json.needs_setup).toBe(true);
+    expect((await owner("GET", "/api/agents", undefined, false)).json.agents.find((x: any) => x.id === raw.created.id).needs_setup).toBe(true);
+    await owner("POST", "/api/tasks", { text: "x", maxAmount: "0.20", agentId: raw.created.id });
+    expect((await raw.call("next_task")).task).toBeNull();
+    expect((await buyFrom(raw.call, "profile")).pay).toMatchObject({ code: "POLICY_NOT_CONFIRMED" });
+    await owner("PATCH", `/api/agents/${raw.created.id}/policy`, { perTxMax: "0.50" });
+    expect((await raw.call("next_task")).task).toBeTruthy();
+    await raw.client.close();
   });
 
   it("연결을 끊으면 그 주소는 바로 401, 연결 목록에 마지막 활동이 보인다", async () => {

@@ -50,6 +50,7 @@ const server = createOwnerApi({
   },
   // 앱 요청 (11/26): 새 에이전트(2번 계정부터) 기본 정책 — 1회 0.5, 하루 5, 판매자 없음, Ethereum Sepolia
   // 맡기기 추천 칩: demo.sh 판매자들 (COUNTERSIGN_CATALOG_SELLERS='[{"url":"...","scenario":"normal"}]'로 바꿈)
+  ...(process.env.COUNTERSIGN_PUBLIC_URL && { publicBaseUrl: process.env.COUNTERSIGN_PUBLIC_URL }),
   shops: {
     "flight-agent": "http://127.0.0.1:7430",
     "hotel-agent": "http://127.0.0.1:7436",

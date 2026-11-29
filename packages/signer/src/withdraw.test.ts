@@ -32,7 +32,7 @@ describe("출금 중복 방지", () => {
     const sent = { id: "wd_inflight_01", agent_id: "local", status: "sent", at: Math.floor(Date.now() / 1000), amount: "1", tx_hash: `0x${"ef".repeat(32)}` };
     const run = makeWithdraw(owner, { dir: dirWith([sent]), env });
     const r = await run(agent, 1n, "wd_new_000001", "local");
-    expect(r).toMatchObject({ ok: false, code: "WITHDRAW_FAILED" });
+    expect(r).toMatchObject({ ok: false, code: "WITHDRAW_PENDING" });
     expect((r as { reason: string }).reason).toMatch(/이전 출금/);
   });
 

@@ -30,6 +30,8 @@ logs="$COUNTERSIGN_HOME/logs"; pids="$COUNTERSIGN_HOME/demo.pids"
 # 폰에서 여는 주소의 기준 (ngrok 고정 주소 → 주인 API). 예약 내역 링크는 <기준>/shop/<판매자>/booking/<번호>
 NGROKFILE="$HOME/.config/countersign/ngrok.url"
 PUBLIC_BASE="${COUNTERSIGN_PUBLIC_URL:-$( [ -f "$NGROKFILE" ] && cat "$NGROKFILE" || echo http://127.0.0.1:7420 )}"
+PUBLIC_BASE="${PUBLIC_BASE%/}"
+export COUNTERSIGN_PUBLIC_URL="$PUBLIC_BASE"
 
 start() { # 이름 명령...
   local name="$1"; shift

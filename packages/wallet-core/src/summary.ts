@@ -18,6 +18,8 @@ export interface PolicySummary {
   /** unknown_seller: 처음 보는 판매자만 주인에게 묻기 / every_payment: 모든 결제를 묻기 */
   approval_mode: "unknown_seller" | "every_payment";
   paused: boolean;
+  /** 주인이 아직 이 에이전트의 규칙을 확인하지 않음 (정책을 한 번 저장하면 false) */
+  needs_setup: boolean;
   paused_reason?: string;
   /** 에이전트가 이 값을 바꿀 방법은 없다 */
   editable_by_agent: false;
@@ -46,6 +48,7 @@ export function summarizePolicy(
     max_authorization_seconds: policy.maxAuthorizationSeconds,
     approval_mode: policy.approvalMode,
     paused: pause.paused,
+    needs_setup: policy.unconfirmed,
     ...(pause.paused && pause.reason && { paused_reason: pause.reason }),
     editable_by_agent: false,
   };

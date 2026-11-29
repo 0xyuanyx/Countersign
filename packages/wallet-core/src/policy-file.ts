@@ -25,10 +25,13 @@ export class PolicyFile {
    * 주인이 바꿀 수 있는 값만 고친다. agent·accountIndex(서명 계정)는 바꿀 수 없다: signer가 시작할 때 키를 정했기 때문.
    * 검증을 통과한 경우에만 원자적으로 바꿔 쓴다.
    */
-  update(patch: unknown): Policy {
+  /** keepUnconfirmed: 서버가 기본값을 넣을 때처럼 "주인이 확인함"으로 치지 않는 쓰기 */
+  update(patch: unknown, opts: { keepUnconfirmed?: boolean } = {}): Policy {
     const p = PolicyPatchSchema.parse(patch);
     const { tokenAddresses, maxAuthorizationSeconds, ...rest } = p;
     const next: PolicyFileJson = { ...this.json(), ...rest };
+    // 주인이 정책을 저장했다 = 이 에이전트의 규칙을 확인했다
+    if (!opts.keepUnconfirmed) delete next.unconfirmed;
     // null이면 그 항목을 지운다 (기본값으로), undefined면 그대로 둔다
     if (tokenAddresses === null) delete next.tokenAddresses;
     else if (tokenAddresses !== undefined) next.tokenAddresses = tokenAddresses;
