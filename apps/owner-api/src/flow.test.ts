@@ -411,6 +411,12 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     const first = (await owner("GET", "/api/agents", undefined, false)).json.agents.find((x: any) => x.account_index === 1);
     const scoped = (await owner("GET", `/api/catalog?agent=${first.id}`, undefined, false)).json.chips;
     expect(scoped.find((c: any) => c.sku === "big" && c.seller === "profile-seller")).toMatchObject({ scenario: "over_limit", exceeds_per_tx: true });
+    // 네트워크 수수료 상한이 0이면 권하는 예산 없음, 있으면 가격 + 상한 (가격만 넣으면 수수료 때문에 일 예산 초과로 거절됨)
+    expect(scoped.find((c: any) => c.sku === "item" && c.seller === "profile-seller").suggested_max_amount).toBeUndefined();
+    expect((await owner("PATCH", `/api/agents/${first.id}/policy`, { maxNetworkFee: "0.01" })).status).toBe(200);
+    const withFee = (await owner("GET", `/api/catalog?agent=${first.id}`, undefined, false)).json.chips;
+    expect(withFee.find((c: any) => c.sku === "item" && c.seller === "profile-seller").suggested_max_amount).toBe("0.11");
+    expect((await owner("PATCH", `/api/agents/${first.id}/policy`, { maxNetworkFee: null })).status).toBe(200);
   });
 
   it("맡긴 일 하나씩 멈춤·재개·취소: 멈춘 일은 next_task로 안 주고 결제·승인도 막힌다, 취소하면 대기 요청도 거절", async () => {

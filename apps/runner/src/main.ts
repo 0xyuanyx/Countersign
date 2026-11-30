@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { statePaths } from "@countersign/wallet-core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { codexMcpOffArgs, readCodexConfig } from "./codex.js";
 import { taskPrompt } from "./prompt.js";
 
 /**
@@ -114,9 +115,8 @@ function runCli(w: Worker, prompt: string): Promise<number> {
             "workspace-write",
             "-c",
             "sandbox_workspace_write.network_access=true",
-            // 이 에이전트 연결로만 결제하게: 전역에 등록된 countersign(로컬 1번)은 끄고, 실행기 주소를 따로 붙인다
-            "-c",
-            "mcp_servers.countersign.enabled=false",
+            // 이 에이전트 연결로만 결제하게: 전역에 등록된 MCP 서버(다른 에이전트 지갑·결제 도구 포함)는 모두 끄고, 실행기 주소만 붙인다
+            ...codexMcpOffArgs(readCodexConfig()),
             "-c",
             `mcp_servers.cs_runner.url="${w.url}"`,
             // 지갑 도구 호출 승인: 결제 판단은 지갑과 주인(폰 승인)이 한다
