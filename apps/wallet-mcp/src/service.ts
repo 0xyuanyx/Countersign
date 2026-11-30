@@ -55,6 +55,20 @@ export interface BalanceReader {
   usdcBalance(chainId: number, token: Address, owner: Address): Promise<bigint>;
 }
 
+/**
+ * 체인에서 결제 거래를 직접 확인한다 (HSP가 최종 확정을 돌려주지 못할 때만 쓴다).
+ * 거래가 성공했고 체인의 finalized 블록 안에 있으며, 그 안에 token의 Transfer(from → to)가 있을 때 value를 돌려준다.
+ */
+export interface ChainFinalityReader {
+  transferFinality(
+    chainId: number,
+    txHash: Hex,
+    token: Address,
+    from: Address,
+    to: Address,
+  ): Promise<{ state: "finalized"; value: bigint } | { state: "not_final" | "reverted" | "no_transfer" }>;
+}
+
 export interface WalletDeps {
   hsp: HspClient;
   signer: SignerPort;
@@ -68,6 +82,8 @@ export interface WalletDeps {
   approvals?: ApprovalStore;
   tasks?: TaskStore;
   balances?: BalanceReader;
+  /** HSP 확정이 오지 않을 때 체인 finalized를 직접 본다 (mock에서는 쓰지 않는다) */
+  chain?: ChainFinalityReader;
   /** "mock"이면 결과에 "돈은 움직이지 않음"을 같이 알린다 */
   hspMode: "mock" | "mcp";
   now?: () => number;
@@ -439,7 +455,14 @@ export class WalletService {
     try {
       q = await this.d.hsp.queryPayment(entry.payment_id, orderRef);
     } catch (e) {
+      // HSP가 확정 대신 오류(예: 30001·10003)를 돌려준다: 체인에서 확정됐으면 그걸로 끝낸다
+      const viaChain = await this.chainFinalized(entry, c);
+      if (viaChain) return viaChain;
       return reject("PAYMENT_UNCONFIRMED", "hsp", hspRejection("query", e).reason);
+    }
+    if (q.status === "payment-safe") {
+      const viaChain = await this.chainFinalized({ ...entry, hsp_status: q.status }, c);
+      if (viaChain) return viaChain;
     }
     if (!entry.events?.some((x) => x.stage === q.status)) entry.events = [...(entry.events ?? []), { stage: q.status, at: this.now() }];
     // 옛 확인 중 기록의 시각·오류 표시는 버리고 결제 정보만 이어 간다
@@ -458,6 +481,44 @@ export class WalletService {
       q,
       entry.tx_hash,
     );
+  }
+
+  /**
+   * HSP가 payment-finalized를 주지 못하는 결제를 체인으로 확인한다. hsp_status는 HSP가 마지막으로 준 값 그대로 두고
+   * finality: "chain"을 적는다 (HSP 확정이라고 말하지 않는다). 거래·수취인·토큰·금액이 기록과 맞을 때만 paid.
+   */
+  private async chainFinalized(entry: HistoryEntry, _c: Caller): Promise<PaySuccess | undefined> {
+    if (this.d.hspMode === "mock" || !this.d.chain || !entry.tx_hash || !entry.from || !entry.pay_to || !entry.chain_id || !entry.amount) return undefined;
+    const token = this.pol().tokens.get(entry.chain_id);
+    if (!token) return undefined;
+    let r: Awaited<ReturnType<ChainFinalityReader["transferFinality"]>>;
+    try {
+      r = await this.d.chain.transferFinality(entry.chain_id, entry.tx_hash as Hex, token, entry.from as Address, entry.pay_to as Address);
+    } catch {
+      return undefined;
+    }
+    if (r.state !== "finalized" || r.value < parseAmount(entry.amount)) return undefined;
+    const events = [...(entry.events ?? []), { stage: "chain-finalized", at: this.now() }];
+    const { at: _at, status: _st, code: _code, reason: _reason, next_action: _next, step: _step, ...rest } = entry;
+    this.d.history.append({ ...rest, at: this.now(), status: "paid", finality: "chain", events });
+    if (entry.task_id) {
+      const t = this.d.tasks?.get(entry.task_id);
+      if (t && (t.status === "open" || t.status === "working")) this.d.tasks!.update(t.id, { status: "paid" }, this.now());
+    }
+    return {
+      ok: true,
+      order_ref: entry.order_ref,
+      payment_id: entry.payment_id!,
+      hsp_status: (entry.hsp_status ?? "payment-safe") as QueryResult["status"],
+      tx_hash: entry.tx_hash,
+      amount: entry.amount,
+      token: "USDC",
+      pay_to: entry.pay_to,
+      seller: entry.seller ?? "",
+      chain_id: entry.chain_id,
+      evidence: { order_hash: (entry.order_hash ?? "0x") as Hex, typed_data_hash: (entry.typed_data_hash ?? "0x") as Hex },
+      next_action: "체인에서 최종 확정됐다 (HSP 확정 응답은 오지 않음). 판매자에게 order_ref와 payment_id를 보내 납품을 요청한다",
+    };
   }
 
   /**

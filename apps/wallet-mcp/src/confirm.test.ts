@@ -2,18 +2,18 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KNOWN_USDC, MockHsp } from "@countersign/hsp";
+import { HspError, KNOWN_USDC, MockHsp } from "@countersign/hsp";
 import { createSigner } from "@countersign/signer";
 import { HistoryStore, MemorySpendLedger, TaskStore } from "@countersign/wallet-core";
 import { SELLER, agent, policy } from "@countersign/wallet-core/testkit";
 import { describe, expect, it } from "vitest";
-import { WalletService, type SignerPort } from "./service.js";
+import { WalletService, type ChainFinalityReader, type SignerPort } from "./service.js";
 
 /** 결제 확정 / 확인 중 / 실패 구분 (11/27 리뷰 P1-4) */
 const USDC = KNOWN_USDC[133]!;
 const intent = { purpose: "p", max_amount: "0.10", seller: "profile-seller" };
 
-function setup(hsp: MockHsp, balance = 100_000_000n) {
+function setup(hsp: MockHsp, balance = 100_000_000n, opts: { hspMode?: "mock" | "mcp"; chain?: ChainFinalityReader } = {}) {
   const secret = randomBytes(32);
   const dir = mkdtempSync(join(tmpdir(), "cs-confirm-"));
   const tasks = new TaskStore(join(dir, "tasks"));
@@ -34,7 +34,8 @@ function setup(hsp: MockHsp, balance = 100_000_000n) {
     history,
     tasks,
     pause: () => ({ paused: false, at: 0 }),
-    hspMode: "mock",
+    hspMode: opts.hspMode ?? "mock",
+    ...(opts.chain && { chain: opts.chain }),
     balances: { usdcBalance: async () => balance },
     pollIntervalMs: 0,
     pollTimeoutMs: 0,
@@ -115,5 +116,56 @@ describe("결제 상태: 확정만 paid", () => {
     const h = (broke as unknown as { d: { hsp: MockHsp } }).d.hsp;
     const o3 = await h.createOrder({ pay_to: SELLER, amount: "1", chain_id: 133, token: USDC });
     expect(await broke.payOrder({ order_ref: o3.order_ref, intent })).toMatchObject({ code: "INSUFFICIENT_FUNDS" });
+  });
+});
+
+describe("HSP 확정이 오지 않을 때 체인 finalized로 확인", () => {
+  type R = Awaited<ReturnType<ChainFinalityReader["transferFinality"]>>;
+  async function safeThenHspError(chainResult: R, hspMode: "mock" | "mcp" = "mcp") {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    const calls: unknown[][] = [];
+    let hspBroken = false; // payment-safe 단계에서는 아직 체인 확정 전
+    const chain: ChainFinalityReader = { transferFinality: async (...a) => (calls.push(a), hspBroken ? chainResult : { state: "not_final" }) };
+    const { w, history, tasks } = setup(hsp, 100_000_000n, { hspMode, chain });
+    const task = tasks.create("x", 100_000n, 1);
+    const o = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    await w.payOrder({ order_ref: o.order_ref, intent: { ...intent, task_id: task.id } });
+    expect(await w.checkPayment(o.order_ref)).toMatchObject({ hsp_status: "payment-safe" });
+    // HSP가 확정 대신 오류를 돌려주는 상황 (QA에서 본 30001·10003)
+    hsp.queryPayment = async () => {
+      throw new HspError("query_payment", "BAD_RESPONSE", "gateway code 30001: payment invalid");
+    };
+    hspBroken = true;
+    calls.length = 0;
+    const r = await w.checkPayment(o.order_ref);
+    return { r, history, tasks, task, calls, o };
+  }
+
+  it("거래·수취인·토큰이 맞고 finalized 블록 안이면 paid, finality=chain, hsp_status는 HSP가 준 마지막 값 그대로", async () => {
+    const { r, history, tasks, task, calls } = await safeThenHspError({ state: "finalized", value: 100_000n });
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true, hsp_status: "payment-safe" });
+    expect(history.list(1)[0]).toMatchObject({ status: "paid", finality: "chain", hsp_status: "payment-safe" });
+    expect(history.list(1)[0]!.events?.at(-1)?.stage).toBe("chain-finalized");
+    expect(tasks.get(task.id)!.status).toBe("paid");
+    // 수취인·토큰은 기록과 정책에서 넘긴다 (HSP 응답이 아니라)
+    expect(calls[0]!.slice(2).map((x) => String(x).toLowerCase())).toEqual([USDC.toLowerCase(), agent.address.toLowerCase(), SELLER.toLowerCase()]);
+  });
+
+  it.each([
+    ["아직 finalized 전", { state: "not_final" } as R],
+    ["거래 실패", { state: "reverted" } as R],
+    ["그 거래에 이 수취인으로 간 Transfer가 없음", { state: "no_transfer" } as R],
+    ["체인에서 간 금액이 기록보다 적음", { state: "finalized", value: 99_999n } as R],
+  ])("%s → paid로 바꾸지 않고 확인 중으로 둔다", async (_label, res) => {
+    const { r, history } = await safeThenHspError(res);
+    expect(r).toMatchObject({ ok: false, code: "PAYMENT_UNCONFIRMED" });
+    expect(history.list(1)[0]).toMatchObject({ status: "confirming" });
+    expect(history.list(1)[0]!.finality).toBeUndefined();
+  });
+
+  it("mock 모드에서는 체인을 보지 않는다 (가짜 tx_hash)", async () => {
+    const { r, calls } = await safeThenHspError({ state: "finalized", value: 100_000n }, "mock");
+    expect(r).toMatchObject({ ok: false, code: "PAYMENT_UNCONFIRMED" });
+    expect(calls).toHaveLength(0);
   });
 });

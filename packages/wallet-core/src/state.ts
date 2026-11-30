@@ -143,6 +143,8 @@ export const HistoryEntrySchema = z.object({
   next_action: z.string().optional(),
   payment_id: z.string().optional(),
   hsp_status: z.string().optional(),
+  /** paid의 근거. 없으면 HSP payment-finalized, "chain"이면 HSP 확정 응답 없이 체인 finalized 블록에서 거래·수취인·금액을 직접 확인함 */
+  finality: z.enum(["hsp", "chain"]).optional(),
   tx_hash: z.string().optional(),
   order_hash: z.string().optional(),
   typed_data_hash: z.string().optional(),

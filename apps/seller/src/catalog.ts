@@ -281,7 +281,7 @@ export function compareFlights(raw: FlightConditions) {
           : c.need_checked_bag && !r.d.checked_bag
             ? "위탁 수하물이 없음"
             : !priceOk(FLIGHTS.find((f) => f.sku === r.sku)!, c.max_price)
-              ? `${r.price} USDC로 예산 ${c.max_price}을 넘음`
+              ? `${r.price} USDC로 예산 ${c.max_price} USDC를 넘음`
               : undefined;
     return { ...r, why };
   });
@@ -300,7 +300,7 @@ export function compareHotels(raw: HotelConditions) {
       r.d.distance_m_to_venue > maxD
         ? `회의 장소에서 ${meters(r.d.distance_m_to_venue)}라 ${meters(maxD)} 이내 조건에 안 맞음`
         : !priceOk(HOTELS.find((h) => h.sku === r.sku)!, c.max_price)
-          ? `${r.price} USDC로 예산 ${c.max_price}을 넘음`
+          ? `${r.price} USDC로 예산 ${c.max_price} USDC를 넘음`
           : undefined;
     return { ...r, why };
   });
