@@ -12,5 +12,6 @@
     "hotel-agent": "0x928eD053E0a0E3aF6795ac081Af57fbC759Cd984",
     "trip-extras": "0xc93513b70992e33b10Da919BFaC14405DA8D07F7",
     "market-data": "0x06cC1D4B927c0e584C542B21eE65F366b6B819C9"
-  }
+  },
+  "maxNetworkFee": "0.01"
 }
