@@ -32,6 +32,9 @@ export function setupDone(): boolean {
   const me = currentAgent();
   if (!me) return false;
   if (app.api instanceof MockOwnerApi && app.api.seeded) return true;
+  // 지갑 서버가 알려 주면 그게 정답 (다른 폰에서 저장했어도 맞게). 모르는 옛 서버면 이 폰 기록으로
+  const server = app.data.policy?.needs_setup ?? me.needs_setup;
+  if (server !== undefined) return !server;
   return setupIds().includes(me.id);
 }
 
@@ -195,8 +198,9 @@ export function connect(): Screen {
             app.api.demoAttach(id);
             refreshSoon();
           }
-          // 기본 규칙은 에이전트마다 따로 (계정·정책이 따로)
-          if (setupIds().includes(id)) go("home");
+          // 기본 규칙은 에이전트마다 따로 (계정·정책이 따로). 새 에이전트는 주인이 한 번 저장해야 일·결제가 풀린다
+          const fresh = app.data.agents.find((x) => x.id === id)?.needs_setup;
+          if (fresh === false || (fresh === undefined && setupIds().includes(id))) go("home");
           else go(`setup/${id}`);
         }
       });
@@ -268,10 +272,11 @@ export function agentSetup(id: string): Screen {
         err.textContent = "";
         if (!(await unlock({ title: "비밀번호를 입력해 주세요", subtitle: `기본 규칙을 저장해요 · 1회 ${usdc(nPer)} · 하루 ${usdc(nDaily)}`, closable: true }))) return;
         try {
+          // 값이 그대로여도 늘 저장한다: 주인이 한 번 저장해야 지갑 서버가 이 에이전트의 일·결제를 풀어 준다 ({}도 됨)
           const body: { perTxMax?: string; dailyMax?: string } = {};
           if (Number(nPer) !== Number(p?.per_tx_max)) body.perTxMax = nPer;
           if (Number(nDaily) !== Number(p?.daily_max)) body.dailyMax = nDaily;
-          if (body.perTxMax || body.dailyMax) await busy(root.querySelector<HTMLElement>('[data-act="start"]'), "저장하는 중…", () => app.api.patchPolicy(body));
+          await busy(root.querySelector<HTMLElement>('[data-act="start"]'), "저장하는 중…", () => app.api.patchPolicy(body));
           markSetup(id);
           toast("기본 규칙을 저장했어요");
           refreshSoon();

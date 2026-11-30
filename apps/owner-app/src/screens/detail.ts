@@ -48,6 +48,7 @@ export function detail(id: string): Screen {
     bind: (root) => {
       root.querySelector('[data-act="back"]')?.addEventListener("click", () => history.back());
       root.querySelector('[data-act="receipt"]')?.addEventListener("click", () => openReceipt(e));
+      root.querySelector('[data-act="deposit"]')?.addEventListener("click", () => void import("./home.js").then((m) => m.deposit()));
       root.querySelector('[data-act="open-req"]')?.addEventListener("click", () => {
         const r = app.data.requests.find((x) => x.id === e.request_id);
         if (r) openApproval(r);
@@ -80,6 +81,20 @@ function rejectedBody(e: HistoryEntry, animate: boolean): string {
     evidence = `<p class="muted t13" style="margin-top:16px;line-height:20px">${esc(e.reason)}</p>`;
   }
   const owner = e.code === "OWNER_REJECTED";
+  // 청구서 검증이 아니라 지갑 상태 때문에 막은 경우: 무엇을 하면 풀리는지
+  const STATE_STOP: Record<string, string> = {
+    INSUFFICIENT_FUNDS: "잔액이 이 결제보다 적어서 서명하지 않았어요",
+    BALANCE_UNAVAILABLE: "잔액을 읽지 못해 안전하게 서명하지 않았어요 · 잠시 뒤 에이전트가 다시 시도할 수 있어요",
+    TASK_PAUSED: "이 일을 멈춰 둬서 서명하지 않았어요",
+    POLICY_NOT_CONFIRMED: "기본 규칙을 저장하기 전이라 서명하지 않았어요",
+  };
+  const stateStop = STATE_STOP[e.code ?? ""];
+  const fix =
+    e.code === "INSUFFICIENT_FUNDS"
+      ? `<button class="btn btn-primary press" style="margin-top:12px;width:100%" data-act="deposit">입금하기</button>`
+      : e.code === "POLICY_NOT_CONFIRMED" && app.api.agentId
+        ? `<a class="btn btn-primary press" style="margin-top:12px;display:flex;align-items:center;justify-content:center" href="#/setup/${esc(app.api.agentId)}">기본 규칙 정하기</a>`
+        : "";
   return `
     <span class="t13" style="margin-top:12px;color:var(--bad)">${e.status === "failed" ? "실패" : "거절됨"} · 돈은 나가지 않았어요</span>
     <h1 class="title" style="margin-top:8px">${esc(t?.title ?? "서명하지 않았어요")}</h1>
@@ -88,9 +103,10 @@ function rejectedBody(e: HistoryEntry, animate: boolean): string {
       ${strip(e, { size: "lg", animate })}
       ${evidence}
       <p class="muted divider" style="margin-top:12px;padding:14px 0 8px;font-size:14px">${
-        owner ? "내가 거절해서 서명하지 않았어요" : stopAt >= 0 ? `${ORDINAL[stopAt]} 칸에서 멈추고 서명하지 않았어요` : "검증을 마치지 못해 서명하지 않았어요"
+        owner ? "내가 거절해서 서명하지 않았어요" : stateStop ? stateStop : stopAt >= 0 ? `${ORDINAL[stopAt]} 칸에서 멈추고 서명하지 않았어요` : "검증을 마치지 못해 서명하지 않았어요"
       }</p>
     </section>
+    ${fix}
     ${followUp(e)}`;
 }
 

@@ -151,7 +151,7 @@ export function home(): Screen {
     return `<section class="work-card done-card" id="task-${esc(t.id)}" aria-label="끝난 일">
       <div class="stack"><span class="t15b">${esc(t.text)}</span>
         <span class="t13" style="color:${failed ? "var(--bad-text)" : "var(--fg3)"}">${failed ? `못 끝냈어요${t.note ? ` · ${esc(t.note)}` : ""}` : `종료 · ${spent.toFixed(2)} USDC`}</span></div>
-      ${t.result?.picks?.length || t.result?.weather ? resultBlock(t.result, d.history, t.id) : t.result?.summary ? `<p class="t14" style="line-height:21px">${esc(t.result.summary)}</p>` : ""}
+      ${t.result?.picks?.length || t.result?.weather || t.result?.data?.length ? resultBlock(t.result, d.history, t.id) : t.result?.summary ? `<p class="t14" style="line-height:21px">${esc(t.result.summary)}</p>` : ""}
       ${bought.length && !t.result?.picks?.length ? `<div class="bought">${bought.map((e) => `<button type="button" class="list-row press" data-receipt="${esc(e.id)}"><div class="stack"><span class="t14" style="font-weight:500">${esc(e.receipt!.title)}</span><span class="dim t12">${esc(e.receipt!.confirmation ? `확인 번호 ${e.receipt!.confirmation}` : (e.seller ?? ""))} · ${usdc(e.amount)} USDC</span></div><span class="t12 muted">상세보기</span></button>`).join("")}</div>` : ""}
       <div class="work-acts">
         <a class="pill" href="#/activity" data-done-see="${esc(t.id)}">내역에서 보기</a>
@@ -543,6 +543,14 @@ function withdrawProgress(agentId: string, chainId: number, amount: string, requ
           .catch((x) => {
             clearInterval(timer);
             if (!open) return refreshSoon();
+            // 409 WITHDRAW_PENDING: 같은 출금을 서버가 아직 처리 중 → 실패가 아니라 기다렸다가 다시 묻는다
+            if (x instanceof ApiError && x.code === "WITHDRAW_PENDING" && ++tries <= 24) {
+              cur = Math.max(cur, 1);
+              $("sub").textContent = "지갑 서버가 이 출금을 처리하는 중이에요 · 창을 닫아도 출금은 계속돼요";
+              $("steps").innerHTML = stepHtml(cur);
+              poll = window.setTimeout(send, 5000);
+              return refreshSoon();
+            }
             $("title").textContent = cur >= 2 ? "출금 확인이 끊겼어요" : "출금하지 못했어요";
             $("sub").textContent = `${x instanceof ApiError ? x.message : "지갑 서버에서 답이 없어요"}${cur >= 2 ? " · 다시 시도해도 같은 출금을 확인만 해요" : " · 다시 시도해도 출금은 한 번만 돼요"}`;
             $("sub").style.color = "var(--bad-text)";
@@ -627,6 +635,7 @@ async function repairPhone(): Promise<void> {
 export function agentLine(a: Agent): string {
   if (!a.connected) return "연결 끊김";
   if (!attached(a)) return "연결 기다리는 중 · 에이전트 앱에 주소를 넣으면 붙어요";
+  if (a.needs_setup) return '<span style="color:var(--ask)">규칙 확인 필요</span> · 저장해야 일을 맡길 수 있어요';
   if (a.paused) return "멈춤 · 이 에이전트만 멈춰 있어요";
   const last = a.last_seen_at ?? a.last_activity_at ?? a.attached_at!;
   return `연결됨 · 마지막 활동 ${new Date(last * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })}`;

@@ -1,5 +1,6 @@
 // 끝난 일의 결과 (에이전트가 정리한 글). 에이전트 말풍선(날씨·옷차림·우산) + 고른 것 + 접힌 "다른 후보 n곳 · 탈락 이유".
-// 비교는 표로 (고른 것 ✓ + 다른 후보), 그 아래 탈락 이유.
+// 비교는 표로 (고른 것 ✓ + 다른 후보), 그 아래 탈락 이유. 산 데이터(시세표·보고서)는 이름·값 표.
+// 모두 에이전트·판매자가 쓴 글이라 글자 그대로만 넣는다 (esc).
 
 import type { HistoryEntry, PickOption, TaskResult } from "../api.js";
 import { esc, ic } from "../ui.js";
@@ -29,11 +30,23 @@ export function resultBlock(r: TaskResult | undefined, history: HistoryEntry[], 
     const days = w.days
       .map((d) => `${dayLabel(d.date)} ${SKY[d.sky ?? ""] ?? ""} ${d.high ?? "–"}° / ${d.low ?? "–"}°${d.rain_pct !== undefined && d.rain_pct >= 30 ? ` 비 ${d.rain_pct}%` : ""}`.replace(/\s+/g, " "))
       .join(" · ");
-    bubble = `<div class="agent-say">
-      <div class="who"><span class="av"><img src="/mark.svg" width="18" height="18" alt=""></span><span class="t13 muted">에이전트</span></div>
-      <div class="bub">${say ? `<p>${esc(say)}</p>` : ""}<span class="wx">${esc(w.place)} · ${esc(days)}</span></div>
-    </div>`;
+    bubble = sayBox(`${say ? `<p>${esc(say)}</p>` : ""}<span class="wx">${esc(w.place)} · ${esc(days)}</span>`);
+  } else if (r.summary?.trim()) {
+    bubble = sayBox(`<p>${esc(r.summary.trim())}</p>`);
   }
+  const data = (r.data ?? [])
+    .filter((t) => t.rows?.length)
+    .map((t) => {
+      const paid = t.history_id ? history.find((e) => e.id === t.history_id) : undefined;
+      return `<div class="pick">
+        <div class="pick-chosen"><div class="stack"><span class="t15b">${esc(t.title)}</span></div>${paid?.receipt ? `<button type="button" class="pill press" data-receipt="${esc(paid.id)}">상세보기</button>` : ""}</div>
+        <div class="receipt-lines">${t.rows
+          .map((x) => `<div><span>${esc(x.name)}</span><span>${esc(x.value)}${x.note ? `<small class="dim t12" style="display:block">${esc(x.note)}</small>` : ""}</span></div>`)
+          .join("")}</div>
+        ${t.source ? `<span class="t12 dim">출처 · ${esc(t.source)}</span>` : ""}
+      </div>`;
+    })
+    .join("");
   const picks = (r.picks ?? [])
     .map((p, i) => {
       const c = p.chosen;
@@ -50,7 +63,14 @@ export function resultBlock(r: TaskResult | undefined, history: HistoryEntry[], 
       </div>`;
     })
     .join("");
-  return `${bubble}${picks}`;
+  return `${bubble}${picks}${data}`;
+}
+
+function sayBox(inner: string): string {
+  return `<div class="agent-say">
+      <div class="who"><span class="av"><img src="/mark.svg" width="18" height="18" alt=""></span><span class="t13 muted">에이전트</span></div>
+      <div class="bub">${inner}</div>
+    </div>`;
 }
 
 /** 고른 것과 다른 후보를 표로 나란히, 그 아래 후보마다 탈락 이유 */

@@ -53,6 +53,8 @@ export type PolicySummary = {
   paused: boolean;
   paused_reason?: string;
   approval_mode?: "unknown_seller" | "every_payment";
+  /** 주인이 이 에이전트 정책을 아직 한 번도 저장하지 않음 → 일·결제가 막혀 있다 (POLICY_NOT_CONFIRMED) */
+  needs_setup?: boolean;
   editable_by_agent: false;
 };
 
@@ -100,6 +102,8 @@ export type TaskResult = {
     advice?: { clothing?: string; umbrella?: boolean; note?: string };
   };
   picks?: { kind?: string; label: string; total?: number; criteria?: string[]; chosen: PickOption; others?: (PickOption & { reason?: string })[] }[];
+  /** 산 데이터(시세표·보고서): 표 제목과 줄들. 결제 내역과 이어지면 history_id */
+  data?: { title: string; rows: { name: string; value: string; note?: string }[]; source?: string; order_ref?: string; history_id?: string }[];
 };
 
 export type Task = {
@@ -127,6 +131,8 @@ export type Agent = {
   last_activity_at?: number;
   /** 이 에이전트만 멈춤 (지갑 서버가 지원할 때만 옴) */
   paused?: boolean;
+  /** 주인이 아직 기본 규칙을 저장하지 않음 (서버가 줄 때만) */
+  needs_setup?: boolean;
   /** 에이전트마다 따로 가진 결제 계정 (니모닉 번호, 첫 에이전트 = 1번) */
   account_index?: number;
   address?: string;
@@ -224,6 +230,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** 서버가 준 이유 코드 (WITHDRAW_PENDING, POLICY_NOT_CONFIRMED 등) */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -260,13 +268,13 @@ export class HttpOwnerApi implements OwnerApi {
     }
     // 앱과 같은 주소에 /api가 없으면(Vercel 등) JSON이 아닌 페이지가 온다 → 매칭 링크에 주인 API 주소(api=)가 빠진 것
     if (!this.base && !(res.headers.get("content-type") ?? "").includes("json")) throw new ApiError(0, NO_SERVER_URL);
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
     // 앱 서버(Vite 프록시·터널)는 살아 있는데 주인 API가 꺼져 있으면 502~504가 온다
     // 출금 실패 등은 502에 {ok:false, error}로 온다 → 그 이유를 그대로
-    if (res.status === 502 && (data as { ok?: boolean }).ok === false && data.error) throw new ApiError(502, data.error);
+    if (res.status === 502 && (data as { ok?: boolean }).ok === false && data.error) throw new ApiError(502, data.error, data.code);
     if (res.status >= 502 && res.status <= 504) throw new ApiError(0, "지갑 서버에 닿지 않아요");
     if (res.status === 404 && data.error === "없는 경로") throw new ApiError(404, UNSUPPORTED);
-    if (!res.ok) throw new ApiError(res.status, data.error ?? `오류 ${res.status}`);
+    if (!res.ok) throw new ApiError(res.status, data.error || (data.code && CODE_TEXT[data.code]?.title) || `오류 ${res.status}`, data.code);
     return data as T;
   }
 
@@ -408,6 +416,10 @@ export const CODE_TEXT: Record<string, { title: string; short: string }> = {
   POLICY_INVALID: { title: "정책 파일에 문제가 있어요", short: "정책 오류" },
   PAYMENT_UNCONFIRMED: { title: "결제를 확인하는 중에 연결이 끊겼어요", short: "확인이 끊김" },
   TASK_PAUSED: { title: "멈춘 일이라 결제하지 않았어요", short: "멈춘 일" },
+  INSUFFICIENT_FUNDS: { title: "잔액이 모자라서 결제하지 않았어요", short: "잔액 부족 · 입금이 필요해요" },
+  BALANCE_UNAVAILABLE: { title: "잔액을 읽지 못해서 결제하지 않았어요", short: "잔액을 못 읽음" },
+  POLICY_NOT_CONFIRMED: { title: "기본 규칙을 정하기 전이라 막았어요", short: "규칙 확인 필요" },
+  WITHDRAW_PENDING: { title: "출금을 처리하는 중이에요", short: "출금 처리 중" },
   NEEDS_OWNER_APPROVAL: { title: "처음 보는 판매자예요", short: "주인 확인 대기" },
   OWNER_REJECTED: { title: "내가 거절한 구매예요", short: "내가 거절함" },
 };
