@@ -17,6 +17,7 @@ const STAGE: Record<string, string> = {
   pending: "HSP 처리 중",
   "payment-safe": "결제 안전 확인",
   "payment-finalized": "결제 끝",
+  "chain-finalized": "체인 확정 블록에서 직접 확인 (HSP 확정 응답 없음)",
   failed: "HSP 실패",
 };
 
@@ -218,7 +219,7 @@ function paidBody(e: HistoryEntry, animate: boolean): string {
   // HSP 연결 전이라 결제는 지갑 서버의 테스트 결제다. 실제 체인 거래가 있을 때만 탐색기 링크
   const real = !!e.explorer_url;
   return `
-    <span class="t13" style="margin-top:12px;color:var(--ok)">결제됨</span>
+    <span class="t13" style="margin-top:12px;color:var(--ok)">${e.finality === "chain" ? "결제 완료 · 체인에서 확정 확인 (HSP 확정 응답 없음)" : "결제됨"}</span>
     <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC를 냈어요</h1>
     ${feeLine(e)}
     <p class="muted" style="margin-top:8px;line-height:22px">${esc(e.purpose ?? "")}${e.chain_id ? ` · ${esc(chainName(e.chain_id))}` : ""}</p>

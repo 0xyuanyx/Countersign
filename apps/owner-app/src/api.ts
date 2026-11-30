@@ -21,6 +21,8 @@ export type HistoryEntry = {
   next_action?: string;
   payment_id?: string;
   hsp_status?: string;
+  /** "chain": HSP가 확정 대신 오류를 줘서 지갑이 체인 finalized 블록으로 직접 확인하고 paid로 바꿈. 없으면 HSP payment-finalized가 근거 */
+  finality?: "chain" | "hsp" | string;
   /** 진짜 HSP: 결제할 때 낸 네트워크 수수료(USDC 글자, 예 "0.000085"). 실제로 나간 돈 = amount + network_fee */
   network_fee?: string;
   tx_hash?: string;

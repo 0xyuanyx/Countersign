@@ -45,7 +45,10 @@ export function chainName(id?: number): string {
 
 /** 검사 칸 값: 체인은 번호 대신 이름 (11155111 → Ethereum Sepolia) */
 export function checkValue(field: string, v: string): string {
-  return field === "chain" && /^\d+$/.test(v.trim()) ? chainName(Number(v)) : v;
+  if (field === "chain" && /^\d+$/.test(v.trim())) return chainName(Number(v));
+  // 만료: unix초 → 시:분:초 (1796057126 < 만료 ≤ 1796060726 → 16:45:26 < 만료 ≤ 17:45:26)
+  if (field === "expiry") return v.replace(/\b1\d{9}\b/g, (x) => new Date(Number(x) * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }));
+  return v;
 }
 
 /** 진짜 HSP: 돈은 안전하게 들어갔고(payment-safe, 판매자는 이때 물건을 줌) 블록 확정만 남은 결제 */
