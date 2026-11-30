@@ -95,5 +95,5 @@ COUNTERSIGN_POLICY=apps/demo/policy.testnet.json node_modules/.bin/tsx apps/owne
 - 내역 항목의 `receipt`: 판매자 `/deliver` 응답의 확인서 `{title, kind:"hotel"|"flight"|"data", lines:[{label, value}], confirmation, url?}`. 에이전트가 `attach_receipt` 도구로 그대로 옮기고, 결제가 끝난 자기 주문에만 붙는다. 데모 확인서는 견본.
 - `POST /api/tasks/:id/ack` (주인 토큰): 주인이 결과를 확인함 → `acknowledged_at`. 홈의 끝난 일 카드는 이게 없을 때만 남기면 된다.
 - 내역은 지우지 않는다. `POST /api/history/:id/hide` / `unhide` (주인 토큰)로 앱 목록에서만 숨긴다. `GET /api/history` 항목에 `hidden`. 숨겨도 한도 계산·증거·에이전트 쪽 내역은 그대로.
-- 데모 시나리오 정답 (출장 비서): 날씨 `weather-tokyo-dec7-8` → 항공 `flight-cs101`(Sample Air CS101, 12/7 10:25 출발, 12/8 18:35 인천 도착) → 숙소 `hotel-sample-shinjuku`(Shinjuku Sample Tower 150m). 안 고른 항공 2개(DJ201: 09시 전 출발, BW301: 19시 뒤 도착), 숙소 3개(1.2km·600m·예산 초과).
+- 데모 시나리오 정답 (출장 비서, A2A): 항공 에이전트 검색 → `flight-hk701`(HSK Air HK701, 12/7 10:25 김포 출발, 12/8 18:35 김포 도착, 0.42) → 숙소 에이전트 검색 → `hotel-hsk-shinjuku`(HSK Hotel Shinjuku, 회의 장소 150m, 0.38). 날씨는 판매하지 않고 에이전트가 직접 찾는다. 안 고른 후보와 이유는 결과 카드 picks.others에 남는다.
 - **맡긴 일의 `maxAmount`는 그 일 전체 예산**이다 (11/27). 한 일로 여러 번 사면(날씨+항공+숙소) 지갑과 signer가 이미 쓴 금액(결제 완료·확인 중)을 더해 예산을 넘는 결제를 `AMOUNT_OVER_INTENT`로 막는다. compare 칩의 `suggested_max_amount`를 맡기기 기본값으로 쓰면 된다 (출장 전체 1.00).

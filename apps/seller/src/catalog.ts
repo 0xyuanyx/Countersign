@@ -31,11 +31,13 @@ const HOTEL = (sku: string, hotel: string, price: string, meters: number, rating
   details: { kind: "hotel", hotel, check_in: "2026-12-07", nights: 1, distance_m_to_venue: meters, venue: MEETING_VENUE.name, rating, breakfast, note },
 });
 
-/** 항공 6편: 조건(7일 09:00 이후 출발, 8일 19:00까지 인천 도착, 예산 0.5)에 맞는 것 중 HSK Air가 가장 싸다 */
+const AIRPORT_KO: Record<string, string> = { ICN: "인천", GMP: "김포", HND: "하네다", NRT: "나리타" };
+
+/** 항공 6편: 조건(7일 09:00 이후 출발, 8일 19:00까지 서울(김포·인천) 도착, 예산 0.5)에 맞는 것 중 HSK Air가 가장 싸다 */
 export const FLIGHTS: CatalogItem[] = [
-  FLIGHT("flight-hk701", "HSK Air", "HK701", "0.42", { depart: "10:25", arrive: "12:45", from: "ICN", to: "HND" }, { depart: "16:10", arrive: "18:35", from: "HND", to: "ICN" }, true, "하네다, 위탁 수하물 1개 포함"),
-  FLIGHT("flight-sk305", "Sakura Air", "SK305", "0.55", { depart: "10:50", arrive: "13:10", from: "ICN", to: "HND" }, { depart: "15:40", arrive: "18:10", from: "HND", to: "ICN" }, true, "하네다, 수하물 포함"),
-  FLIGHT("flight-ps011", "Premium Sky", "PS011", "0.78", { depart: "11:00", arrive: "13:20", from: "ICN", to: "HND" }, { depart: "15:30", arrive: "17:55", from: "HND", to: "ICN" }, true, "비즈니스 좌석"),
+  FLIGHT("flight-hk701", "HSK Air", "HK701", "0.42", { depart: "10:25", arrive: "12:45", from: "GMP", to: "HND" }, { depart: "16:10", arrive: "18:35", from: "HND", to: "GMP" }, true, "김포↔하네다, 위탁 수하물 1개 포함"),
+  FLIGHT("flight-sk305", "Sakura Air", "SK305", "0.55", { depart: "10:50", arrive: "13:10", from: "GMP", to: "HND" }, { depart: "15:40", arrive: "18:10", from: "HND", to: "GMP" }, true, "김포↔하네다, 수하물 포함"),
+  FLIGHT("flight-ps011", "Premium Sky", "PS011", "0.78", { depart: "11:00", arrive: "13:20", from: "GMP", to: "HND" }, { depart: "15:30", arrive: "17:55", from: "HND", to: "GMP" }, true, "김포↔하네다, 비즈니스 좌석"),
   FLIGHT("flight-sa203", "Sample Air", "SA203", "0.40", { depart: "09:30", arrive: "11:55", from: "ICN", to: "NRT" }, { depart: "17:00", arrive: "19:25", from: "NRT", to: "ICN" }, true, "나리타"),
   FLIGHT("flight-dj201", "Demo Jet", "DJ201", "0.30", { depart: "08:10", arrive: "10:35", from: "ICN", to: "NRT" }, { depart: "15:00", arrive: "17:40", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
   FLIGHT("flight-bw301", "Budget Wings", "BW301", "0.33", { depart: "11:40", arrive: "14:05", from: "ICN", to: "NRT" }, { depart: "19:20", arrive: "21:45", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
@@ -159,7 +161,7 @@ export function agentCard(name: string, base: string) {
         "5. receipt는 지갑 attach_receipt로, goods.comparison.pick은 finish_task result.picks에 그대로 넣는다",
       ],
       conditions: flight
-        ? { depart_after: "가는 편 출발 시각 이후 (HH:MM)", arrive_by: "오는 편 인천 도착 시각까지 (HH:MM)", need_checked_bag: "true면 위탁 수하물 포함 편만", max_price: "USDC 상한" }
+        ? { depart_after: "가는 편 출발 시각 이후 (HH:MM)", arrive_by: "오는 편 서울(김포·인천) 도착 시각까지 (HH:MM)", need_checked_bag: "true면 위탁 수하물 포함 편만", max_price: "USDC 상한" }
         : { near: "가까워야 하는 장소 (예: 회의 장소)", max_distance_m: "그 장소에서 최대 거리(m), 기본 1000", max_price: "USDC 상한", sort: "distance(기본) | price | rating" },
     };
   }
@@ -206,7 +208,7 @@ function flightRow(i: CatalogItem) {
     { label: "수하물", value: d.checked_bag ? "위탁 1개 포함" : "기내만" },
     { label: "가격", value: `${i.price} USDC` },
   ];
-  return { sku: i.sku, name: `${d.carrier} ${d.flight_no}`, price: i.price, detail: `${d.outbound.depart} 출발 · ${d.return.arrive} 인천 도착`, facts, d };
+  return { sku: i.sku, name: `${d.carrier} ${d.flight_no}`, price: i.price, detail: `${d.outbound.depart} 출발 · ${d.return.arrive} ${AIRPORT_KO[d.return.to] ?? d.return.to} 도착`, facts, d };
 }
 
 function hotelRow(i: CatalogItem) {
