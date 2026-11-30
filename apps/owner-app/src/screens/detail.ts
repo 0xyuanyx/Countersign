@@ -5,7 +5,7 @@ import { app, FIELD_LABEL, stripCells, strip, type Screen } from "../app.js";
 import { store } from "../auth.js";
 import { addrHtml, dayLabel, esc, hhmm, hhmmss, ic, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
-import { agentNote, chainName, feeLine, isSafe } from "./common.js";
+import { agentNote, chainName, checkValue, feeLine, isSafe } from "./common.js";
 import { bindReceived, openReceipt, receivedSection } from "./receipt.js";
 import { storyHtml, storyOf } from "./story.js";
 
@@ -17,6 +17,7 @@ const STAGE: Record<string, string> = {
   pending: "HSP 처리 중",
   "payment-safe": "결제 안전 확인",
   "payment-finalized": "결제 끝",
+  "chain-finalized": "체인 확정 블록에서 직접 확인 (HSP 확정 응답 없음)",
   failed: "HSP 실패",
 };
 
@@ -76,8 +77,8 @@ function rejectedBody(e: HistoryEntry, animate: boolean): string {
   } else if (bad && (bad.expected || bad.actual)) {
     evidence = `
       <div style="margin-top:20px;display:flex;flex-direction:column;gap:12px">
-        ${bad.expected ? `<div class="kv"><span class="k">기준</span><span class="mono t13">${esc(bad.expected)}</span></div>` : ""}
-        ${bad.actual ? `<div class="kv"><span class="k">청구서</span><span class="mono t13" style="color:var(--bad-text)">${esc(bad.actual)}</span></div>` : ""}
+        ${bad.expected ? `<div class="kv"><span class="k">기준</span><span class="mono t13">${esc(checkValue(bad.field, bad.expected))}</span></div>` : ""}
+        ${bad.actual ? `<div class="kv"><span class="k">청구서</span><span class="mono t13" style="color:var(--bad-text)">${esc(checkValue(bad.field, bad.actual))}</span></div>` : ""}
       </div>`;
   } else if (e.reason) {
     evidence = `<p class="muted t13" style="margin-top:16px;line-height:20px">${esc(e.reason)}</p>`;
@@ -151,6 +152,12 @@ export function isWithdraw(e: HistoryEntry): boolean {
   return e.kind === "withdraw";
 }
 
+/** 서명한 결제의 검사 한 줄. 옛 기록에 '다름'이 남아 있으면 숨기지 않고 그대로 말한다 */
+function signedLine(e: HistoryEntry): string {
+  const odd = (e.checks ?? []).filter((c) => c.result === "mismatch").map((c) => FIELD_LABEL[c.field] ?? c.field);
+  return odd.length ? `서명은 됐지만 ${esc(odd.join("·"))} 칸이 '다름'으로 기록돼 있어요 · 기록 자세히에서 확인하세요` : "여섯 칸을 모두 맞춰 보고 서명했어요";
+}
+
 /** 거래 줄: 실제 체인 거래(explorer_url)는 탐색기로, HSP 연결 전 테스트 결제는 번호만 */
 function txRow(e: HistoryEntry, label: string): string {
   // 지갑 서버는 실제 체인 거래에만 explorer_url을 붙인다 (출금은 tx_hash만 와도 실제 거래)
@@ -187,7 +194,7 @@ function confirmingBody(e: HistoryEntry): string {
     <p class="muted" style="margin-top:8px;line-height:22px">HSP가 돈을 안전하게 받아 뒀고 판매자도 이걸 보고 물건을 보내요. 블록 확정까지 끝나면 결제됨으로 바뀌어요</p>
     <section class="card" style="margin-top:24px;padding:20px 16px 16px">
       ${strip({ status: "paid", checks: e.checks }, { size: "lg" })}
-      <p class="muted" style="margin-top:16px;font-size:14px">여섯 칸을 모두 맞춰 보고 서명했어요</p>
+      <p class="muted" style="margin-top:16px;font-size:14px">${signedLine(e)}</p>
     </section>
     ${receivedSection(e, taskOf(e))}
     ${e.tx_hash || e.explorer_url ? txRow(e, "결제 거래") : ""}`;
@@ -201,7 +208,7 @@ function confirmingBody(e: HistoryEntry): string {
     }</p>
     <section class="card" style="margin-top:24px;padding:20px 16px 16px">
       ${strip({ status: "paid", checks: e.checks }, { size: "lg" })}
-      <p class="muted" style="margin-top:16px;font-size:14px">여섯 칸을 모두 맞춰 보고 서명했어요</p>
+      <p class="muted" style="margin-top:16px;font-size:14px">${signedLine(e)}</p>
     </section>
     ${e.tx_hash ? txRow(e, "결제 거래") : ""}`;
 }
@@ -212,13 +219,13 @@ function paidBody(e: HistoryEntry, animate: boolean): string {
   // HSP 연결 전이라 결제는 지갑 서버의 테스트 결제다. 실제 체인 거래가 있을 때만 탐색기 링크
   const real = !!e.explorer_url;
   return `
-    <span class="t13" style="margin-top:12px;color:var(--ok)">결제됨</span>
+    <span class="t13" style="margin-top:12px;color:var(--ok)">${e.finality === "chain" ? "결제 완료 · 체인에서 확정 확인 (HSP 확정 응답 없음)" : "결제됨"}</span>
     <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC를 냈어요</h1>
     ${feeLine(e)}
     <p class="muted" style="margin-top:8px;line-height:22px">${esc(e.purpose ?? "")}${e.chain_id ? ` · ${esc(chainName(e.chain_id))}` : ""}</p>
     <section class="card" style="margin-top:24px;padding:20px 16px 16px">
       ${strip(e, { size: "lg", animate })}
-      <p class="muted" style="margin-top:16px;font-size:14px">여섯 칸을 모두 맞춰 보고 서명했어요</p>
+      <p class="muted" style="margin-top:16px;font-size:14px">${signedLine(e)}</p>
     </section>
     ${receivedSection(e, taskOf(e))}
     ${real || e.tx_hash ? txRow(e, "결제 거래") : ""}`;
@@ -242,7 +249,7 @@ function records(e: HistoryEntry): string {
   const checks = (e.checks ?? [])
     .map(
       (c) => `<div class="ck"><span class="${c.result === "mismatch" ? "" : "muted"}" style="${c.result === "mismatch" ? "color:var(--bad-text)" : ""}">${esc(FIELD_LABEL[c.field] ?? c.field)}</span>
-        <span class="v">${esc({ match: "맞음", mismatch: "다름", needs_approval: "주인 확인", unchecked: "검사 안 함" }[c.result])}${c.expected ? `<br>기준 ${esc(c.expected)}` : ""}${c.actual && c.actual !== c.expected ? `<br>실제 ${esc(c.actual)}` : ""}</span></div>`,
+        <span class="v">${esc({ match: "맞음", mismatch: "다름", needs_approval: "주인 확인", unchecked: "검사 안 함" }[c.result])}${c.expected ? `<br>기준 ${esc(checkValue(c.field, c.expected))}` : ""}${c.actual && c.actual !== c.expected ? `<br>실제 ${esc(checkValue(c.field, c.actual))}` : ""}</span></div>`,
     )
     .join("");
   const events = (e.events ?? []).map((v) => `<span><span class="dim">${hhmmss(v.at)}</span>  ${esc(STAGE[v.stage] ?? v.stage)}</span>`).join("");

@@ -9,7 +9,7 @@ const SKY: Record<string, string> = { sun: "맑음", cloud: "흐림", rain: "비
 
 function dayLabel(date: string): string {
   const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(date);
-  return m ? `${Number(m[2])}일` : date;
+  return m ? `${Number(m[1])}/${Number(m[2])}` : date;
 }
 
 function facts(o: PickOption): string {
