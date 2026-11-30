@@ -455,7 +455,7 @@ Foundry 테스트 10개: 정상 기록, viem과 같은 digest, owner 아닌 호�
 | 모드 | 설정 | 상태 |
 |---|---|---|
 | 로컬 mock | `COUNTERSIGN_HSP_MODE=mock` | 가이드의 도구 이름·흐름을 따른 mock MCP 서버(`packages/hsp/src/mock-server.ts`). 돈이 움직이지 않고 tx 해시도 가짜 |
-| 공식 MCP | `COUNTERSIGN_HSP_MODE=mcp`, `COUNTERSIGN_HSP_MCP_URL=https://mcp-qa.hashkeymerchant.com/` | IP 허용 완료, **실결제 성공**(아래 표). 데모는 `COUNTERSIGN_HSP=qa ./apps/demo/demo.sh` |
+| 공식 MCP | `COUNTERSIGN_HSP_MODE=mcp`, `COUNTERSIGN_HSP_MCP_URL=https://mcp-qa.hashkeymerchant.com/` | IP 허용 완료, **실결제 성공**(아래 표). 데모는 `COUNTERSIGN_HSP=qa apps/demo/demo.sh up` (IP 허용된 컴퓨터에서만) |
 
 ### HSP 실결제 증거
 
