@@ -4,6 +4,7 @@
 import { CODE_TEXT, type HistoryEntry, type Task } from "../api.js";
 import { FIELD_LABEL } from "../app.js";
 import { esc, usdc } from "../ui.js";
+import { checkValue } from "./common.js";
 
 const ORDINAL = ["첫", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째"];
 const FIELDS = ["payee", "amount", "chain", "token", "expiry", "signer"];
@@ -44,7 +45,7 @@ export function storyOf(e: HistoryEntry, history: HistoryEntry[], task?: Task): 
     const label = FIELD_LABEL[bad.field] ?? bad.field;
     rows.push({
       k: "무엇이 바뀜",
-      v: bad.expected && bad.actual ? `${esc(label)} ${addrDiff(bad.expected, bad.actual)}` : `${esc(label)} ${esc(short(bad.actual ?? bad.expected ?? ""))}`,
+      v: bad.expected && bad.actual ? `${esc(label)} ${addrDiff(checkValue(bad.field, bad.expected), checkValue(bad.field, bad.actual))}` : `${esc(label)} ${esc(short(bad.actual ?? bad.expected ?? ""))}`,
     });
   } else if (e.code === "OVER_LIMIT" && e.reason) rows.push({ k: "무엇이 넘침", v: esc(e.reason) });
   const at = bad ? FIELDS.indexOf(bad.field) : -1;

@@ -391,7 +391,7 @@ export function chainIds(p: PolicySummary | undefined): number[] {
 }
 
 // 해커톤 테스트는 Ethereum Sepolia의 Circle USDC (운영진 안내, 11/26). HSK 메인넷은 수상 후 옮긴다
-export const CHAIN_NAME: Record<number, string> = { 11155111: "Ethereum Sepolia", 133: "HSK 테스트넷", 177: "HSK 메인넷" };
+export const CHAIN_NAME: Record<number, string> = { 11155111: "Ethereum Sepolia", 84532: "Base Sepolia", 1: "Ethereum", 8453: "Base", 133: "HSK 테스트넷", 177: "HSK 메인넷" };
 
 /** 블록 탐색기 (서버가 explorer_url을 주면 그걸 먼저 쓴다) */
 export const EXPLORER: Record<number, string> = { 11155111: "https://eth-sepolia.blockscout.com", 133: "https://testnet-explorer.hskchain.net", 177: "https://hsk.blockscout.com" };

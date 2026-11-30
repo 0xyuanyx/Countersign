@@ -43,15 +43,7 @@ const allOk = (payTo: string, amount: string): Check[] => [
   ok("expiry"),
   ok("signer"),
 ];
-const hex = (n: number, seed: number) => {
-  let s = "";
-  let x = seed;
-  for (let i = 0; i < n; i++) {
-    x = (x * 1103515245 + 12345) & 0x7fffffff;
-    s += "0123456789abcdef"[x % 16];
-  }
-  return `0x${s}`;
-};
+const hex = (n: number, seed: number) => `0x${hexFrom(`tx${seed}`, n)}`;
 
 /** 오늘 hh:mm:ss의 unix초 */
 const at = (h: number, m: number, s = 0) => {
@@ -176,6 +168,18 @@ export class MockOwnerApi implements OwnerApi {
       paid("p2", at(14, 40), "area-report", "성수동 상권 리포트 1건", "0.1", AREA, "task_seongsu", 2),
       paid("p1", at(11, 2), "map-tiles", "지도 타일 묶음", "0.5", MAPS, "task_maps", 1),
     ];
+    // 처음부터 있는 결제도 판매자가 보낸 것(영수증·결과)이 붙어 있게 한다
+    for (const e of this.hist) {
+      if (e.status !== "paid") continue;
+      const t = this.taskList.find((x) => x.id === e.task_id);
+      const p = mockProduct(t?.text ?? e.purpose ?? e.seller ?? "", Number(t?.max_amount ?? e.amount));
+      e.receipt = p.receipt;
+      if (t && (t.status === "done" || t.status === "paid") && !t.result) {
+        const r = structuredClone(p.result);
+        if (r.data?.[0]) { r.data[0].history_id = e.id; r.data[0].source = e.seller; }
+        t.result = r;
+      }
+    }
     this.reqs = [];
     if (fresh) {
       this.hist = [];

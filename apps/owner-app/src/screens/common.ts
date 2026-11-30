@@ -43,6 +43,11 @@ export function chainName(id?: number): string {
   return id === undefined ? "" : (CHAIN_NAME[id] ?? `체인 ${id}`);
 }
 
+/** 검사 칸 값: 체인은 번호 대신 이름 (11155111 → Ethereum Sepolia) */
+export function checkValue(field: string, v: string): string {
+  return field === "chain" && /^\d+$/.test(v.trim()) ? chainName(Number(v)) : v;
+}
+
 /** 진짜 HSP: 돈은 안전하게 들어갔고(payment-safe, 판매자는 이때 물건을 줌) 블록 확정만 남은 결제 */
 export function isSafe(e: HistoryEntry): boolean {
   return e.status === "confirming" && e.hsp_status === "payment-safe";

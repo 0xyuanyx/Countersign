@@ -238,7 +238,7 @@ export function settings(): Screen {
     </section>
     <div class="section-head"><span class="h">지갑 서버</span></div>
     <section class="card" style="margin-top:8px;padding:0 16px">
-      ${row("연결", `${esc(pair?.mock ? "데모 데이터" : (pair?.label ?? "—"))}`)}
+      ${row("연결", `${esc(app.api.mock || pair?.mock ? "데모 데이터" : (pair?.label ?? "—"))}`)}
       <div class="divider"></div>
       ${row(`${esc(currentAgent()?.name ?? "에이전트")} 계정`, (currentAgent()?.address ?? app.data.policy?.account) ? addrHtml((currentAgent()?.address ?? app.data.policy!.account)!, { short: true }) : "—")}
       <div class="divider"></div>

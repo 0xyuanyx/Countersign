@@ -80,8 +80,22 @@ export function mockProduct(text: string, budget: number): MockProduct {
       receipt: { title: "오늘 시세표", kind: "stock", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `MK-${String(Date.now()).slice(-5)}` },
     };
   }
+  if (/지도|타일/.test(t)) {
+    const rows = [
+      { name: "범위", value: "서울역 반경 1km", note: "줌 14~17" },
+      { name: "타일", value: "128장 · PNG 256px" },
+      { name: "갱신", value: md(0) },
+    ];
+    return {
+      seller: "map-tiles",
+      purpose: "지도 타일 묶음",
+      price: cap(0.5),
+      result: { data: [{ title: "서울역 주변 지도 타일", rows, source: "map-tiles" }] },
+      receipt: { title: "서울역 주변 지도 타일", kind: "data", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `MT-${String(Date.now()).slice(-5)}` },
+    };
+  }
   // 그 밖의 자료(상권 리포트 등)
-  const topic = t.replace(/\s*(사 ?와|사 ?줘|구해 ?줘|찾아 ?줘|알려 ?줘)[.!]?\s*$/, "").trim().slice(0, 24) || "요청 자료";
+  const topic = t.replace(/\s*(사 ?와|받아 ?와|사 ?줘|구해 ?줘|찾아 ?줘|알려 ?줘)[.!]?\s*$/, "").trim().slice(0, 24) || "요청 자료";
   const rows = [
     { name: "요약", value: `${topic} 핵심 지표 3개를 정리했어요` },
     { name: "기간", value: `최근 30일 (${md(-30)}~${md(0)})` },
