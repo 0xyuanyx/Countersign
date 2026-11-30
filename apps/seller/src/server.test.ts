@@ -1,0 +1,118 @@
+import { HspError, KNOWN_USDC, MockHsp, type ChainTransferReader, type TransferFinality } from "@countersign/hsp";
+import type { Address } from "viem";
+import { afterEach, describe, expect, it } from "vitest";
+import { createSeller, listenSeller } from "./server.js";
+
+/** HSP가 결제 조회에 상태 대신 오류(QA의 30001·10003)를 줄 때 판매 서버가 체인 finalized로 입금을 확인하는지 */
+const USDC = KNOWN_USDC[133]! as Address;
+const PAY_TO = "0x00000000000000000000000000000000000000a1" as Address;
+const PAYER = "0x00000000000000000000000000000000000000b2" as Address;
+const TX1 = `0x${"1".repeat(64)}`;
+const TX2 = `0x${"2".repeat(64)}`;
+const NOW = 1_800_000_000;
+
+const closers: (() => void)[] = [];
+afterEach(() => {
+  for (const c of closers.splice(0)) c();
+});
+
+async function start(chainResult: (tx: string) => TransferFinality, withChain = true) {
+  const hsp = new MockHsp({ chainId: 133, token: USDC });
+  const calls: unknown[][] = [];
+  const chain: ChainTransferReader = { transferFinality: async (...a) => (calls.push(a), chainResult(a[1])) };
+  let url = "";
+  const srv = createSeller({
+    hsp,
+    name: "flight-agent",
+    payTo: PAY_TO,
+    chainId: 133,
+    token: USDC,
+    catalog: [{ sku: "item", name: "item", price: "0.10" }],
+    publicUrl: () => url,
+    now: () => NOW,
+    ...(withChain && { chain }),
+  });
+  url = await listenSeller(srv, 0);
+  closers.push(() => srv.close());
+  const post = async (path: string, body: unknown) => {
+    const r = await fetch(`${url}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: r.status, json: (await r.json()) as Record<string, any> };
+  };
+  // HSP 확정 단계 오류 흉내
+  hsp.queryPayment = async () => {
+    throw new HspError("query_payment", "BAD_RESPONSE", "gateway code 30001: payment invalid");
+  };
+  const order = async () => {
+    const o = (await post("/orders", { sku: "item" })).json;
+    const raw = await hsp.getOrder(o.order_ref);
+    return { order_ref: o.order_ref as string, payment_id: raw.payment_request_id! };
+  };
+  return { post, order, calls };
+}
+
+const ok = (over: Partial<Extract<TransferFinality, { state: "finalized" }>> = {}): TransferFinality => ({
+  state: "finalized",
+  value: 100_000n,
+  from: PAYER,
+  blockTime: NOW + 30,
+  ...over,
+});
+
+describe("판매 서버: HSP 오류일 때 체인 finalized로 납품", () => {
+  it("finalized·이 판매자 주소·금액·주문 뒤 거래면 납품하고 verified_by=chain", async () => {
+    const s = await start(() => ok());
+    const o = await s.order();
+    const d = await s.post("/deliver", { ...o, tx_hash: TX1 });
+    expect(d.status, JSON.stringify(d.json)).toBe(200);
+    expect(d.json).toMatchObject({ ok: true, verified_by: "chain", tx_hash: TX1 });
+    // 받는 주소·토큰은 판매자 자기 기록에서 넘긴다
+    expect(s.calls[0]!.slice(2, 4)).toEqual([USDC, PAY_TO]);
+  });
+
+  it.each([
+    ["아직 finalized 전", () => ({ state: "not_final" }) as TransferFinality, "최종 확정 전"],
+    ["실패한 거래", () => ({ state: "reverted" }) as TransferFinality, "실패한 거래"],
+    ["이 판매자 주소로 간 USDC가 없음", () => ({ state: "no_transfer" }) as TransferFinality, "USDC가 없음"],
+    ["금액이 모자람", () => ok({ value: 99_999n }), "적게 들어옴"],
+    ["주문보다 먼저 있던 거래", () => ok({ blockTime: NOW - 1 }), "먼저 있던 거래"],
+  ])("%s → 402, 납품 안 함", async (_l, res, msg) => {
+    const s = await start(res);
+    const o = await s.order();
+    const d = await s.post("/deliver", { ...o, tx_hash: TX1 });
+    expect(d.status).toBe(402);
+    expect(d.json.error).toContain(msg);
+  });
+
+  it("tx_hash가 없으면 402", async () => {
+    const s = await start(() => ok());
+    const d = await s.post("/deliver", await s.order());
+    expect(d.status).toBe(402);
+    expect(d.json.error).toContain("tx_hash");
+  });
+
+  it("한 거래로 두 주문을 받을 수 없다", async () => {
+    const s = await start(() => ok());
+    const a = await s.order();
+    const b = await s.order();
+    expect((await s.post("/deliver", { ...a, tx_hash: TX1 })).status).toBe(200);
+    const d = await s.post("/deliver", { ...b, tx_hash: TX1 });
+    expect(d.status).toBe(402);
+    expect(d.json.error).toContain("다른 주문");
+    expect((await s.post("/deliver", { ...b, tx_hash: TX2 })).status).toBe(200);
+  });
+
+  it("체인 확인기가 없으면(mock) 예전처럼 402", async () => {
+    const s = await start(() => ok(), false);
+    const d = await s.post("/deliver", { ...(await s.order()), tx_hash: TX1 });
+    expect(d.status).toBe(402);
+    expect(s.calls).toHaveLength(0);
+  });
+
+  it("다른 주문의 payment_id면 체인을 보기 전에 402", async () => {
+    const s = await start(() => ok());
+    const o = await s.order();
+    const d = await s.post("/deliver", { ...o, payment_id: "someone-else", tx_hash: TX1 });
+    expect(d.status).toBe(402);
+    expect(s.calls).toHaveLength(0);
+  });
+});

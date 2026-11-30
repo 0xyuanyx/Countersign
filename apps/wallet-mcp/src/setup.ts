@@ -1,4 +1,4 @@
-import { createHspClient, loadHspConfig } from "@countersign/hsp";
+import { createHspClient, loadHspConfig, rpcTransferReader } from "@countersign/hsp";
 import { SignerClient } from "@countersign/signer/client";
 import {
   AgentRegistry,
@@ -13,7 +13,7 @@ import {
   statePaths,
 } from "@countersign/wallet-core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { rpcBalanceReader, rpcChainFinality } from "./balances.js";
+import { rpcBalanceReader } from "./balances.js";
 import { WalletService, type Caller, type WalletDeps } from "./service.js";
 import { registerWalletTools } from "./tools.js";
 
@@ -41,7 +41,7 @@ export async function walletFromEnv(env: NodeJS.ProcessEnv = process.env) {
     approvals: new ApprovalStore(paths.approvals),
     tasks: new TaskStore(paths.tasks),
     balances: rpcBalanceReader(env),
-    chain: rpcChainFinality(env),
+    chain: rpcTransferReader(env),
     hspMode: hspConfig.mode,
     pollIntervalMs: Number(env.COUNTERSIGN_POLL_MS || 2000),
   };

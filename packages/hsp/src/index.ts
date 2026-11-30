@@ -4,6 +4,7 @@ export * from "./types.js";
 export { MockHsp, type MockHspOptions } from "./mock.js";
 export { McpHspClient, adaptChainConfig, adaptOrder, adaptQuery } from "./mcp-client.js";
 export { buildCartMandate, readCartMandate } from "./cart.js";
+export { rpcTransferReader, type ChainTransferReader, type TransferFinality } from "./chain.js";
 
 import { loadHspConfig, type HspConfig } from "./config.js";
 import { McpHspClient } from "./mcp-client.js";

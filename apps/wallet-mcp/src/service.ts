@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { HspError, explorerUrl, type HspClient, type PrepareResult, type QueryResult } from "@countersign/hsp";
+import { HspError, explorerUrl, type ChainTransferReader, type HspClient, type PrepareResult, type QueryResult } from "@countersign/hsp";
 import type { SignerResponse } from "@countersign/signer";
 import {
   approvalMatches,
@@ -55,20 +55,6 @@ export interface BalanceReader {
   usdcBalance(chainId: number, token: Address, owner: Address): Promise<bigint>;
 }
 
-/**
- * 체인에서 결제 거래를 직접 확인한다 (HSP가 최종 확정을 돌려주지 못할 때만 쓴다).
- * 거래가 성공했고 체인의 finalized 블록 안에 있으며, 그 안에 token의 Transfer(from → to)가 있을 때 value를 돌려준다.
- */
-export interface ChainFinalityReader {
-  transferFinality(
-    chainId: number,
-    txHash: Hex,
-    token: Address,
-    from: Address,
-    to: Address,
-  ): Promise<{ state: "finalized"; value: bigint } | { state: "not_final" | "reverted" | "no_transfer" }>;
-}
-
 export interface WalletDeps {
   hsp: HspClient;
   signer: SignerPort;
@@ -83,7 +69,7 @@ export interface WalletDeps {
   tasks?: TaskStore;
   balances?: BalanceReader;
   /** HSP 확정이 오지 않을 때 체인 finalized를 직접 본다 (mock에서는 쓰지 않는다) */
-  chain?: ChainFinalityReader;
+  chain?: ChainTransferReader;
   /** "mock"이면 결과에 "돈은 움직이지 않음"을 같이 알린다 */
   hspMode: "mock" | "mcp";
   now?: () => number;
@@ -491,9 +477,9 @@ export class WalletService {
     if (this.d.hspMode === "mock" || !this.d.chain || !entry.tx_hash || !entry.from || !entry.pay_to || !entry.chain_id || !entry.amount) return undefined;
     const token = this.pol().tokens.get(entry.chain_id);
     if (!token) return undefined;
-    let r: Awaited<ReturnType<ChainFinalityReader["transferFinality"]>>;
+    let r: Awaited<ReturnType<ChainTransferReader["transferFinality"]>>;
     try {
-      r = await this.d.chain.transferFinality(entry.chain_id, entry.tx_hash as Hex, token, entry.from as Address, entry.pay_to as Address);
+      r = await this.d.chain.transferFinality(entry.chain_id, entry.tx_hash as Hex, token, entry.pay_to as Address, entry.from as Address);
     } catch {
       return undefined;
     }
