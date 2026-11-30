@@ -32,6 +32,7 @@ const HOTEL = (sku: string, hotel: string, price: string, meters: number, rating
 });
 
 const AIRPORT_KO: Record<string, string> = { ICN: "인천", GMP: "김포", HND: "하네다", NRT: "나리타" };
+const ap = (code: string) => AIRPORT_KO[code] ?? code;
 
 /** 항공 6편: 조건(7일 09:00 이후 출발, 8일 19:00까지 서울(김포·인천) 도착, 예산 0.5)에 맞는 것 중 HSK Air가 가장 싸다 */
 export const FLIGHTS: CatalogItem[] = [
@@ -203,8 +204,9 @@ const priceOk = (i: CatalogItem, max?: string) => {
 function flightRow(i: CatalogItem) {
   const d = i.details as { carrier: string; flight_no: string; outbound: Leg; return: Leg; checked_bag: boolean; note: string };
   const facts: Fact[] = [
-    { label: "가는 편", value: `12/07 ${d.outbound.depart} ${d.outbound.from} → ${d.outbound.arrive} ${d.outbound.to}` },
-    { label: "오는 편", value: `12/08 ${d.return.depart} ${d.return.from} → ${d.return.arrive} ${d.return.to}` },
+    // "HK701 · 12/07 10:25 김포 → 12:45 하네다" (주인 앱이 이 모양으로 항공권 확인서를 그린다)
+    { label: "가는 편", value: `${d.flight_no} · 12/07 ${d.outbound.depart} ${ap(d.outbound.from)} → ${d.outbound.arrive} ${ap(d.outbound.to)}` },
+    { label: "오는 편", value: `${d.flight_no} · 12/08 ${d.return.depart} ${ap(d.return.from)} → ${d.return.arrive} ${ap(d.return.to)}` },
     { label: "수하물", value: d.checked_bag ? "위탁 1개 포함" : "기내만" },
     { label: "가격", value: `${i.price} USDC` },
   ];
@@ -363,12 +365,13 @@ export interface Receipt {
   url?: string;
 }
 
-export function receiptFor(sku: string, confirmation: string): Receipt {
+export function receiptFor(sku: string, confirmation: string, conditions?: unknown): Receipt {
   const item = ALL.find((i) => i.sku === sku);
   const price = { label: "이용 금액", value: item ? `${item.price} USDC` : "-" };
   if (item?.details?.kind === "flight") {
     const r = flightRow(item);
-    return { title: `${r.name} 왕복`, kind: "flight", confirmation, lines: [...r.facts.filter((f) => f.label !== "가격"), price] };
+    // 제목은 "HSK Air HK701" (앱이 항공사 이름을 여기서 읽는다)
+    return { title: r.name, kind: "flight", confirmation, lines: [...r.facts.filter((f) => f.label !== "가격"), price] };
   }
   if (item?.details?.kind === "hotel") {
     const r = hotelRow(item);
@@ -379,7 +382,20 @@ export function receiptFor(sku: string, confirmation: string): Receipt {
       lines: [{ label: "체크인", value: "12/07 15:00" }, { label: "체크아웃", value: "12/08 11:00" }, ...r.facts.filter((f) => f.label !== "가격"), price],
     };
   }
-  if (item?.details?.kind === "search") return { title: item.name, kind: "service", confirmation, lines: [price] };
+  if (item?.details?.kind === "search") {
+    // 검색 수수료 확인서에도 무엇을 받았는지(조건·후보·추천)를 남긴다
+    const cmp = sku === "flight-search" ? compareFlights(conditions as FlightConditions) : compareHotels(conditions as HotelConditions);
+    return {
+      title: item.name,
+      kind: "service",
+      confirmation,
+      lines: [
+        { label: "조건", value: cmp.criteria.join(", ").slice(0, 200) },
+        ...cmp.candidates.map((c) => ({ label: c.name.slice(0, 40), value: `${c.price} USDC · ${c.fits ? (c.sku === cmp.recommended?.sku ? "추천" : "조건 맞음") : c.reason}`.slice(0, 200) })),
+        price,
+      ],
+    };
+  }
   const q = QUOTES[sku];
   if (q) return { title: q.title, kind: "data", confirmation, lines: [...q.rows.map(([name, value, note]) => ({ label: name, value: `${value} (${note})` })), price] };
   return { title: item?.name ?? sku, kind: "service", confirmation, lines: [price] };

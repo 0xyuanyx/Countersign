@@ -723,7 +723,7 @@ const TASK_HOW_TO = (taskId: string, max: string) =>
     "Free information (weather, public schedules, maps) — look it up yourself; only pay for things that cost money in real life (bookings, services).",
     "Agents and shops named in the task describe how to hire or buy at GET <their url>/. If an agent offers a paid search/comparison, use it and pay through the wallet.",
     "Put your comparison reason in intent.reason. If pay_order returns NEEDS_OWNER_APPROVAL, wait about a minute and retry a few times; if still pending, stop — call next_task later and you will get this task back to resume once the owner approves.",
-    "After each delivery call attach_receipt with the seller's receipt. Finish with finish_task: put each comparison (an agent's goods.comparison.pick, or your own with facts for every candidate) into result.picks — set chosen.order_ref to the order you paid — and weather/advice into result.weather when relevant.",
+    "After every delivery (search fees too) call attach_receipt with the seller's receipt, unchanged. Finish with finish_task: put each comparison (an agent's goods.comparison.pick, or your own with facts for every candidate) into result.picks — set chosen.order_ref to the order you paid — and weather/advice into result.weather when relevant.",
   ].join(" ");
 
 interface PendingPayment {

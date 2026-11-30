@@ -202,7 +202,7 @@ export function createSeller(d: SellerDeps): Server {
     // 확인 번호는 추측하기 어렵게 (예약 내역 페이지는 이 번호만 알면 열린다)
     const confirmation = `${d.name.slice(0, 2).toUpperCase()}-${randomBytes(5).toString("hex").toUpperCase()}`;
     const base = (d.bookingBaseUrl ?? baseUrl()).replace(/\/+$/, "");
-    const receipt: Receipt = { ...receiptFor(o.sku, confirmation), ...(base && { url: `${base}/booking/${confirmation}` }) };
+    const receipt: Receipt = { ...receiptFor(o.sku, confirmation, o.conditions), ...(base && { url: `${base}/booking/${confirmation}` }) };
     bookings.put({ ...receipt, order_ref: o.orderRef, booked_at: new Date().toISOString() });
     return send(res, 200, {
       ok: true,

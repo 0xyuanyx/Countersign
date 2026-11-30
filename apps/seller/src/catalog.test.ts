@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { MemorySpendLedger, checkOrder, normalizeOrder, parseAmount, parsePolicy, formatAmount } from "@countersign/wallet-core";
 import { describe, expect, it } from "vitest";
 import {
+  receiptFor,
   FLIGHT_AGENT_ITEMS,
   FX_EXCHANGE_ITEMS,
   HOTEL_AGENT_ITEMS,
@@ -113,5 +114,25 @@ describe("A2A 출장 데모: 항공권·숙소 에이전트의 비교", () => {
   it("날씨·주가 같은 공짜 정보는 팔지 않는다", () => {
     const all = [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...FX_EXCHANGE_ITEMS].map((i) => i.sku).join(",");
     expect(all).not.toMatch(/weather|stock|fx-usdjpy|news/);
+  });
+});
+
+describe("확인서 모양 (주인 앱 결제 상세의 '받은 것')", () => {
+  it("항공권: 제목은 항공사+편명, 가는 편은 'HK701 · 12/07 10:25 김포 → 12:45 하네다'", () => {
+    const r = receiptFor("flight-hk701", "FL-1");
+    expect(r).toMatchObject({ title: "HSK Air HK701", kind: "flight" });
+    expect(r.lines).toContainEqual({ label: "가는 편", value: "HK701 · 12/07 10:25 김포 → 12:45 하네다" });
+  });
+  it("숙소: 체크인·체크아웃 줄", () => {
+    const r = receiptFor("hotel-hsk-shinjuku", "HO-1");
+    expect(r.kind).toBe("hotel");
+    expect(r.lines.map((l) => l.label)).toEqual(expect.arrayContaining(["체크인", "체크아웃"]));
+  });
+  it("검색 수수료: 조건과 후보 전부, 추천 표시", () => {
+    const r = receiptFor("flight-search", "FL-2", { depart_after: "09:00", arrive_by: "19:00" });
+    expect(r.lines[0]!.label).toBe("조건");
+    expect(r.lines.filter((l) => l.label !== "조건" && l.label !== "이용 금액")).toHaveLength(6);
+    expect(r.lines).toContainEqual({ label: "HSK Air HK701", value: "0.42 USDC · 추천" });
+    expect(r.lines.length).toBeLessThanOrEqual(20);
   });
 });
