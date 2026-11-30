@@ -7,6 +7,7 @@ import { dayLabel, esc, hhmm, ic, usdc } from "../ui.js";
 import { entryTitle, isSafe, offlineBanner, shortReason, spentOf, tabs } from "./common.js";
 import { openReceipt } from "./receipt.js";
 import { resultBlock } from "./result.js";
+import { taskStories } from "./story.js";
 
 type Group = { key: string; at: number; title: string; task?: Task; entries: HistoryEntry[] };
 
@@ -81,6 +82,7 @@ export function activity(): Screen {
       </summary>
       <div class="body">
         ${g.task?.result ? `<div class="task-result">${resultBlock(g.task.result, app.data.history, g.key)}</div>` : ""}
+        ${taskStories(entries, app.data.history, g.task)}
         ${entries.map(row).join("")}
         ${waiting ? `<span class="dim t13" style="padding:4px 0">에이전트가 청구서를 받는 중</span>` : ""}
         ${!entries.length && !waiting ? `<span class="dim t13" style="padding:4px 0">결제 없음</span>` : ""}

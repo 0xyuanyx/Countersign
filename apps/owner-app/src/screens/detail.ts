@@ -6,7 +6,8 @@ import { store } from "../auth.js";
 import { addrHtml, dayLabel, esc, hhmm, hhmmss, ic, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
 import { agentNote, chainName, feeLine, isSafe } from "./common.js";
-import { openReceipt, receiptSummary } from "./receipt.js";
+import { bindReceived, openReceipt, receivedSection } from "./receipt.js";
+import { storyHtml, storyOf } from "./story.js";
 
 const ORDINAL = ["첫", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째"];
 const STAGE: Record<string, string> = {
@@ -44,10 +45,11 @@ export function detail(id: string): Screen {
           ? pendingBody(e)
           : rejectedBody(e, firstView);
   return {
-    html: `<div class="screen">${head}${receiptSummary(e)}${body}${agentNote(e.agent_reason, e.agent)}${records(e)}</div>`,
+    html: `<div class="screen">${head}${body}${agentNote(e.agent_reason, e.agent)}${records(e)}</div>`,
     bind: (root) => {
       root.querySelector('[data-act="back"]')?.addEventListener("click", () => history.back());
       root.querySelector('[data-act="receipt"]')?.addEventListener("click", () => openReceipt(e));
+      bindReceived(root, e);
       root.querySelector('[data-act="deposit"]')?.addEventListener("click", () => void import("./home.js").then((m) => m.deposit()));
       root.querySelector('[data-act="open-req"]')?.addEventListener("click", () => {
         const r = app.data.requests.find((x) => x.id === e.request_id);
@@ -107,7 +109,17 @@ function rejectedBody(e: HistoryEntry, animate: boolean): string {
       }</p>
     </section>
     ${fix}
+    ${storyCard(e)}
     ${followUp(e)}`;
+}
+
+/** 어떻게 대처했는지 한눈에: 문제 → 바뀐 것 → 지갑이 한 일 → 그다음 */
+function storyCard(e: HistoryEntry): string {
+  const s = storyOf(e, app.data.history, app.data.tasks.find((t) => t.id === e.task_id));
+  if (!s) return "";
+  // "그다음"은 아래 이어진 결제 카드(followUp)가 보여 주면 빼서 두 번 말하지 않는다
+  const rows = followUp(e) ? s.rows.filter((r) => r.k !== "그다음") : s.rows;
+  return `<div style="margin-top:12px">${storyHtml({ title: "이렇게 대처했어요", rows })}</div>`;
 }
 
 function samePrefixSuffix(a: string, b: string): boolean {
@@ -177,6 +189,7 @@ function confirmingBody(e: HistoryEntry): string {
       ${strip({ status: "paid", checks: e.checks }, { size: "lg" })}
       <p class="muted" style="margin-top:16px;font-size:14px">여섯 칸을 모두 맞춰 보고 서명했어요</p>
     </section>
+    ${receivedSection(e, taskOf(e))}
     ${e.tx_hash || e.explorer_url ? txRow(e, "결제 거래") : ""}`;
   return `
     <span class="t13" style="margin-top:12px;color:var(--ask)">확인 중 · 돈이 나갔을 수 있어요</span>
@@ -193,6 +206,8 @@ function confirmingBody(e: HistoryEntry): string {
     ${e.tx_hash ? txRow(e, "결제 거래") : ""}`;
 }
 
+const taskOf = (e: HistoryEntry) => (e.task_id ? app.data.tasks.find((t) => t.id === e.task_id) : undefined);
+
 function paidBody(e: HistoryEntry, animate: boolean): string {
   // HSP 연결 전이라 결제는 지갑 서버의 테스트 결제다. 실제 체인 거래가 있을 때만 탐색기 링크
   const real = !!e.explorer_url;
@@ -205,6 +220,7 @@ function paidBody(e: HistoryEntry, animate: boolean): string {
       ${strip(e, { size: "lg", animate })}
       <p class="muted" style="margin-top:16px;font-size:14px">여섯 칸을 모두 맞춰 보고 서명했어요</p>
     </section>
+    ${receivedSection(e, taskOf(e))}
     ${real || e.tx_hash ? txRow(e, "결제 거래") : ""}`;
 }
 

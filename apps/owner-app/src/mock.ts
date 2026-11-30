@@ -4,6 +4,27 @@
 
 import type { Agent, Balance, NewAgent, Check, HistoryEntry, OwnerApi, PauseState, PolicyFileJson, PolicySummary, PurchaseRequest, Task } from "./api.js";
 import { ApiError } from "./api.js";
+import { isTrip, mockProduct, searchReceipt, tripPlan, type MockProduct } from "./mock-sellers.js";
+
+/** 판매자 이름마다 고정 주소 (데모). 바꿔치기 주소는 앞 6자·뒤 6자가 같고 가운데만 다르다 */
+function hexFrom(seed: string, n: number): string {
+  let h = 2166136261;
+  let out = "";
+  for (let i = 0; out.length < n; i++) {
+    h ^= (seed.charCodeAt(i % seed.length) + i) & 0xff;
+    h = Math.imul(h, 16777619) >>> 0;
+    out += (h >>> 28).toString(16);
+  }
+  return out;
+}
+/** 보기 좋게 대소문자를 섞은 주소 (체크섬은 아님, 데모용) */
+const mixCase = (h: string, seed: string) => [...h].map((c, i) => (/[a-f]/.test(c) && hexFrom(seed + i, 1) > "7" ? c.toUpperCase() : c)).join("");
+function sellerAddr(name: string): string {
+  return `0x${mixCase(hexFrom(name, 40), name)}`;
+}
+function fakeAddr(real: string): string {
+  return `${real.slice(0, 8)}${mixCase(hexFrom(`${real}fake`, 28), real)}${real.slice(-6)}`;
+}
 
 const AREA = "0x3f9A2bC40e5D71a8F6B2c09E4d1A7b3C5E81c21E";
 const AREA_FAKE = "0x3f9A27d1B09aF4c6E2d8b1F0A5c3E7d29081c21E";
@@ -176,11 +197,13 @@ export class MockOwnerApi implements OwnerApi {
     if (!t || (t.status !== "open" && t.status !== "working")) return;
     this.demoUsed = true;
     const now = Math.floor(Date.now() / 1000);
-    const amount = String(Math.min(0.3, Number(maxAmount)));
-    // 맡긴 일이 날씨가 아니면 판매자·설명도 그 일에 맞춘다
-    const weather = taskId === "task_weather";
-    const seller = weather ? "weather-feed" : "data-market";
-    const purpose = weather ? "서울 7일 예보 1건" : "맡긴 일 자료 1건";
+    // 맡긴 일에 맞는 판매자·상품 (데모 판매 서버 흉내). 처음 보는 판매자라 주인에게 묻는다
+    const prod = this.productFor(t, maxAmount);
+    delete this.sellers[prod.seller];
+    const amount = prod.price.toFixed(2);
+    const seller = prod.seller;
+    const purpose = prod.purpose;
+    const weather = /weather/.test(seller);
     const agent = this.agentList.find((a) => a.connected)?.name ?? "purchase-agent-1";
     t.status = "working";
     t.order_refs = ["ord_weather"];
@@ -301,9 +324,9 @@ export class MockOwnerApi implements OwnerApi {
     // 에이전트가 같은 주문으로 다시 pay를 부르면 결제된다 (데모: 1.5초 뒤)
     setTimeout(() => {
       this.hist = this.hist.filter((e) => e.request_id !== id);
-      this.hist.unshift({ ...paid("pw", Math.floor(Date.now() / 1000), r.seller, r.purpose, r.amount, r.pay_to, r.task_id ?? "", 9), order_ref: r.order_ref, agent: r.agent });
       const t = this.taskList.find((x) => x.id === r.task_id);
-      if (t) t.status = "paid";
+      const e = { ...paid("pw", Math.floor(Date.now() / 1000), r.seller, r.purpose, r.amount, r.pay_to, r.task_id ?? "", 9), order_ref: r.order_ref, agent: r.agent };
+      this.deliver(t, e, this.products.get(r.task_id ?? ""));
     }, 1500);
     return this.delay(r);
   }
@@ -337,21 +360,130 @@ export class MockOwnerApi implements OwnerApi {
     return this.delay(t);
   }
   private mismatchShown = false;
+  /** 일마다 판매자가 파는 것 (데모 판매 서버 흉내) */
+  private products = new Map<string, MockProduct>();
+  private productFor(t: Task, maxAmount: string): MockProduct {
+    let p = this.products.get(t.id);
+    if (!p) {
+      p = mockProduct(t.text, Number(maxAmount));
+      this.products.set(t.id, p);
+    }
+    return p;
+  }
+  /**
+   * 출장(A2A): 항공권 에이전트에 검색비 0.01 → 비교 결과, 예약비 → 탑승권. 숙소 에이전트도 같게.
+   * 첫 번째 예약 청구서는 판매자를 사칭한 다른 주소로 와서 지갑이 막고, 에이전트가 진짜 판매자에게 새 청구서를 받아 결제한다 (데모에서 한 번).
+   */
+  private runTrip(t: Task): void {
+    const plan = tripPlan(t.text);
+    const agent = this.agentList.find((a) => a.connected)?.name ?? "purchase-agent-1";
+    t.status = "working";
+    const ids = new Map<string, string>();
+    let seq = 0;
+    const payTo = (seller: string) => (this.sellers[seller] ??= sellerAddr(seller));
+    const pay = (seller: string, purpose: string, amount: string, receipt: HistoryEntry["receipt"]) => {
+      const m = Math.floor(Date.now() / 1000);
+      const id = `a2a${m}_${seq++}`;
+      t.order_refs.push(`ord_${id}`);
+      this.hist.unshift({ ...paid(id, m, seller, purpose, amount, payTo(seller), t.id, (m + seq) % 97), order_ref: `ord_${id}`, agent, receipt });
+      return id;
+    };
+    const steps: (() => void)[] = [];
+    for (const leg of plan.legs) {
+      steps.push(() => void pay(leg.agent, `${leg.label} 검색·비교`, "0.01", searchReceipt(leg)));
+      if (!this.mismatchShown) {
+        this.mismatchShown = true;
+        steps.push(() => {
+          const n = Math.floor(Date.now() / 1000);
+          const real = payTo(leg.agent);
+          const fake = fakeAddr(real);
+          t.order_refs.push(`ord_f${n}`);
+          this.hist.unshift({
+            id: `rej${n}`,
+            at: n,
+            order_ref: `ord_f${n}`,
+            status: "rejected",
+            seller: leg.agent,
+            purpose: `${leg.chosen.name} 예약`,
+            amount: leg.chosen.price,
+            pay_to: fake,
+            chain_id: 11155111,
+            code: "PAYEE_MISMATCH",
+            step: "payee",
+            reason: `pay_to가 ${leg.agent}의 등록된 주소가 아님`,
+            next_action: "판매자에게 주문 재발급 요청",
+            order_hash: hex(64, n % 89),
+            checks: [
+              { field: "payee", result: "mismatch", expected: real, actual: fake },
+              { field: "amount", result: "unchecked" },
+              { field: "chain", result: "unchecked" },
+              { field: "token", result: "unchecked" },
+              { field: "expiry", result: "unchecked" },
+              { field: "signer", result: "unchecked" },
+            ],
+            agent,
+            task_id: t.id,
+          });
+        });
+      }
+      steps.push(() => ids.set(leg.label, pay(leg.agent, `${leg.chosen.name} 예약`, leg.chosen.price, leg.receipt)));
+    }
+    steps.push(() => {
+      t.status = "done";
+      t.updated_at = Math.floor(Date.now() / 1000);
+      t.result = {
+        summary: plan.summary,
+        ...(plan.weather && { weather: plan.weather }),
+        picks: plan.legs.map((l) => ({
+          kind: l.agent === "flight-agent" ? "flight" : "hotel",
+          label: l.label,
+          total: l.total,
+          criteria: l.criteria,
+          chosen: { ...l.chosen, history_id: ids.get(l.label) },
+          others: l.others,
+        })),
+      };
+    });
+    steps.forEach((f, i) => setTimeout(f, 1500 + i * 1800));
+  }
+
+  /** 결제가 끝나면 판매자가 산 것을 돌려준다: 내역에 영수증, 맡긴 일에 결과 */
+  private deliver(t: Task | undefined, e: HistoryEntry, p: MockProduct | undefined): void {
+    if (p) {
+      e.receipt = p.receipt;
+      e.purpose = p.purpose;
+    }
+    this.hist.unshift(e);
+    if (!t) return;
+    t.status = "done";
+    t.updated_at = Math.floor(Date.now() / 1000);
+    if (p) {
+      const r = structuredClone(p.result);
+      if (r.picks?.[0]) r.picks[0].chosen.history_id = e.id;
+      if (r.data?.[0]) r.data[0].history_id = e.id;
+      t.result = r;
+    }
+  }
   private runTask(t: Task, maxAmount: string): void {
     if (t.status !== "open") return;
+    if (isTrip(t.text)) return this.runTrip(t);
     if (!this.demoUsed) {
       const old = this.taskList.find((x) => x.id === "task_weather");
       if (old && old.status === "open") old.status = "cancelled";
       return this.demoRequest(t.id, maxAmount);
     }
     const agent = this.agentList.find((a) => a.connected)?.name ?? "purchase-agent-1";
-    const amt = String(Math.min(0.1, Number(maxAmount)));
+    const prod = this.productFor(t, maxAmount);
+    const amt = prod.price.toFixed(2);
+    const real = this.sellers[prod.seller] ?? sellerAddr(prod.seller);
+    // 데모: 판매자는 이미 "바로 결제하는 판매자"에 등록된 곳 (그래야 이름은 같고 주소만 다른 청구서를 알아본다)
+    this.sellers[prod.seller] = real;
+    const fake = fakeAddr(real);
     const n = Math.floor(Date.now() / 1000);
     const pay = () => {
       const m = Math.floor(Date.now() / 1000);
-      t.status = "paid";
       t.order_refs.push(`ord_p${m}`);
-      this.hist.unshift({ ...paid(`p${m}`, m, "area-report", "상권 리포트 1건", amt, AREA, t.id, m % 97), order_ref: `ord_p${m}`, agent });
+      this.deliver(t, { ...paid(`p${m}`, m, prod.seller, prod.purpose, amt, real, t.id, m % 97), order_ref: `ord_p${m}`, agent }, prod);
     };
     t.status = "working";
     if (this.mismatchShown) return pay();
@@ -362,18 +494,18 @@ export class MockOwnerApi implements OwnerApi {
       at: n,
       order_ref: `ord_f${n}`,
       status: "rejected",
-      seller: "area-report",
-      purpose: "상권 리포트 1건",
+      seller: prod.seller,
+      purpose: prod.purpose,
       amount: amt,
-      pay_to: AREA_FAKE,
+      pay_to: fake,
       chain_id: 11155111,
       code: "PAYEE_MISMATCH",
       step: "payee",
-      reason: "pay_to가 area-report의 고정 주소가 아님",
+      reason: `pay_to가 ${prod.seller}의 등록된 주소가 아님`,
       next_action: "판매자에게 주문 재발급 요청",
       order_hash: hex(64, n % 89),
       checks: [
-        { field: "payee", result: "mismatch", expected: AREA, actual: AREA_FAKE },
+        { field: "payee", result: "mismatch", expected: real, actual: fake },
         { field: "amount", result: "unchecked" },
         { field: "chain", result: "unchecked" },
         { field: "token", result: "unchecked" },

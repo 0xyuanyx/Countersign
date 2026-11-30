@@ -1,7 +1,7 @@
 // 산 것(판매자 확인서). 결제 상세 맨 위 요약 + "상세보기" 시트.
 // receipt는 판매 서버 응답에서 온 값이다 (에이전트가 쓴 글이 아님). 예약 페이지는 https(또는 앱의 데모 페이지)만, 격리된 iframe으로 연다.
 
-import type { HistoryEntry, Receipt } from "../api.js";
+import type { HistoryEntry, Receipt, Task } from "../api.js";
 import { openSheet } from "../app.js";
 import { esc, usdc } from "../ui.js";
 
@@ -105,12 +105,16 @@ function isBooking(r: Receipt): boolean {
   return r.kind === "flight" || r.kind === "hotel";
 }
 
-/** 데이터 구매 결과: 제목과 받은 값 줄들 (티켓 모양 아님) */
+/** 데이터 구매 결과: 제목과 받은 값 줄들 (티켓 모양 아님). 줄이 많으면 앞 5줄만, 나머지는 "데이터 모두 보기" */
 function dataCard(r: Receipt): string {
   const lines = (r.lines ?? []).filter((l) => l.label !== "결제");
+  const line = (l: { label: string; value: string }) => `<div><span>${esc(l.label)}</span><span>${esc(l.value)}</span></div>`;
+  const head = lines.slice(0, 5);
+  const more = lines.slice(5);
   return `<div class="data-result">
     <span class="t17b">${esc(r.title)}</span>
-    ${lines.length ? `<div class="receipt-lines">${lines.map((l) => `<div><span>${esc(l.label)}</span><span>${esc(l.value)}</span></div>`).join("")}</div>` : ""}
+    ${head.length ? `<div class="receipt-lines">${head.map(line).join("")}</div>` : ""}
+    ${more.length ? `<details class="data-more"><summary class="t13 muted press">데이터 모두 보기 · ${more.length}줄 더</summary><div class="receipt-lines">${more.map(line).join("")}</div></details>` : ""}
     ${r.confirmation ? `<span class="t12 dim">주문 번호 <span class="mono">${esc(r.confirmation)}</span></span>` : ""}
   </div>`;
 }
@@ -124,7 +128,9 @@ function ticket(r: Receipt, seller: string): string {
     const leg = goL && legOf(goL.value);
     if (leg) {
       used.add("가는 편");
-      top = `<div class="tk-row dim2"><span>${esc(seller)} · ${esc(leg.flight)}</span><span>${esc(leg.date)}</span></div>
+      // 항공사 이름: 확인서 제목("HSK Air HK701")에서 편명을 뺀 것, 없으면 판매자
+      const carrier = r.title.includes(leg.flight) ? r.title.replace(leg.flight, "").trim() : "";
+      top = `<div class="tk-row dim2"><span>${esc(carrier || seller)} · ${esc(leg.flight)}</span><span>${esc(leg.date)}</span></div>
         <div class="tk-route">
           <div><b>${esc(AIRPORT[leg.from] ?? leg.from)}</b><span>${esc(leg.from)} ${esc(leg.dep)}</span></div>
           <svg width="80" height="20" viewBox="0 0 80 20" fill="none" stroke="#8A8990" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 10h76"/><path d="M70 5l8 5-8 5"/></svg>
@@ -143,6 +149,46 @@ function ticket(r: Receipt, seller: string): string {
   const rest = lines.filter((l) => !used.has(l.label));
   const cells = [...rest.map((l) => cell(l.label, l.value)), ...(r.confirmation ? [cell(r.kind === "flight" ? "예약 번호" : "확인 번호", r.confirmation, true)] : [])];
   return `<div class="ticket"><div class="tk-top">${top}</div>${cells.length ? `<div class="tk-cut"></div><div class="tk-bot">${cells.join("")}</div>` : ""}</div>`;
+}
+
+/**
+ * 결제 상세의 "받은 것": 결제 거래보다 위에, 무엇을 받았는지 그대로.
+ * 판매자 확인서가 있으면 정해 둔 모양(항공·숙박은 티켓, 데이터는 결과 카드), 없으면 맡긴 일 결과 중 이 결제와 이어진 것,
+ * 그것도 없으면 에이전트 정리 글. 아무것도 없으면 없다고 말한다.
+ */
+export function receivedSection(e: HistoryEntry, task?: Task): string {
+  const r = e.receipt;
+  const seller = e.seller ?? "판매자";
+  let body = "";
+  let what = "받은 것";
+  if (r?.title) {
+    what = `${seller}가 보낸 ${isBooking(r) ? "확인서" : "결과"}`;
+    const url = safeUrl(r.url);
+    body = `${isBooking(r) ? ticket(r, seller) : dataCard(r)}${
+      url ? `<button type="button" class="receipt-link" data-act="booking">${esc(seller)}${isBooking(r) ? "에서 예약 내역 확인하기" : " 페이지에서 보기"} ›</button>` : ""
+    }`;
+  } else {
+    const res = task?.result;
+    const data = res?.data?.filter((d) => d.history_id === e.id || (d.order_ref && d.order_ref === e.order_ref));
+    const pick = res?.picks?.find((p) => p.chosen.history_id === e.id || (p.chosen.order_ref && p.chosen.order_ref === e.order_ref));
+    if (data?.length)
+      body = data
+        .map((d) => dataCard({ title: d.title, lines: d.rows.map((x) => ({ label: x.name, value: x.note ? `${x.value} · ${x.note}` : x.value })) }) + (d.source ? `<span class="t12 dim" style="display:block;margin-top:6px">출처 · ${esc(d.source)}</span>` : ""))
+        .join("");
+    else if (pick)
+      body = dataCard({ title: pick.chosen.name, lines: [...(pick.chosen.detail ? [{ label: pick.label, value: pick.chosen.detail }] : []), ...(pick.chosen.facts ?? []).map((f) => ({ label: f.label, value: f.value }))] });
+    else if (res?.summary?.trim()) {
+      what = "에이전트 정리";
+      body = `<div class="data-result"><p class="t14" style="margin:0;line-height:22px;white-space:pre-wrap">${esc(res.summary.trim())}</p><span class="t12 dim">에이전트가 쓴 글이에요</span></div>`;
+    } else body = `<p class="dim t13" style="margin:0;line-height:20px">${e.task_id ? "판매자가 보낸 내용이 아직 없어요 · 에이전트가 일을 끝내면 여기에 보여요" : "이 결제로 받은 내용이 기록에 없어요"}</p>`;
+  }
+  return `<section class="received" aria-label="받은 것"><span class="t13 muted">${esc(what)}</span>${body}</section>`;
+}
+
+/** receivedSection의 "예약 내역 확인하기" */
+export function bindReceived(root: HTMLElement, e: HistoryEntry): void {
+  const url = safeUrl(e.receipt?.url);
+  root.querySelector('.received [data-act="booking"]')?.addEventListener("click", () => url && openBooking(url, e.seller ?? "판매자"));
 }
 
 export function openReceipt(e: HistoryEntry): void {

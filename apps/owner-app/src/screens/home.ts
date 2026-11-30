@@ -13,6 +13,7 @@ import { MockOwnerApi } from "../mock.js";
 import { UNSUPPORTED } from "../api.js";
 import { openReceipt } from "./receipt.js";
 import { resultBlock } from "./result.js";
+import { taskStories } from "./story.js";
 
 // 끝난 일 카드는 주인이 "확인"을 누를 때까지 홈에 남는다. 지갑 서버에 ack가 없으면 이 폰에만 기억
 const ACK_KEY = "cs.ackTasks";
@@ -153,6 +154,7 @@ export function home(): Screen {
         <span class="t13" style="color:${failed ? "var(--bad-text)" : "var(--fg3)"}">${failed ? `못 끝냈어요${t.note ? ` · ${esc(t.note)}` : ""}` : `종료 · ${spent.toFixed(2)} USDC`}</span></div>
       ${t.result?.picks?.length || t.result?.weather || t.result?.data?.length ? resultBlock(t.result, d.history, t.id) : t.result?.summary ? `<p class="t14" style="line-height:21px">${esc(t.result.summary)}</p>` : ""}
       ${bought.length && !t.result?.picks?.length ? `<div class="bought">${bought.map((e) => `<button type="button" class="list-row press" data-receipt="${esc(e.id)}"><div class="stack"><span class="t14" style="font-weight:500">${esc(e.receipt!.title)}</span><span class="dim t12">${esc(e.receipt!.confirmation ? `확인 번호 ${e.receipt!.confirmation}` : (e.seller ?? ""))} · ${usdc(e.amount)} USDC</span></div><span class="t12 muted">상세보기</span></button>`).join("")}</div>` : ""}
+      ${taskStories(es, d.history, t)}
       <div class="work-acts">
         <a class="pill" href="#/activity" data-done-see="${esc(t.id)}">내역에서 보기</a>
         <button type="button" class="pill pill-ok" data-task-ack="${esc(t.id)}">확인</button>
