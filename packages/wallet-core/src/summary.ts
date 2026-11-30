@@ -15,6 +15,8 @@ export interface PolicySummary {
   remaining_24h: string;
   sellers: { name: string; address: string }[];
   max_authorization_seconds: number;
+  /** 건당 네트워크 수수료 상한 (USDC). null = 0 (수수료가 붙은 결제는 서명하지 않음) */
+  max_network_fee: string | null;
   /** unknown_seller: 처음 보는 판매자만 주인에게 묻기 / every_payment: 모든 결제를 묻기 */
   approval_mode: "unknown_seller" | "every_payment";
   paused: boolean;
@@ -46,6 +48,7 @@ export function summarizePolicy(
     remaining_24h: formatAmount(remaining),
     sellers: [...policy.sellers].map(([name, address]) => ({ name, address })),
     max_authorization_seconds: policy.maxAuthorizationSeconds,
+    max_network_fee: policy.maxNetworkFee > 0n ? formatAmount(policy.maxNetworkFee) : null,
     approval_mode: policy.approvalMode,
     paused: pause.paused,
     needs_setup: policy.unconfirmed,
