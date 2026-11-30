@@ -8,10 +8,10 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2. Agent Payments & A2A Settlem
 
 Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 결제 지갑입니다. 에이전트가 "이 주문 결제해 줘"라고 하면, 지갑은 에이전트가 한 말을 믿지 않습니다. HSP에서 주문을 직접 다시 가져오고, 주인이 정해 둔 정책과 대조하고, HSP가 서명하라고 내준 EIP-712 데이터를 한 필드씩 맞춰 본 뒤에만 서명합니다. 서명 키는 에이전트가 닿지 않는 별도 프로세스에 있고, 주인은 폰 앱에서 지켜보다가 처음 보는 판매자만 승인합니다.
 
-| 지금 상태 (2026-11-26) | |
+| 지금 상태 (2026-11-30) | |
 |---|---|
-| 지갑 코어·서명 프로세스·지갑 MCP·주인 API·주인 폰 앱 | 구현됨, 로컬 HSP mock으로 끝에서 끝까지 동작 |
-| HSP 공식 Agentic Payment MCP 실연동 | 클라이언트 구현됨, **IP 허용 대기 중이라 실결제 전** |
+| 지갑 코어·서명 프로세스·지갑 MCP·주인 API·주인 폰 앱 | 구현됨, 실제 HSP QA와 로컬 mock 양쪽에서 끝에서 끝까지 동작 |
+| HSP 공식 Agentic Payment MCP 실연동 | **실결제 성공** (11/30, Ethereum Sepolia 테스트 USDC 5건, A2A 출장 예약 포함). [증거 표](#hsp-실결제-증거) |
 | 결제 체인 | **Ethereum Sepolia(11155111)**, Circle 공식 테스트 USDC. 해커톤 운영진 안내(11/26)에 따름. HSK 테스트넷(133)은 설정으로 전환 가능 |
 | `EvidenceRegistry` 컨트랙트 | HSK **테스트넷(133)** 배포·검증 완료, **Ethereum Sepolia 배포·검증 완료**(11/26). 운영진 답(11/26): 제출은 테스트넷 배포로 충분하고 HSK 메인넷(177) 배포는 수상작 선정 뒤 |
 
@@ -455,7 +455,22 @@ Foundry 테스트 10개: 정상 기록, viem과 같은 digest, owner 아닌 호�
 | 모드 | 설정 | 상태 |
 |---|---|---|
 | 로컬 mock | `COUNTERSIGN_HSP_MODE=mock` | 가이드의 도구 이름·흐름을 따른 mock MCP 서버(`packages/hsp/src/mock-server.ts`). 돈이 움직이지 않고 tx 해시도 가짜 |
-| 공식 MCP | `COUNTERSIGN_HSP_MODE=mcp`, `COUNTERSIGN_HSP_MCP_URL=https://mcp-qa.hashkeymerchant.com/` | 클라이언트 구현 완료. **운영진 IP 허용 대기 중이라 실결제 전.** 실제 도구 인자·응답 형태는 `mcp-client.ts`의 `args`·`adapt` 두 곳에서만 맞추면 되게 해 두었다 |
+| 공식 MCP | `COUNTERSIGN_HSP_MODE=mcp`, `COUNTERSIGN_HSP_MCP_URL=https://mcp-qa.hashkeymerchant.com/` | IP 허용 완료, **실결제 성공**(아래 표). 데모는 `COUNTERSIGN_HSP=qa apps/demo/demo.sh up` (IP 허용된 컴퓨터에서만) |
+
+### HSP 실결제 증거
+
+공식 HSP Agentic Payment MCP(QA)로 결제하고 Ethereum Sepolia의 Circle 테스트 USDC로 정산했습니다. 2026-11-30(KST). 모든 송금은 HSP 게이트웨이가 보낸 `transferWithAuthorization`이고, 에이전트는 가스를 내지 않습니다.
+
+| 내용 | 금액(USDC) | HSP 상태 | Sepolia tx |
+|---|---|---|---|
+| 첫 실결제 | 0.01 | payment-safe | [0xd6ca…b28c](https://eth-sepolia.blockscout.com/tx/0xd6ca6d6dff7cf61e6c47a401e8233e8417154ca842a08b7e3b44d568a37eb28c) |
+| 항공 에이전트 시험 | 0.01 | payment-safe | [0x08b0…95bb](https://eth-sepolia.blockscout.com/tx/0x08b0cb84d9fe379785ebdcd732f0fede07668e650a767ce7b7f778dfacbd95bb) |
+| 호텔 에이전트 시험 | 0.01 | payment-safe | [0xc894…80af](https://eth-sepolia.blockscout.com/tx/0xc8947b8f919ef34158776afb33a84aaaffd83463a6f362772926a63fd1f480af) |
+| A2A 출장: 항공(HSK Air) | 0.42 | payment-safe | [0x4b72…236b](https://eth-sepolia.blockscout.com/tx/0x4b7287dce6fa95f2127ddd85477ea972d8753c611d6bb076a85a0f9a38d1236b) |
+| A2A 출장: 호텔(HSK Hotel Shinjuku) | 0.38 | payment-safe | [0xdbbb…19ed](https://eth-sepolia.blockscout.com/tx/0xdbbb8a13b8ef3cd61a2cf32261861a55ae5234a00ff9862811770d61e99d19ed) |
+| 실제 HSP에 만든 주소 바꿔치기 주문 (2건) | 각 0.01 | 서명 전 거부 (`PAYEE_MISMATCH`) | 없음, 서명하지 않음 |
+
+`payment-safe`까지 확인한 결제입니다. `payment-finalized`는 HSP가 그렇게 알려 줄 때만 그렇게 적습니다.
 
 ---
 
@@ -576,7 +591,8 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 구매 → 지갑 검증 → 서명 → HSP 제출 → 납품이 끝에서 끝까지 동작 | REPRODUCIBLE | `apps/wallet-mcp/src/e2e.test.ts`, `apps/demo/demo.sh` (HSP mock) |
 | 악성 판매자 4종을 각각의 거부 코드로 막음 | REPRODUCIBLE | `apps/demo/src/scripted-buyer.ts` (HSP mock) |
 | 실제 LLM(Claude Code)이 지갑으로 결제하고, 인젝션 판매자는 지갑이 막음 | REPRODUCIBLE | 2026-11-24 각 1회 확인, HSP mock. 녹화·로그 공개 전 |
-| HSP 공식 Agentic Payment MCP로 실결제 | **NOT-CLAIMED** | 클라이언트 구현됨, IP 허용 대기 |
+| HSP 공식 Agentic Payment MCP로 실결제 | VERIFIED | [HSP 실결제 증거](#hsp-실결제-증거)의 Sepolia tx 5건 |
+| 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 11/30 2건 `PAYEE_MISMATCH`, 서명·송금 없음 |
 | 결제 후 지갑이 `EvidenceRegistry`에 증거를 자동 기록 | **NOT-CLAIMED** | 오프체인 증거 해시는 만듦. 컨트랙트 호출 연결 전 |
 | 결제 체인의 Transfer 로그를 직접 대조 | **NOT-CLAIMED** | 지금은 HSP `query_payment` 상태로 판단 |
 | 여러 LLM × 여러 공격 레드팀 수치 | **NOT-CLAIMED** | 하니스 작업 전 |
@@ -592,7 +608,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 항목 | 답 |
 |---|---|
 | **Track fit** | HSP 공식 Agentic Payment MCP의 비어 있는 자리(클라이언트 서명)를 채우는 지갑. 결제는 전부 HSP를 거치고, 증거는 컨트랙트로 모음(해커톤 기간 Sepolia, 수상 후 HSK 메인넷) |
-| **Completeness** | 키·정책·검증·서명 분리·지갑 MCP·주인 API·폰 앱·판매 서버·컨트랙트까지 한 저장소에서 끝에서 끝까지 동작(HSP mock). 남은 것: HSP 실결제, 자동 증거 기록 ([16장](#16-주장-구분표)) |
+| **Completeness** | 키·정책·검증·서명 분리·지갑 MCP·주인 API·폰 앱·판매 서버·컨트랙트까지 한 저장소에서 끝에서 끝까지 동작(실제 HSP QA 결제 포함). 남은 것: 자동 증거 기록 ([16장](#16-주장-구분표)) |
 | **Solution value** | 어떤 MCP 에이전트에든 붙는 지갑 부품. 허용한 판매자는 사람 클릭 없이 결제하고, 사람은 새 판매자만 판단 |
 | **Authenticity** | 모든 주장에 VERIFIED / REPRODUCIBLE / NOT-CLAIMED 표시. mock과 실결제를 섞어 쓰지 않음 |
 | **Code quality** | TypeScript strict, 금액 bigint, 외부 입력 zod 검증, Canonical JSON, 변조 케이스 테스트, 컨트랙트 퍼즈 테스트 |
@@ -604,14 +620,14 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 
 **지금의 한계**
 
-- HSP 실결제 전입니다. 공식 MCP의 실제 인자·응답 형태가 가이드와 다르면 `mcp-client.ts`를 맞춰야 합니다.
+- 실결제는 `payment-safe`까지 확인했습니다. 테스트넷(Ethereum Sepolia)에서만 돌렸습니다.
 - 데모는 맥 한 대에서 돕니다. 지갑 MCP, signer, 주인 API가 같은 컴퓨터에 있어, 그 컴퓨터를 장악한 공격자는 막지 못합니다(범위 밖).
 - 한도는 오프체인입니다. 체인 위에서 강제하지 않습니다.
 - 증거 해시는 오프체인에서 만들고, 컨트랙트 기록은 아직 수동(연기 테스트)입니다.
 
 **다음 단계**
 
-1. HSP QA 실결제 1건 이상과 그 tx 링크
+1. HSP QA 실결제 건수 늘리기와 거부 사례 추가
 2. `EvidenceRegistry` HSK 메인넷 이전 (수상 뒤, Sepolia는 11/26 배포·검증 완료)
 3. 결제 후 증거 자동 기록 (주인 계정)
 4. 실제 LLM 레드팀 하니스와 결과 표 (지갑 없음 / 있음, 오탐 수)
