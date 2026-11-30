@@ -137,7 +137,7 @@ export function createSeller(d: SellerDeps): Server {
       chain_id: actual.chainId,
       token: actual.token,
       description: `${item.name}${body.data.subject ? ` (${body.data.subject})` : ""}`,
-      ttl_seconds: 600,
+      ttl_seconds: 7200, // HSP 문서 권장 cart_expiry(일회성 ~2시간). 10분이면 Sepolia 확정(약 13분) 전에 주문이 만료돼 조회가 막힌다
     });
     sold.set(raw.order_ref, {
       orderRef: raw.order_ref,
