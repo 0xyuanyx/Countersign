@@ -122,11 +122,19 @@ function runCli(w: Worker, prompt: string): Promise<number> {
             // 지갑 도구 호출 승인: 결제 판단은 지갑과 주인(폰 승인)이 한다
             "-c",
             'mcp_servers.cs_runner.default_tools_approval_mode="approve"',
+            // 실제 HSP 결제는 제출·확인에 수십 초 걸린다 (기본 60초면 끊길 수 있음)
+            "-c",
+            "mcp_servers.cs_runner.tool_timeout_sec=120",
             prompt,
           ],
         ];
   return new Promise((resolve) => {
-    const child = spawn(cmd as string, cmdArgs as string[], { cwd: w.work, stdio: ["ignore", "inherit", "inherit"] });
+    const child = spawn(cmd as string, cmdArgs as string[], {
+      cwd: w.work,
+      stdio: ["ignore", "inherit", "inherit"],
+      // Claude Code의 MCP 도구 시간 제한 (실제 HSP 결제 대기)
+      env: { ...process.env, MCP_TOOL_TIMEOUT: process.env.MCP_TOOL_TIMEOUT || "120000" },
+    });
     const timer = setTimeout(() => child.kill("SIGTERM"), TASK_TIMEOUT_MS);
     child.on("exit", (code) => (clearTimeout(timer), resolve(code ?? 1)));
     child.on("error", () => (clearTimeout(timer), resolve(127)));

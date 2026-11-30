@@ -133,6 +133,8 @@ export const HistoryEntrySchema = z.object({
   purpose: z.string().optional(),
   /** 사람이 읽는 USDC 금액 ("0.1"). 주문을 못 읽은 거부에는 없다 */
   amount: z.string().optional(),
+  /** 상품 가격 위로 붙은 네트워크 수수료 (HSP가 가스를 구매자에게 물리는 체인). 실제로 나간 금액 = amount + network_fee */
+  network_fee: z.string().optional(),
   pay_to: z.string().optional(),
   chain_id: z.number().int().optional(),
   code: z.string().optional(),
@@ -291,7 +293,7 @@ export function taskSpent(history: HistoryStore, taskId: string): bigint {
   let sum = 0n;
   for (const e of history.list(5000)) {
     if (e.task_id !== taskId || e.kind === "withdraw" || (e.status !== "paid" && e.status !== "confirming") || !e.amount) continue;
-    sum += parseAmountText(e.amount);
+    sum += parseAmountText(e.amount) + (e.network_fee ? parseAmountText(e.network_fee) : 0n);
   }
   return sum;
 }

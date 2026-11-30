@@ -190,7 +190,8 @@ export function createSeller(d: SellerDeps): Server {
     }
     if (q.order_ref !== o.orderRef) return send(res, 402, { ok: false, error: "이 결제는 이 주문 것이 아님" });
     if (q.attribution_verified === false) return send(res, 402, { ok: false, error: "HSP 팀 귀속이 확인되지 않음" });
-    if (q.status !== "payment-finalized") {
+    // 안전 확인(payment-safe) 이상이면 납품한다 (최종 확정은 체인에 따라 십몇 분 걸린다). 판매자가 정하는 위험 수준
+    if (q.status !== "payment-finalized" && q.status !== "payment-safe") {
       return send(res, 402, { ok: false, error: `결제 확정 전 (HSP 상태 ${q.status}). 잠시 뒤 다시 요청` });
     }
     const order = normalizeOrder(await d.hsp.getOrder(o.orderRef));

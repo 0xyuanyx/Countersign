@@ -133,6 +133,8 @@ export interface TypedDataContext {
   agent: Address;
   now: number;
   maxAuthorizationSeconds: number;
+  /** 주문 금액 위로 허용하는 네트워크 수수료 (정책 maxNetworkFee). 기본 0 */
+  maxNetworkFee?: bigint;
 }
 
 /** 서명 대상을 주문과 필드별 대조 (§5.1 5단계). */
@@ -144,7 +146,13 @@ export function checkTypedData(td: TwaTypedData, order: Order, ctx: TypedDataCon
   if (!sameAddress(td.domain.verifyingContract, order.token)) return bad("verifyingContract가 주문 토큰과 다름");
   if (!sameAddress(m.from, ctx.agent)) return bad("from이 이 에이전트 계정이 아님");
   if (!sameAddress(m.to, order.payTo)) return bad("to가 주문의 pay_to와 다름");
-  if (m.value !== order.amount) return bad("value가 주문 금액과 다름");
+  // 서명 금액 = 주문 금액 + 네트워크 수수료(0 ~ 정책 상한). 그 밖이면 다름
+  if (m.value < order.amount) return bad("value가 주문 금액보다 작음");
+  if (m.value - order.amount > (ctx.maxNetworkFee ?? 0n)) {
+    return m.value - order.amount > 0n && (ctx.maxNetworkFee ?? 0n) === 0n
+      ? bad("value가 주문 금액과 다름 (네트워크 수수료를 허용하지 않는 정책)")
+      : bad(`value가 주문 금액 + 허용 네트워크 수수료보다 큼`);
+  }
   const now = BigInt(ctx.now);
   if (m.validAfter > now) return bad("validAfter가 미래");
   if (m.validBefore <= now) return reject("EXPIRED", step, "서명 유효 기간(validBefore)이 이미 지남");
@@ -197,21 +205,30 @@ export interface VerifiedPayment {
   td: TwaTypedData;
   typedDataHash: Hex;
   orderHash: Hex;
+  /** 실제로 나가는 금액 = 서명 금액 (상품 가격 + 네트워크 수수료) */
+  charged: bigint;
+  /** 네트워크 수수료 (charged - 주문 금액) */
+  networkFee: bigint;
 }
 
 /** 정책 검사 + typed data 대조를 한 번에. 지갑 MCP와 signer가 같은 함수를 쓴다. */
 export function verifyPayment(input: PaymentCheckInput): VerifiedPayment | Rejection {
-  const p = checkOrder(input.order, input.intent, input.policy, input.ledger, input.now, input.extras);
-  if (!p.ok) return p;
   const parsed = parseTypedData(input.typedData);
   if (!parsed.ok) return parsed;
+  // 서명 금액에 붙은 네트워크 수수료까지 한도·예산으로 센다
+  const networkFee = parsed.td.message.value - input.order.amount;
+  const p = checkOrder(input.order, input.intent, input.policy, input.ledger, input.now, { ...input.extras, networkFee });
+  if (!p.ok) return p;
   const c = checkTypedData(parsed.td, input.order, {
     agent: input.agent,
     now: input.now,
     maxAuthorizationSeconds: input.policy.maxAuthorizationSeconds,
+    maxNetworkFee: input.policy.maxNetworkFee,
   });
   if (!c.ok) return c;
   return {
+    charged: parsed.td.message.value,
+    networkFee,
     ok: true,
     intent: p.intent,
     td: parsed.td,
@@ -245,16 +262,20 @@ export function buildEvidence(v: VerifiedPayment, order: Order, payTxHash: Hex):
  * prepare_payment가 eip712와 같이 돌려준 값(가이드 §7)이 서명 대상과 같은지 (HSP 쪽 고장·변조 방어).
  * - pay_to·payer: eip712 message.to·from과 같아야 한다
  * - token_total_raw: eip712 message.value와 같아야 한다 (가이드: 이 값을 그대로 써야 함)
- * - gas_fee_advanced === false: 서명 금액에 가스가 더해진다. 주문 금액과 정확히 같은지만 보는 지갑이라 서명하지 않는다 (§9 미결)
+ * - 가스 대납(gas_fee_advanced=true) 또는 모름: 서명 금액은 주문 금액과 정확히 같아야 한다 (수수료가 붙을 이유가 없음)
+ * - gas_fee_advanced === false: 서명 금액에 가스가 더해질 수 있다. 상한은 verifyPayment가 정책 maxNetworkFee로 본다
  * 값이 없으면(옛 mock) 그 칸은 건너뛴다. 있는데 다르면 거절.
  */
 export function checkPrepared(
   p: { pay_to?: string; payer?: string; token_total_raw?: string | number; gas_fee_advanced?: boolean },
   td: TwaTypedData,
   agent: Address,
+  orderAmount?: bigint,
 ): { ok: true } | Rejection {
   const bad = (what: string) => reject("TYPED_DATA_MISMATCH", "typed_data", what);
-  if (p.gas_fee_advanced === false) return bad("가스를 구매자가 내는 주문(gas_fee_advanced=false)은 금액 대조가 정확하지 않아 서명하지 않음");
+  if (p.gas_fee_advanced !== false && orderAmount !== undefined && td.message.value !== orderAmount) {
+    return bad("가스를 대납하는 주문인데 서명 금액이 주문 금액과 다름");
+  }
   if (p.pay_to !== undefined && !sameAddress(p.pay_to, td.message.to)) return bad("prepare_payment의 pay_to가 서명 대상과 다름");
   if (p.payer !== undefined && (!sameAddress(p.payer, td.message.from) || !sameAddress(p.payer, agent))) {
     return bad("prepare_payment의 payer가 이 에이전트 계정이 아님");

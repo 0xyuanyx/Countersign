@@ -4,7 +4,8 @@
 #   COUNTERSIGN_NET=hsk-testnet apps/demo/demo.sh up   # HSK 테스트넷(133) 설정으로
 #   apps/demo/demo.sh down    # 끄기
 #   apps/demo/demo.sh env     # 지갑 MCP를 붙일 때 쓸 환경변수 출력
-# 돈은 움직이지 않는다 (HSP mock). 메인넷 키는 읽지 않는다.
+#   COUNTERSIGN_HSP=qa apps/demo/demo.sh up   # 실제 HSP QA로 (테스트넷 토큰이 실제로 움직인다)
+# 기본(HSP mock)에서는 돈이 움직이지 않는다. 메인넷 키는 읽지 않는다.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -16,8 +17,12 @@ case "${COUNTERSIGN_NET:-sepolia}" in
   *) echo "COUNTERSIGN_NET은 sepolia 또는 hsk-testnet" >&2; exit 1 ;;
 esac
 export COUNTERSIGN_POLICY="${COUNTERSIGN_POLICY:-$default_policy}"
-export COUNTERSIGN_HSP_MODE=mock
-export COUNTERSIGN_HSP_MCP_URL="http://127.0.0.1:7410/mcp"
+# COUNTERSIGN_HSP=qa 면 실제 HSP QA (IP 허용 목록에 있는 컴퓨터에서만, 테스트넷 토큰이 실제로 움직인다). 기본은 mock
+case "${COUNTERSIGN_HSP:-mock}" in
+  mock) export COUNTERSIGN_HSP_MODE=mock; export COUNTERSIGN_HSP_MCP_URL="http://127.0.0.1:7410/mcp" ;;
+  qa)   export COUNTERSIGN_HSP_MODE=mcp;  export COUNTERSIGN_HSP_MCP_URL="https://mcp-qa.hashkeymerchant.com/" ;;
+  *) echo "COUNTERSIGN_HSP는 mock 또는 qa" >&2; exit 1 ;;
+esac
 # HSP 팀 집계용 이름 (가이드 §6). 실서버에서도 같은 값을 쓴다
 export COUNTERSIGN_HSP_MERCHANT_NAME="${COUNTERSIGN_HSP_MERCHANT_NAME:-Countersign}"
 # 판매자 받는 주소: 개발 니모닉 901·902번 (공개 주소). 2번부터는 에이전트 계정이라 겹치지 않게 900번대를 쓴다
@@ -46,7 +51,7 @@ wait_port() {
 case "${1:-}" in
   up)
     mkdir -p "$logs"; chmod 700 "$COUNTERSIGN_HOME"; : >"$pids"
-    start hsp-mock "$tsx" "$root/packages/hsp/src/mock-main.ts"; wait_port 7410 hsp-mock
+    if [ "$COUNTERSIGN_HSP_MODE" = mock ]; then start hsp-mock "$tsx" "$root/packages/hsp/src/mock-main.ts"; wait_port 7410 hsp-mock; fi
     start signer "$tsx" "$root/packages/signer/src/main.ts"
     for _ in $(seq 1 50); do [ -S "$COUNTERSIGN_HOME/signer.sock" ] && break; sleep 0.2; done
     [ -S "$COUNTERSIGN_HOME/signer.sock" ] || { echo "signer 시작 실패: $logs/signer.log" >&2; exit 1; }
@@ -88,7 +93,7 @@ case "${1:-}" in
   env)
     echo "COUNTERSIGN_HOME=$COUNTERSIGN_HOME"
     echo "COUNTERSIGN_POLICY=$COUNTERSIGN_POLICY"
-    echo "COUNTERSIGN_HSP_MODE=mock"
+    echo "COUNTERSIGN_HSP_MODE=$COUNTERSIGN_HSP_MODE"
     echo "COUNTERSIGN_HSP_MCP_URL=$COUNTERSIGN_HSP_MCP_URL"
     echo "COUNTERSIGN_PAY_CHAIN_ID=$COUNTERSIGN_PAY_CHAIN_ID"
     ;;

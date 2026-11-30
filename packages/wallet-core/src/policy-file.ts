@@ -28,7 +28,7 @@ export class PolicyFile {
   /** keepUnconfirmed: 서버가 기본값을 넣을 때처럼 "주인이 확인함"으로 치지 않는 쓰기 */
   update(patch: unknown, opts: { keepUnconfirmed?: boolean } = {}): Policy {
     const p = PolicyPatchSchema.parse(patch);
-    const { tokenAddresses, maxAuthorizationSeconds, ...rest } = p;
+    const { tokenAddresses, maxAuthorizationSeconds, maxNetworkFee, ...rest } = p;
     const next: PolicyFileJson = { ...this.json(), ...rest };
     // 주인이 정책을 저장했다 = 이 에이전트의 규칙을 확인했다
     if (!opts.keepUnconfirmed) delete next.unconfirmed;
@@ -37,6 +37,8 @@ export class PolicyFile {
     else if (tokenAddresses !== undefined) next.tokenAddresses = tokenAddresses;
     if (maxAuthorizationSeconds === null) delete next.maxAuthorizationSeconds;
     else if (maxAuthorizationSeconds !== undefined) next.maxAuthorizationSeconds = maxAuthorizationSeconds;
+    if (maxNetworkFee === null) delete next.maxNetworkFee;
+    else if (maxNetworkFee !== undefined) next.maxNetworkFee = maxNetworkFee;
     const policy = parsePolicy(next);
     const tmp = `${this.path}.${process.pid}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
@@ -69,5 +71,6 @@ export const PolicyPatchSchema = z
     tokenAddresses: PolicyFileSchema.shape.tokenAddresses.unwrap().nullable().optional(),
     maxAuthorizationSeconds: PolicyFileSchema.shape.maxAuthorizationSeconds.unwrap().nullable().optional(),
     approvalMode: PolicyFileSchema.shape.approvalMode.optional(),
+    maxNetworkFee: PolicyFileSchema.shape.maxNetworkFee.unwrap().nullable().optional(),
   })
   .strict();

@@ -14,3 +14,15 @@ const url = await listenWalletHttp(
   process.env.COUNTERSIGN_WALLET_HTTP_HOST || "127.0.0.1",
 );
 console.log(`countersign-wallet-http: ${url}/mcp/<토큰> (${policy.agent})`);
+
+// 확인 중인 결제(안전 확인 뒤 최종 확정 대기 등)를 1분마다 HSP에 다시 물어 내역·맡긴 일에 반영한다
+const RECONCILE_MS = Number(process.env.COUNTERSIGN_RECONCILE_MS || 60_000);
+let reconciling = false;
+setInterval(() => {
+  if (reconciling) return;
+  reconciling = true;
+  void walletFor()
+    ?.reconcile()
+    .catch(() => undefined)
+    .finally(() => (reconciling = false));
+}, RECONCILE_MS).unref();

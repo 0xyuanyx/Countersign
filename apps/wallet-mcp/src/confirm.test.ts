@@ -58,12 +58,27 @@ describe("결제 상태: 확정만 paid", () => {
 
     const c1 = await w.checkPayment(o.order_ref);
     expect(c1, JSON.stringify(c1)).toMatchObject({ hsp_status: "payment-safe" });
+    // 안전 확인이면 납품을 요청해도 된다고 알려 준다 (최종 확정은 지갑이 잇는다)
+    expect((c1 as { next_action: string }).next_action).toContain("납품을 요청한다");
     expect(history.list(1)[0]!.status).toBe("confirming");
     expect(await w.checkPayment(o.order_ref)).toMatchObject({ ok: true, hsp_status: "payment-finalized" });
     const all = history.list(10);
     expect(all.filter((e) => e.order_ref === o.order_ref)).toHaveLength(2); // 결제 1건(갱신됨) + DUPLICATE 거절 1건
     expect(all.find((e) => e.order_ref === o.order_ref && e.status === "paid")).toBeTruthy();
     expect(tasks.get(task.id)!.status).toBe("paid");
+  });
+
+  it("reconcile: 확인 중인 결제를 모두 다시 조회해 확정을 반영한다 (서명은 다시 하지 않음)", async () => {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    const { w, history } = setup(hsp);
+    const o = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    await w.payOrder({ order_ref: o.order_ref, intent });
+    expect(history.list(1)[0]!.status).toBe("confirming");
+    await w.reconcile(); // payment-safe
+    expect(history.list(1)[0]).toMatchObject({ status: "confirming", hsp_status: "payment-safe" });
+    await w.reconcile(); // finalized
+    expect(history.list(1)[0]).toMatchObject({ status: "paid", hsp_status: "payment-finalized" });
+    expect(await w.reconcile()).toBe(0);
   });
 
   it("제출 뒤 조회가 끊기면 PAYMENT_UNCONFIRMED + confirming (failed로 쓰지 않음)", async () => {

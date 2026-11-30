@@ -2,7 +2,8 @@ import type { RawTypedData } from "@countersign/hsp";
 import { describe, expect, it } from "vitest";
 import { checkSignature, parseTypedData, verifyPayment, type VerifiedPayment } from "./evidence.js";
 import type { Order } from "./order.js";
-import { EVIL, NOW, agent, intent, policy, setup, stranger } from "./testkit.js";
+import { parsePolicy } from "./policy.js";
+import { EVIL, NOW, agent, intent, policy, policyJson, setup, stranger } from "./testkit.js";
 
 type Msg = Record<string, unknown>;
 const withMsg = (patch: Msg) => (td: RawTypedData): RawTypedData => ({ ...td, message: { ...td.message, ...patch } });
@@ -64,6 +65,32 @@ describe("변조 2. 금액", () => {
   });
   it("주문 금액이 의도 상한 초과", async () => {
     expect(await verify({ amount: "300000" })).toMatchObject({ code: "AMOUNT_OVER_INTENT" });
+  });
+});
+
+describe("네트워크 수수료 (HSP가 가스를 구매자에게 물리는 체인)", () => {
+  const feePolicy = parsePolicy({ ...policyJson, maxNetworkFee: "0.01" });
+  async function verifyFee(value: string, spentBefore = 0n) {
+    const s = await setup({ tamper: withMsg({ value }) });
+    if (spentBefore) s.ledger.record("earlier", spentBefore, NOW - 10);
+    return verifyPayment({ order: s.order, intent, policy: feePolicy, ledger: s.ledger, typedData: s.typedData, agent: agent.address, now: NOW });
+  }
+  it("주문 0.10 + 수수료 0.000003: 상한 안이면 통과하고 실제로 나가는 금액을 돌려준다", async () => {
+    const r = await verifyFee("100003");
+    expect(r).toMatchObject({ ok: true, charged: 100003n, networkFee: 3n });
+  });
+  it("수수료가 정책 상한(0.01)을 넘으면 OVER_LIMIT", async () => {
+    expect(await verifyFee("110001")).toMatchObject({ ok: false, code: "OVER_LIMIT" });
+  });
+  it("서명 금액이 주문 금액보다 작으면 거절", async () => {
+    expect(await verifyFee("99999")).toMatchObject({ ok: false, code: "TYPED_DATA_MISMATCH" });
+  });
+  it("수수료까지 더하면 일일 상한을 넘을 때 OVER_LIMIT", async () => {
+    expect(await verifyFee("100003", 900000n)).toMatchObject({ ok: false, code: "OVER_LIMIT" });
+    expect((await verifyFee("100000", 900000n)).ok).toBe(true);
+  });
+  it("정책이 수수료를 허용하지 않으면(기본) 1원이라도 TYPED_DATA_MISMATCH", async () => {
+    expect(await verify({ tamper: withMsg({ value: "100003" }) })).toMatchObject({ ok: false, code: "TYPED_DATA_MISMATCH" });
   });
 });
 

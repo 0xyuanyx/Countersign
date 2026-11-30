@@ -170,7 +170,7 @@ export function createSigner(deps: SignerDeps): Signer {
     });
     const self = await checkSignature(v.td, signature, agent.account.address);
     if (!self.ok) return self;
-    agent.ledger.record(ticket.order.orderRef, ticket.order.amount, t);
+    agent.ledger.record(ticket.order.orderRef, v.charged, t);
     return { ok: true, op: "sign_payment", signature, typedDataHash: v.typedDataHash };
   }
 

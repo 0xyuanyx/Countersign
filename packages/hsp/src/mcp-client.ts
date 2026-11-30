@@ -206,9 +206,15 @@ const pick = (o: Record<string, unknown> | undefined, ...keys: string[]) => {
 export function adaptChainConfig(raw: unknown): ChainConfig {
   const r = raw as Record<string, unknown>;
   const list = (Array.isArray(raw) ? raw : (pick(r, "chains", "networks", "data") as unknown[])) ?? [];
+  // HSP QA 실제 응답(11/30 확인): { networks: [{ chain_id, name, ... }], tokens: [{ chain_id, address, symbol, payment_protocol, ... }] }
+  // 토큰이 바깥에 chain_id로 따로 오면 체인별로 나눠 붙인다
+  const topTokens = Array.isArray(raw) ? undefined : pick(r, "tokens");
   const chains = (Array.isArray(list) ? list : []).map((c) => {
     const o = c as Record<string, unknown>;
-    const tokensRaw = pick(o, "tokens");
+    const id = Number(pick(o, "chain_id", "chainId"));
+    const tokensRaw = Array.isArray(topTokens)
+      ? (topTokens as Record<string, unknown>[]).filter((t) => Number(pick(t, "chain_id", "chainId")) === id)
+      : pick(o, "tokens");
     const tokens: Record<string, string> = {};
     if (Array.isArray(tokensRaw)) {
       for (const t of tokensRaw as Record<string, unknown>[]) {
@@ -219,7 +225,7 @@ export function adaptChainConfig(raw: unknown): ChainConfig {
         if (typeof sym === "string" && typeof addr === "string") tokens[sym] = addr;
       }
     } else if (tokensRaw && typeof tokensRaw === "object") Object.assign(tokens, tokensRaw);
-    return { chain_id: Number(pick(o, "chain_id", "chainId")), name: String(pick(o, "network", "name") ?? ""), tokens };
+    return { chain_id: id, name: String(pick(o, "network", "name") ?? ""), tokens };
   });
   const p = ChainConfigSchema.safeParse({ chains });
   if (!p.success) throw new HspError("get_chain_config", "BAD_RESPONSE", "체인 설정 형식이 예상과 다름 (§9 #8)");
@@ -230,6 +236,28 @@ export function adaptChainConfig(raw: unknown): ChainConfig {
 export function adaptOrder(flowId: string, raw: unknown): unknown {
   const r = (raw ?? {}) as Record<string, unknown>;
   const order = ((pick(r, "order", "data") as Record<string, unknown>) ?? r) as Record<string, unknown>;
+  // HSP QA 실제 응답(11/30 확인): 결제 값은 method_data[0](amount_raw·chain_id·contract_address·pay_to·network),
+  // 만료는 cartmandate.contents.cart_expiry, 가스 부담은 gas_fee_configs[network].gas_fee_advanced.
+  // 결제 방법이 여러 개면 어느 것인지 모르니 채우지 않는다 (fail-closed)
+  const methods = pick(order, "method_data");
+  if (Array.isArray(methods)) {
+    if (methods.length !== 1) return { order_ref: flowId };
+    const m = methods[0] as Record<string, unknown>;
+    const contents = ((pick(order, "cartmandate") as Record<string, unknown> | undefined)?.contents ?? {}) as Record<string, unknown>;
+    const expiry = pick(contents, "cart_expiry");
+    const gas = (pick(order, "gas_fee_configs") as Record<string, unknown>[] | undefined)?.find((g) => g.network === m.network);
+    return {
+      order_ref: flowId,
+      payment_request_id: pick(order, "payment_request_id"),
+      pay_to: pick(m, "pay_to"),
+      amount: pick(m, "amount_raw"),
+      chain_id: Number(pick(m, "chain_id")),
+      token: pick(m, "contract_address"),
+      expires_at: typeof expiry === "string" ? Math.floor(Date.parse(expiry) / 1000) : expiry,
+      gas_fee_advanced: gas?.gas_fee_advanced,
+      status: pick(order, "status"),
+    };
+  }
   const expiry = pick(order, "expires_at", "cart_expiry", "expired_at");
   return {
     order_ref: flowId,

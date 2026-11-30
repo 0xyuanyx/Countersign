@@ -64,11 +64,18 @@ export function describeChecks(args: {
   } catch {
     // 형식 오류는 checkOrder가 INVALID_INPUT으로 처리
   }
+  // 서명 대상 = 주문 금액 + 네트워크 수수료(0 ~ 정책 maxNetworkFee)이면 맞음. 수수료는 따로 보여 준다
+  const fee = order && td ? td.message.value - order.amount : 0n;
+  const feeOk = fee >= 0n && fee <= policy.maxNetworkFee;
   cmp(
     "amount",
-    order ? order.amount <= cap && (!td || td.message.value === order.amount) : undefined,
-    `≤ ${formatAmount(cap)} USDC`,
-    order ? `${formatAmount(order.amount)} USDC${td && td.message.value !== order.amount ? ` / 서명 대상 ${formatAmount(td.message.value)}` : ""}` : undefined,
+    order ? order.amount <= cap && (!td || feeOk) : undefined,
+    `≤ ${formatAmount(cap)} USDC${policy.maxNetworkFee > 0n ? ` + 네트워크 수수료 ≤ ${formatAmount(policy.maxNetworkFee)}` : ""}`,
+    order
+      ? `${formatAmount(order.amount)} USDC${
+          td && fee !== 0n ? (feeOk ? ` + 네트워크 수수료 ${formatAmount(fee)}` : ` / 서명 대상 ${formatAmount(td.message.value)}`) : ""
+        }`
+      : undefined,
   );
 
   cmp(

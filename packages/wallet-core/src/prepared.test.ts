@@ -15,9 +15,11 @@ describe("checkPrepared", () => {
       { ...ok, payer: stranger.address },
       { ...ok, token_total_raw: (td.td.message.value + 1n).toString() },
       { ...ok, token_total_raw: "lots" },
-      { ...ok, gas_fee_advanced: false },
     ]) {
       expect(checkPrepared(bad, td.td, agent.address)).toMatchObject({ ok: false, code: "TYPED_DATA_MISMATCH" });
     }
+    // 가스 대납 주문인데 서명 금액이 주문 금액과 다르면 거절, 구매자가 가스를 내는 주문이면 금액 차이는 verifyPayment(정책 상한)가 본다
+    expect(checkPrepared(ok, td.td, agent.address, td.td.message.value - 3n)).toMatchObject({ ok: false, code: "TYPED_DATA_MISMATCH" });
+    expect(checkPrepared({ ...ok, gas_fee_advanced: false }, td.td, agent.address, td.td.message.value - 3n).ok).toBe(true);
   });
 });

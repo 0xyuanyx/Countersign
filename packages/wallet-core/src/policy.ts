@@ -26,6 +26,12 @@ export const PolicyFileSchema = z
     /** EIP-3009 서명 유효 시간 상한 (초). 기본 3600 */
     maxAuthorizationSeconds: z.number().int().min(30).max(86400).optional(),
     /**
+     * 결제 한 건에 주문 금액 위로 더 낼 수 있는 네트워크 수수료 상한 (USDC, 예 "0.01"). 기본 "0" = 수수료가 붙은 서명은 하지 않음.
+     * HSP는 가스를 구매자가 내는 체인(gas_fee_advanced=false)에서 서명 금액(token_total_raw)에 가스를 더한다.
+     * 수수료도 건당·일일·맡긴 일 예산에 같이 센다. 에이전트의 의도 상한(max_amount)은 상품 가격만 본다.
+     */
+    maxNetworkFee: amountText.optional(),
+    /**
      * 주인 승인을 언제 받나 (기본 unknown_seller).
      * unknown_seller: 등록 판매자는 바로 결제, 처음 보는 판매자 이름은 주인 승인 대기
      * every_payment : 검증을 통과한 모든 결제를 주인 승인 대기 (HSP 가이드의 "서명 전 사람 확인")
@@ -50,6 +56,8 @@ export interface Policy {
   dailyMax: bigint;
   sellers: ReadonlyMap<string, Address>;
   maxAuthorizationSeconds: number;
+  /** 건당 네트워크 수수료 상한 (최소 단위). 0이면 수수료 붙은 서명 안 함 */
+  maxNetworkFee: bigint;
   approvalMode: "unknown_seller" | "every_payment";
   /** 주인이 아직 규칙을 확인하지 않음 */
   unconfirmed: boolean;
@@ -76,6 +84,7 @@ export function parsePolicy(json: unknown): Policy {
     dailyMax,
     sellers: new Map(Object.entries(p.sellers).map(([k, v]) => [k, getAddress(v)])),
     maxAuthorizationSeconds: p.maxAuthorizationSeconds ?? 3600,
+    maxNetworkFee: p.maxNetworkFee ? parseAmount(p.maxNetworkFee) : 0n,
     approvalMode: p.approvalMode ?? "unknown_seller",
     unconfirmed: p.unconfirmed === true,
   };
@@ -134,6 +143,8 @@ export interface CheckExtras {
   /** intent.task_id가 가리키는 맡긴 일. 없거나 끝난 일이면 undefined */
   /** maxAmount = 이 일 전체 예산. spent = 이 일로 이미 나간(또는 확인 중인) 금액 */
   task?: { id: string; maxAmount: bigint; active: boolean; status?: string; spent?: bigint };
+  /** 서명 대상(token_total_raw)이 주문 금액보다 큰 만큼 = 네트워크 수수료. 서명 대상을 받은 뒤에만 안다 */
+  networkFee?: bigint;
 }
 
 export function approvalMatches(a: CheckExtras["approval"], o: Order): boolean {
@@ -183,6 +194,16 @@ export function checkOrder(
   // 처음 보는 판매자는 금액·한도 검사를 먼저 다 하고, 통과하면 맨 끝에서 주인 승인 대기로 돌린다
 
   if (order.amount === 0n) return reject("INVALID_INPUT", step, "0원 주문");
+  const fee = extras.networkFee ?? 0n;
+  if (fee < 0n) return reject("TYPED_DATA_MISMATCH", step, "서명 금액이 주문 금액보다 작음");
+  if (fee > 0n && policy.maxNetworkFee === 0n) {
+    return reject("TYPED_DATA_MISMATCH", "typed_data", "서명 금액이 주문 금액과 다름 (네트워크 수수료를 허용하지 않는 정책)");
+  }
+  if (fee > policy.maxNetworkFee) {
+    return reject("OVER_LIMIT", step, `네트워크 수수료 ${formatAmount(fee)} USDC > 주인이 정한 상한 ${formatAmount(policy.maxNetworkFee)} USDC`);
+  }
+  /** 실제로 나가는 금액 (상품 가격 + 네트워크 수수료). 한도·예산은 이것으로 센다 */
+  const charged = order.amount + fee;
   if (intent.task_id !== undefined) {
     const t = extras.task;
     if (t && t.id === intent.task_id && t.status === "paused") {
@@ -192,11 +213,11 @@ export function checkOrder(
       return reject("INVALID_INPUT", step, `맡긴 일 ${intent.task_id}이 없거나, 주인이 멈추거나 취소했거나, 이미 끝남`);
     }
     const spent = t.spent ?? 0n;
-    if (spent + order.amount > t.maxAmount) {
+    if (spent + charged > t.maxAmount) {
       return reject(
         "AMOUNT_OVER_INTENT",
         step,
-        `맡긴 일 예산 초과: 이번 ${formatAmount(order.amount)} + 이미 ${formatAmount(spent)} > 예산 ${formatAmount(t.maxAmount)} USDC`,
+        `맡긴 일 예산 초과: 이번 ${formatAmount(charged)} + 이미 ${formatAmount(spent)} > 예산 ${formatAmount(t.maxAmount)} USDC`,
       );
     }
   }
@@ -208,11 +229,11 @@ export function checkOrder(
       `주문 ${formatAmount(order.amount)} USDC > 의도 상한 ${intent.max_amount} USDC`,
     );
   }
-  if (order.amount > policy.perTxMax) {
+  if (charged > policy.perTxMax) {
     return reject("OVER_LIMIT", step, `건당 상한 ${formatAmount(policy.perTxMax)} USDC 초과`);
   }
   const spent = ledger.spentSince(now - DAY_SECONDS);
-  if (spent + order.amount > policy.dailyMax) {
+  if (spent + charged > policy.dailyMax) {
     return reject(
       "OVER_LIMIT",
       step,

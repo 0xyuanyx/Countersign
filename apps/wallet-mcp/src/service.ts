@@ -269,7 +269,7 @@ export class WalletService {
     const v = verifyPayment({ order, intent, policy, ledger: this.d.ledger, typedData, agent, now: t, extras });
     if (!v.ok) return this.rejected(id, orderRef, v, intentInfo, order, ctx);
     // prepare_payment가 같이 돌려준 값(받는 주소·payer·잠긴 금액·가스 대납 여부)도 서명 대상과 같아야 한다
-    const meta = checkPrepared({ ...prepared, gas_fee_advanced: order.gasFeeAdvanced }, v.td, agent);
+    const meta = checkPrepared({ ...prepared, gas_fee_advanced: order.gasFeeAdvanced }, v.td, agent, order.amount);
     if (!meta.ok) return this.rejected(id, orderRef, meta, intentInfo, order, ctx);
 
     // 4. 검증 티켓과 함께 signer에 서명 요청 (signer는 같은 검사를 처음부터 다시 한다)
@@ -294,11 +294,12 @@ export class WalletService {
     if (!sigCheck.ok) return this.rejected(id, orderRef, sigCheck, intentInfo, order, ctx);
 
     // 서명이 나간 순간부터 지출로 센다 (HSP 단계가 실패해도 같은 주문을 다시 서명하지 않는다, 오류 30043)
-    this.d.ledger.record(order.orderRef, order.amount, t);
+    this.d.ledger.record(order.orderRef, v.charged, t);
     const base = {
       seller: v.intent.seller,
       purpose: v.intent.purpose,
       amount: formatAmount(order.amount),
+      ...(v.networkFee > 0n && { network_fee: formatAmount(v.networkFee) }),
       pay_to: order.payTo,
       chain_id: order.chainId,
       order_hash: v.orderHash,
@@ -370,6 +371,8 @@ export class WalletService {
       return { ...r, next_action };
     }
     const finalized = q.status === "payment-finalized";
+    // payment-safe: 안전 확인 블록 수까지 들어감 (판매자는 이때 납품해도 된다). 내역은 최종 확정(finalized) 때 paid
+    const safe = q.status === "payment-safe";
     this.d.history.append({ ...common, status: finalized ? "paid" : "confirming" });
     // 진행 중인 일만 paid로 (나중에 확정된 결제가 주인이 멈추거나 취소한 일, 이미 끝난 일을 되살리지 않게)
     if (finalized && p.base.task_id) {
@@ -390,7 +393,9 @@ export class WalletService {
       evidence: { order_hash: p.v.orderHash, typed_data_hash: p.v.typedDataHash },
       next_action: finalized
         ? "판매자에게 order_ref와 payment_id를 보내 납품을 요청한다"
-        : "결제가 아직 확정 전이다 (확인 중). 같은 주문을 다시 결제하지 말고, 잠시 뒤 check_payment로 확정을 확인한 다음 납품을 요청한다",
+        : safe
+          ? "결제가 안전 확인(payment-safe)까지 됐다. 판매자에게 order_ref와 payment_id를 보내 납품을 요청한다. 최종 확정은 지갑이 따로 확인한다 (같은 주문을 다시 결제하지 않는다)"
+          : "결제가 아직 확정 전이다 (확인 중). 같은 주문을 다시 결제하지 말고, 잠시 뒤 check_payment로 확정을 확인한 다음 납품을 요청한다",
       ...(this.d.hspMode === "mock" && { note: "HSP mock 결제: 실제 돈은 움직이지 않았고 tx_hash는 가짜다" }),
     };
   }
@@ -472,6 +477,20 @@ export class WalletService {
   }
 
   /** 이 에이전트의 내역인지 (원격 연결 id, 로컬은 "local") */
+  /**
+   * 확인 중인 결제를 모두 다시 조회해 확정·실패를 반영한다 (원격 지갑 서버가 주기적으로 부른다).
+   * 서명은 하지 않는다: 이미 받은 payment_id로 HSP에 묻기만 한다.
+   */
+  async reconcile(limit = 20): Promise<number> {
+    const confirming = this.d.history.list(2000).filter((e) => e.status === "confirming" && e.kind !== "withdraw" && !!e.payment_id).slice(0, limit);
+    let n = 0;
+    for (const e of confirming) {
+      const r = await this.checkPayment(e.order_ref, { name: e.agent ?? "local", ...(e.agent_id && { id: e.agent_id }) }).catch(() => undefined);
+      if (r) n++;
+    }
+    return n;
+  }
+
   private mine(e: HistoryEntry, c: Caller): boolean {
     const me = c.id ?? "local";
     return (e.agent_id ?? "local") === me;
@@ -639,12 +658,14 @@ export class WalletService {
 
   private async waitFinal(paymentId: string, events: { stage: string; at: number }[], orderRefOf: string): Promise<QueryResult> {
     const interval = this.d.pollIntervalMs ?? 2000;
-    const deadline = Date.now() + (this.d.pollTimeoutMs ?? 120_000);
+    // 에이전트 CLI의 도구 시간 제한(보통 60초) 안에 답하게 짧게. 넘으면 확인 중으로 돌려주고 check_payment·reconcile이 잇는다
+    const deadline = Date.now() + (this.d.pollTimeoutMs ?? 40_000);
     const seen = (status: string) => {
       if (!events.some((e) => e.stage === status)) events.push({ stage: status, at: this.now() });
     };
     let q = await this.d.hsp.queryPayment(paymentId, orderRefOf);
     seen(q.status);
+    // 최종 확정(finalized)은 체인에 따라 십몇 분 걸린다: 시간 안에 안 되면 그때 상태(안전 확인 등)로 돌려주고, 확정은 reconcile이 잇는다
     while (q.status !== "payment-finalized" && q.status !== "failed" && Date.now() < deadline) {
       if (interval > 0) await new Promise((r) => setTimeout(r, interval));
       q = await this.d.hsp.queryPayment(paymentId, orderRefOf);
