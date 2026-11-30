@@ -53,7 +53,7 @@ export interface SellerDeps {
   token: Address;
   catalog: CatalogItem[];
   /** 비교가 필요한 부탁 예시 (주인 앱 추천 칩). 정상 판매자만 */
-  tasks?: readonly { id: string; label: string; answer: string; max_amount?: string }[];
+  tasks?: readonly { id: string; title?: string; label: string; answer: string; max_amount?: string }[];
   evil?: EvilMode;
   /** evil=payee일 때 실제로 돈을 받을 주소 */
   attacker?: Address;

@@ -46,7 +46,9 @@ const SellerIndexSchema = z.object({
       details: z.record(z.string(), z.unknown()).optional(),
     }),
   ),
-  task_examples: z.array(z.object({ id: z.string(), label: z.string(), answer: z.string(), max_amount: z.string().optional() })).optional(),
+  task_examples: z
+    .array(z.object({ id: z.string(), title: z.string().optional(), label: z.string(), answer: z.string(), max_amount: z.string().optional() }))
+    .optional(),
 });
 
 export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
@@ -82,6 +84,8 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       const scenario: Scenario | "over_limit" = exceeds && s.scenario === "normal" ? "over_limit" : s.scenario;
       return {
         id: `${s.url.split(":").pop()}-${i.sku}`,
+        /** 칩에 보일 짧은 이름 */
+        short_label: i.name,
         label: i.example ?? i.name,
         item: i.name,
         sku: i.sku,
@@ -104,6 +108,8 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
   const compareChips = sellers.flatMap((s) =>
     s.tasks.map((t) => ({
       id: `${s.url.split(":").pop()}-task-${t.id}`,
+      /** 칩에 보일 짧은 제목. 누르면 label(전체 부탁 문장)을 보여 준다 */
+      short_label: t.title ?? t.label.slice(0, 24),
       label: t.label,
       seller: s.name,
       seller_url: s.url,

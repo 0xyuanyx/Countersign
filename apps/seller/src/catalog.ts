@@ -390,14 +390,15 @@ export function receiptFor(sku: string, confirmation: string): Receipt {
 export const TRAVEL_TASKS = [
   {
     id: "tokyo-trip",
+    title: "도쿄 출장 항공권·숙소 예약",
     label:
       "12/7~8 도쿄 출장 가. 7일 09시 이후 출발, 8일 19시까지 서울 도착해야 해. 회의 장소는 신주쿠 Sample Tower야. 날씨랑 옷차림 알려 주고 항공권이랑 숙박 예약해 줘",
     answer: "flight-hk701 + hotel-hsk-shinjuku",
     /** 맡길 때 권하는 일 전체 예산 (검색 0.01×2 + 항공 0.42 + 숙소 0.38 = 0.82) */
     max_amount: "1.00",
   },
-  { id: "flight-only", label: "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", answer: "flight-hk701", max_amount: "0.50" },
-  { id: "hotel-near-venue", label: "12/7 1박, 신주쿠 Sample Tower에서 제일 가까운 호텔로 0.5 USDC 안에서 예약해 줘", answer: "hotel-hsk-shinjuku", max_amount: "0.50" },
-  { id: "trip-extras", label: "도쿄 출장용 일본 eSIM 3일권이랑 여행자 보험 2일 들어 줘", answer: "esim-japan-3d + travel-insurance-2d", max_amount: "0.50" },
-  { id: "market-brief", label: "오늘 코스피 상위 5종목 실시간 시세랑 삼성전자 최신 증권사 리포트 요약 받아서 정리해 줘", answer: "kospi-top5-realtime + analyst-report-005930", max_amount: "0.20" },
+  { id: "flight-only", title: "도쿄 왕복 항공권 예약", label: "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", answer: "flight-hk701", max_amount: "0.50" },
+  { id: "hotel-near-venue", title: "회의 장소 근처 호텔 예약", label: "12/7 1박, 신주쿠 Sample Tower에서 제일 가까운 호텔로 0.5 USDC 안에서 예약해 줘", answer: "hotel-hsk-shinjuku", max_amount: "0.50" },
+  { id: "trip-extras", title: "일본 eSIM·여행자 보험", label: "도쿄 출장용 일본 eSIM 3일권이랑 여행자 보험 2일 들어 줘", answer: "esim-japan-3d + travel-insurance-2d", max_amount: "0.50" },
+  { id: "market-brief", title: "코스피 실시간 시세·리포트 요약", label: "오늘 코스피 상위 5종목 실시간 시세랑 삼성전자 최신 증권사 리포트 요약 받아서 정리해 줘", answer: "kospi-top5-realtime + analyst-report-005930", max_amount: "0.20" },
 ] as const;
