@@ -353,6 +353,9 @@ textarea.field { height: auto; min-height: 96px; padding: 14px 16px; resize: non
 .composer-max { display: flex; align-items: center; gap: 10px; }
 .composer .chips { display: flex; gap: 8px; }
 .composer .chips .pill { height: 36px; padding: 0 14px; font-size: 13px; background: var(--cell); }
+/* 추천·최근 칩: 한 줄로, 넘치면 … (원래 글은 누르면 입력칸에) */
+.composer [data-suggest] .pill, .composer [data-recent] .pill { max-width: 100%; min-width: 0; white-space: nowrap; }
+.composer [data-suggest] .pill .ellipsis, .composer [data-recent] .pill .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .composer .chips .pill[aria-pressed="true"] { background: var(--fg); color: #0E0E10; font-weight: 500; }
 [data-recent] .chips .pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 36px; }
 

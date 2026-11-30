@@ -153,6 +153,8 @@ export type CatalogChip = {
   seller?: string;
   scenario: "normal" | "new_seller" | "over_limit" | "payee_swap" | "amount_swap" | "chain_swap" | "injection" | string;
   scenario_label?: string;
+  /** 칩에 보일 짧은 이름 (예: "도쿄 출장 항공권·숙소 예약"). 없으면 앱이 task_text에서 줄인다 */
+  short_label?: string;
   exceeds_per_tx?: boolean;
   /** compare 칩: 정답 sku (비교 과제 채점용, 앱은 보여 주지 않음) */
   expected?: string;
