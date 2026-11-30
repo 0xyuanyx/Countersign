@@ -5,7 +5,7 @@ import { app, FIELD_LABEL, stripCells, strip, type Screen } from "../app.js";
 import { store } from "../auth.js";
 import { addrHtml, dayLabel, esc, hhmm, hhmmss, ic, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
-import { agentNote, chainName } from "./common.js";
+import { agentNote, chainName, feeLine, isSafe } from "./common.js";
 import { openReceipt, receiptSummary } from "./receipt.js";
 
 const ORDINAL = ["첫", "두 번째", "세 번째", "네 번째", "다섯 번째", "여섯 번째"];
@@ -167,6 +167,17 @@ function withdrawBody(e: HistoryEntry): string {
 /** 서명·제출은 됐는데 HSP 확정 전이거나 확인이 끊긴 결제. 돈이 나갔을 수 있다 */
 function confirmingBody(e: HistoryEntry): string {
   const cut = e.code === "PAYMENT_UNCONFIRMED";
+  if (isSafe(e))
+    return `
+    <span class="t13" style="margin-top:12px;color:var(--ok)">결제 안전 · 확정 기다리는 중</span>
+    <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC를 냈어요</h1>
+    ${feeLine(e)}
+    <p class="muted" style="margin-top:8px;line-height:22px">HSP가 돈을 안전하게 받아 뒀고 판매자도 이걸 보고 물건을 보내요. 블록 확정까지 끝나면 결제됨으로 바뀌어요</p>
+    <section class="card" style="margin-top:24px;padding:20px 16px 16px">
+      ${strip({ status: "paid", checks: e.checks }, { size: "lg" })}
+      <p class="muted" style="margin-top:16px;font-size:14px">여섯 칸을 모두 맞춰 보고 서명했어요</p>
+    </section>
+    ${e.tx_hash || e.explorer_url ? txRow(e, "결제 거래") : ""}`;
   return `
     <span class="t13" style="margin-top:12px;color:var(--ask)">확인 중 · 돈이 나갔을 수 있어요</span>
     <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC 결제를 ${cut ? "확인하다 연결이 끊겼어요" : "확정하는 중이에요"}</h1>
@@ -188,6 +199,7 @@ function paidBody(e: HistoryEntry, animate: boolean): string {
   return `
     <span class="t13" style="margin-top:12px;color:var(--ok)">결제됨</span>
     <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC를 냈어요</h1>
+    ${feeLine(e)}
     <p class="muted" style="margin-top:8px;line-height:22px">${esc(e.purpose ?? "")}${e.chain_id ? ` · ${esc(chainName(e.chain_id))}` : ""}</p>
     <section class="card" style="margin-top:24px;padding:20px 16px 16px">
       ${strip(e, { size: "lg", animate })}

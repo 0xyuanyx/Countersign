@@ -43,11 +43,28 @@ export function chainName(id?: number): string {
   return id === undefined ? "" : (CHAIN_NAME[id] ?? `체인 ${id}`);
 }
 
+/** 진짜 HSP: 돈은 안전하게 들어갔고(payment-safe, 판매자는 이때 물건을 줌) 블록 확정만 남은 결제 */
+export function isSafe(e: HistoryEntry): boolean {
+  return e.status === "confirming" && e.hsp_status === "payment-safe";
+}
+/** 실제로 나간 돈 = 결제 금액 + 네트워크 수수료. 결제됨·안전한 결제만 (출금 제외) */
+export function spentOf(e: HistoryEntry): number {
+  if (e.kind === "withdraw" || !(e.status === "paid" || isSafe(e))) return 0;
+  return Number(e.amount ?? 0) + Number(e.network_fee ?? 0);
+}
+/** 네트워크 수수료 한 줄 (있을 때만) */
+export function feeLine(e: HistoryEntry): string {
+  if (!e.network_fee || !Number(e.network_fee)) return "";
+  const total = (Number(e.amount ?? 0) + Number(e.network_fee)).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+  return `<p class="dim t13" style="margin-top:4px">네트워크 수수료 ${esc(e.network_fee)} USDC · 모두 ${esc(total)} USDC</p>`;
+}
+
 /** 내역 한 줄의 짧은 설명 */
 export function shortReason(e: HistoryEntry): string {
   if (e.kind === "withdraw") return "주인 계정으로 출금";
   if (e.status === "paid") return e.purpose ?? "결제";
   if (e.status === "pending") return "결제 전에 물어보는 중";
+  if (isSafe(e)) return "결제 안전 · 확정 기다리는 중";
   if (e.status === "confirming") return e.code === "PAYMENT_UNCONFIRMED" ? "결제 확인이 끊겨서 다시 확인하는 중" : "결제 확인 중";
   if (e.status === "failed") return "HSP 단계에서 실패 · 돈은 안 나감";
   if (e.code === "OVER_LIMIT" && e.reason) return e.reason;
@@ -61,6 +78,7 @@ export function entryTitle(e: HistoryEntry): string {
 
 export function statusWord(e: HistoryEntry): string {
   if (e.kind === "withdraw") return e.status === "confirming" ? "출금 확인 중" : e.status === "failed" ? "출금 실패" : "출금";
+  if (isSafe(e)) return "안전 · 확정 중";
   return { paid: "결제됨", rejected: "거절", pending: "확인 대기", failed: "실패", confirming: "확인 중" }[e.status];
 }
 

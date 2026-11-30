@@ -21,6 +21,8 @@ export type HistoryEntry = {
   next_action?: string;
   payment_id?: string;
   hsp_status?: string;
+  /** 진짜 HSP: 결제할 때 낸 네트워크 수수료(USDC 글자, 예 "0.000085"). 실제로 나간 돈 = amount + network_fee */
+  network_fee?: string;
   tx_hash?: string;
   order_hash?: string;
   typed_data_hash?: string;
@@ -55,6 +57,8 @@ export type PolicySummary = {
   approval_mode?: "unknown_seller" | "every_payment";
   /** 주인이 이 에이전트 정책을 아직 한 번도 저장하지 않음 → 일·결제가 막혀 있다 (POLICY_NOT_CONFIRMED) */
   needs_setup?: boolean;
+  /** 결제 한 번에 낼 수 있는 네트워크 수수료 최대 (USDC). 0이나 없음이면 수수료가 붙는 실제 HSP 결제는 거절 */
+  max_network_fee?: string | null;
   editable_by_agent: false;
 };
 
@@ -194,7 +198,7 @@ export interface OwnerApi {
   verify(): Promise<void>;
   policy(): Promise<PolicySummary>;
   policyFile(): Promise<PolicyFileJson>;
-  patchPolicy(body: Partial<Pick<PolicyFileJson, "perTxMax" | "dailyMax" | "sellers" | "chains">> & { approvalMode?: string }): Promise<PolicySummary>;
+  patchPolicy(body: Partial<Pick<PolicyFileJson, "perTxMax" | "dailyMax" | "sellers" | "chains">> & { approvalMode?: string; maxNetworkFee?: string | null }): Promise<PolicySummary>;
   history(limit?: number): Promise<HistoryEntry[]>;
   balance(): Promise<Balance>;
   pause(reason?: string): Promise<PauseState>;
@@ -313,7 +317,8 @@ export class HttpOwnerApi implements OwnerApi {
       return await this.call<T>(method, `${base}${sub}`, body);
     } catch (e) {
       if (e instanceof ApiError && e.message === UNSUPPORTED) {
-        this.perAgent = false;
+        // 에이전트별 API가 아예 없는 옛 서버일 때만(정책·내역도 없음) 전부 옛 주소로. 기능 하나만 없으면 이번 요청만 옛 주소로
+        if (sub === "/policy" || sub.startsWith("/history")) this.perAgent = false;
         return this.call<T>(method, global, body);
       }
       throw e;

@@ -153,6 +153,7 @@ export function openReceipt(e: HistoryEntry): void {
     `<span class="t12 dim">${esc(KIND[r.kind ?? ""] ?? "산 것")} · ${esc(e.seller ?? "판매자")}가 보낸 ${isBooking(r) ? "확인서" : "결과"}</span>
      <div style="margin-top:12px">${isBooking(r) ? ticket(r, e.seller ?? "") : dataCard(r)}</div>
      <div class="receipt-pay"><span>사용 금액</span><span>${usdc(e.amount)} USDC</span></div>
+     ${e.network_fee && Number(e.network_fee) ? `<div class="receipt-pay" style="margin-top:6px;font-size:13px"><span>네트워크 수수료</span><span class="dim">+${esc(e.network_fee)} USDC</span></div>` : ""}
      ${url ? `<button type="button" class="receipt-link" data-act="booking">${esc(e.seller ?? "판매자")}${isBooking(r) ? "에서 예약 내역 확인하기" : " 페이지에서 보기"} ›</button>` : ""}
      <div class="bottom-actions" style="padding-top:12px"><button class="btn btn-primary press" data-act="close">닫기</button></div>`,
     (sheet, close) => {

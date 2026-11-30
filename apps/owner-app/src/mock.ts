@@ -252,13 +252,16 @@ export class MockOwnerApi implements OwnerApi {
       paused: this.paused.paused,
       ...(this.paused.reason && { paused_reason: this.paused.reason }),
       approval_mode: "unknown_seller",
+      max_network_fee: this.maxNetworkFee,
       editable_by_agent: false,
     });
   }
+  private maxNetworkFee = "0.01";
   async policyFile(): Promise<PolicyFileJson> {
-    return this.delay({ agent: "purchase-agent-1", accountIndex: 1, chains: [11155111], token: "USDC", perTxMax: this.perTxMax, dailyMax: this.dailyMax, sellers: this.sellers });
+    return this.delay({ agent: "purchase-agent-1", accountIndex: 1, chains: [11155111], token: "USDC", perTxMax: this.perTxMax, dailyMax: this.dailyMax, sellers: this.sellers, maxNetworkFee: this.maxNetworkFee });
   }
-  async patchPolicy(body: { perTxMax?: string; dailyMax?: string; sellers?: Record<string, string> }) {
+  async patchPolicy(body: { perTxMax?: string; dailyMax?: string; sellers?: Record<string, string>; maxNetworkFee?: string | null }) {
+    if (body.maxNetworkFee !== undefined) this.maxNetworkFee = body.maxNetworkFee ?? "0";
     if (body.perTxMax) this.perTxMax = body.perTxMax;
     if (body.dailyMax) this.dailyMax = body.dailyMax;
     if (body.sellers) this.sellers = { ...body.sellers };

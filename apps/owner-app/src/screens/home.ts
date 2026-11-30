@@ -5,7 +5,7 @@ import { app, currentAgent, goneAgents, go, openSheet, refresh, refreshSoon, sel
 import { store } from "../auth.js";
 import { addrHtml, busy, countTo, esc, hhmm, ic, toast, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
-import { agentState, attached, chainName, chainShort, entryTitle, shortReason, statusWord, tabs } from "./common.js";
+import { agentState, attached, chainName, chainShort, entryTitle, shortReason, spentOf, statusWord, tabs } from "./common.js";
 import { unlock } from "./gates.js";
 import { homeEmpty, isFresh, setupDone } from "./onboard.js";
 import { hideComposer, showComposer } from "../composer.js";
@@ -145,7 +145,7 @@ export function home(): Screen {
   // 끝난 일: 그 자리에 남겨 두고 확인을 눌러야 사라진다
   const doneCard = (t: Task) => {
     const es = d.history.filter((e) => e.task_id === t.id || t.order_refs.includes(e.order_ref));
-    const spent = es.filter((e) => e.status === "paid" && e.kind !== "withdraw").reduce((n, e) => n + Number(e.amount ?? 0), 0);
+    const spent = es.reduce((n, e) => n + spentOf(e), 0);
     const failed = t.status === "failed";
     const bought = es.filter((e) => e.status === "paid" && e.receipt?.title);
     return `<section class="work-card done-card" id="task-${esc(t.id)}" aria-label="끝난 일">

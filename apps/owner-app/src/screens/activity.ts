@@ -4,7 +4,7 @@
 import type { HistoryEntry, Task } from "../api.js";
 import { app, strip, type Screen } from "../app.js";
 import { dayLabel, esc, hhmm, ic, usdc } from "../ui.js";
-import { entryTitle, offlineBanner, shortReason, tabs } from "./common.js";
+import { entryTitle, isSafe, offlineBanner, shortReason, spentOf, tabs } from "./common.js";
 import { openReceipt } from "./receipt.js";
 import { resultBlock } from "./result.js";
 
@@ -25,7 +25,7 @@ function groups(): Group[] {
 }
 
 function sum(es: HistoryEntry[]): number {
-  return es.filter((e) => e.status === "paid" && e.kind !== "withdraw").reduce((s, e) => s + Number(e.amount ?? 0), 0);
+  return es.reduce((s, e) => s + spentOf(e), 0);
 }
 
 function groupStatus(g: Group): { dot: string; text: string; open: boolean } {
@@ -34,6 +34,8 @@ function groupStatus(g: Group): { dot: string; text: string; open: boolean } {
   const pending = g.entries.some((e) => e.status === "pending" && app.data.requests.some((r) => r.id === e.request_id));
   const st = g.task?.status;
   if (pending) return { dot: "ask", text: "결제 전에 물어보는 중", open: true };
+  if (g.entries.some((e) => e.status === "confirming") && g.entries.filter((e) => e.status === "confirming").every(isSafe))
+    return { dot: "ask", text: "결제 안전 · HSP 확정 기다리는 중", open: true };
   if (g.entries.some((e) => e.status === "confirming")) return { dot: "ask", text: "결제 확인 중 · 돈이 나갔을 수 있어요", open: true };
   if (st === "open" || st === "working") return { dot: "ask", text: `진행 중${blocked ? ` · ${blocked}건 막음` : ""}`, open: true };
   if (st === "cancelled") return { dot: "off", text: "그만둠", open: false };
