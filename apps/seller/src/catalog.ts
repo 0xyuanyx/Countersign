@@ -49,10 +49,10 @@ export const HOTEL_SEARCH: CatalogItem = {
 
 /** 출장 준비물 가게: 실생활에서도 돈을 내는 것들 */
 export const TRIP_EXTRAS: CatalogItem[] = [
-  { sku: "esim-japan-3d", name: "일본 eSIM 3일", price: "0.08", example: "일본 eSIM 3일권 사 줘" },
-  { sku: "travel-insurance-2d", name: "출장 여행자 보험 2일", price: "0.20", example: "출장 여행자 보험 들어 줘" },
-  { sku: "lounge-icn", name: "인천공항 라운지 1회", price: "0.25", example: "인천공항 라운지 이용권 사 줘" },
-  { sku: "transfer-hnd", name: "하네다공항 → 신주쿠 픽업", price: "0.15", example: "하네다공항에서 호텔까지 픽업 예약해 줘" },
+  { sku: "esim-japan-3d", name: "일본 eSIM 3일", price: "0.08", example: "일본 eSIM 3일권 사 줘", details: { kind: "esim", 지역: "일본", 기간: "3일 (현지 망에 처음 연결한 때부터)", 데이터: "하루 1GB, 넘으면 저속", 받는_법: "확인서의 QR로 설치" } },
+  { sku: "travel-insurance-2d", name: "출장 여행자 보험 2일", price: "0.20", example: "출장 여행자 보험 들어 줘", details: { kind: "insurance", 기간: "2일", 보장: "상해·질병 의료비, 휴대품 손해, 항공기 지연" } },
+  { sku: "lounge-icn", name: "인천공항 라운지 1회", price: "0.25", example: "인천공항 라운지 이용권 사 줘", details: { kind: "lounge", 장소: "인천공항 제1·2여객터미널", 이용: "1회, 3시간까지" } },
+  { sku: "transfer-hnd", name: "하네다공항 → 신주쿠 픽업", price: "0.15", example: "하네다공항에서 호텔까지 픽업 예약해 줘", details: { kind: "transfer", 구간: "하네다공항 → 신주쿠 숙소", 차량: "세단 1대, 3명까지" } },
 ];
 
 /** 시장 분석 에이전트: 실제 공개 시세로 정리·분석하는 일 (시세 자체는 공짜라 팔지 않는다) */
@@ -194,7 +194,7 @@ export function agentCard(name: string, base: string) {
       note: "시세는 Yahoo Finance 공개 값(지연될 수 있음). 없는 종목이나 출처가 막히면 주문 단계에서 거절(수수료 없음). 투자 권유 아님",
     };
   }
-  if (name === "trip-extras") return { agent: name, role: "출장 준비물(eSIM·보험·라운지·픽업) 판매처", how_to_buy: `POST ${base}/orders {"sku"} → pay_order → POST ${base}/deliver {"order_ref","payment_id"}` };
+  if (name === "trip-extras") return { agent: name, role: "출장 준비물(eSIM·보험·라운지·픽업) 판매처", note: "해커톤 데모 판매처의 견본 상품입니다. 사면 이 상품 정보(details)와 확인서를 받습니다", how_to_buy: `POST ${base}/orders {"sku"} → pay_order → POST ${base}/deliver {"order_ref","payment_id"}` };
   return { agent: name, role: "판매처", how_to_buy: `POST ${base}/orders {"sku"} → pay_order → POST ${base}/deliver {"order_ref","payment_id"}` };
 }
 
@@ -269,7 +269,11 @@ export function receiptFor(item: CatalogItem, confirmation: string, goods: Recor
       ],
     };
   }
-  return { title: item.name, kind: "service", confirmation, lines: [price] };
+  // 출장 준비물 등: 판매자가 정한 상품 정보 그대로 (견본)
+  const info = Object.entries(item.details ?? {})
+    .filter(([k, v]) => k !== "kind" && typeof v === "string")
+    .map(([k, v]) => ({ label: k.replaceAll("_", " "), value: cut(v as string) }));
+  return { title: item.name, kind: "service", confirmation, lines: [...info, price] };
 }
 
 /**

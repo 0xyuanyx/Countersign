@@ -76,6 +76,8 @@ export interface WalletDeps {
   /** query_payment 폴링 간격·한도 */
   pollIntervalMs?: number;
   pollTimeoutMs?: number;
+  /** 맡긴 일에 알려 줄 에이전트·판매처: 이름 → 주소 (GET <주소>/ 에 고용·구매 방법). 지갑은 이 주소를 믿지 않는다: 결제는 늘 HSP 주문과 정책으로 판단 */
+  shops?: Record<string, string>;
 }
 
 export const PayOrderInputSchema = z
@@ -646,7 +648,7 @@ export class WalletService {
     const t = store.nextOpen(me, this.paymentMode);
     if (t) {
       store.update(t.id, { status: "working", agent: c.name }, this.now());
-      return { task: { id: t.id, text: t.text, max_amount: t.max_amount }, how_to: TASK_HOW_TO(t.id, t.max_amount) };
+      return { task: { id: t.id, text: t.text, max_amount: t.max_amount }, how_to: TASK_HOW_TO(t.id, t.max_amount, this.d.shops) };
     }
     // 이어서 하기: 주인 승인을 기다리다 멈춘 일 (승인은 났는데 아직 결제 안 한 주문이 있는 진행 중 일). 1분 넘게 손대지 않은 것만
     const paid = new Set(this.d.history.list(2000).filter((e) => e.status === "paid" || e.status === "confirming").map((e) => e.order_ref));
@@ -671,7 +673,7 @@ export class WalletService {
         `RESUME: the owner decided on orders you were waiting for: ${approvedOrders.length} approved, ${rejectedOrders.length} rejected. ` +
         `Pay each approved order_ref again with the same intent (task_id "${r.id}"). Do not pay rejected ones: find another option or report it in finish_task. ` +
         "Then continue from where you stopped (deliver, attach_receipt, remaining purchases) and finish_task. " +
-        TASK_HOW_TO(r.id, r.max_amount),
+        TASK_HOW_TO(r.id, r.max_amount, this.d.shops),
     };
   }
 
@@ -779,12 +781,17 @@ export interface Caller {
 /**
  * 맡긴 일을 받은 에이전트(어떤 에이전트든)에게 주는 일하는 법. 시나리오는 없다: 일반 규칙만.
  */
-const TASK_HOW_TO = (taskId: string, max: string | undefined) =>
+const TASK_HOW_TO = (taskId: string, max: string | undefined, shops?: Record<string, string>) =>
   [
     max
       ? `Budget: ${max} USDC in total for everything you buy for this task (the wallet enforces it). Pass intent.task_id="${taskId}" on every pay_order.`
       : `No task budget: the owner's per-payment and daily limits apply (see get_policy; the wallet enforces them). Buy only what the task needs. Pass intent.task_id="${taskId}" on every pay_order.`,
-    "Free information (weather, public schedules, maps) — look it up yourself; only pay for things that cost money in real life (bookings, services).",
+    ...(shops && Object.keys(shops).length
+      ? [`The owner's agents and shops (read GET <url>/ first; it lists what they sell): ${Object.entries(shops).map(([n, u]) => `${n} ${u}`).join(", ")}.`]
+      : []),
+    "If one of the owner's agents or shops (above, or named in the task) offers what the task asks for, hire it and pay through the wallet: the owner set them up for this. If it refuses the order (out of coverage), do not pay anything else for it; say so in finish_task.",
+    "Look up free information yourself (weather, maps, public schedules) only when none of those agents or shops offers it.",
+    "Report what you actually received. A product you bought is the seller's product as delivered (its receipt and goods); never present a different product you found on the web as what you bought. If you add outside web information, put it in its own result.data block whose title starts with '참고:' and do not mix it into the purchase.",
     "Agents and shops named in the task describe how to hire or buy at GET <their url>/. If an agent offers a paid search/comparison, use it and pay through the wallet.",
     "Put your comparison reason in intent.reason. If pay_order returns NEEDS_OWNER_APPROVAL, wait about a minute and retry a few times; if still pending, stop — call next_task later and you will get this task back to resume once the owner approves.",
     "After every delivery (search fees too) call attach_receipt with the seller's receipt, unchanged. Finish with finish_task: put each comparison (an agent's goods.comparison.pick, or your own with facts for every candidate) into result.picks — set chosen.order_ref to the order you paid — and weather/advice into result.weather when relevant.",

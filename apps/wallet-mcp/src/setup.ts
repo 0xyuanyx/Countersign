@@ -44,10 +44,20 @@ export async function walletFromEnv(env: NodeJS.ProcessEnv = process.env) {
     chain: rpcTransferReader(env),
     hspMode: hspConfig.mode,
     pollIntervalMs: Number(env.COUNTERSIGN_POLL_MS || 2000),
+    // 맡긴 일에 알려 줄 주인 쪽 에이전트·판매처 주소 (COUNTERSIGN_SHOPS='{"이름":"http://..."}', 없으면 demo.sh 판매처)
+    shops: env.COUNTERSIGN_SHOPS ? (JSON.parse(env.COUNTERSIGN_SHOPS) as Record<string, string>) : DEMO_SHOPS,
   };
   const walletFor = walletFactory(registry, signer, shared);
   return { wallet: walletFor()!, walletFor, registry, policy, paths, hspConfig };
 }
+
+/** demo.sh가 띄우는 정상 판매처 (주인 API shops와 같은 주소). 악성 판매자는 넣지 않는다 */
+export const DEMO_SHOPS: Record<string, string> = {
+  "flight-agent": "http://127.0.0.1:7430",
+  "hotel-agent": "http://127.0.0.1:7436",
+  "trip-extras": "http://127.0.0.1:7437",
+  "market-data": "http://127.0.0.1:7438",
+};
 
 /** 공유 의존성 (HSP·내역·승인·맡기기·정지·잔액 조회 등). 에이전트별로 달라지는 signer·policy·ledger는 빠진다 */
 export type SharedWalletDeps = Omit<WalletDeps, "signer" | "policy" | "ledger">;

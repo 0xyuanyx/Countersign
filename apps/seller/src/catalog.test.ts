@@ -216,3 +216,11 @@ describe("확인서 모양 (주인 앱 결제 상세의 '받은 것')", () => {
     expect(r.lines).toContainEqual({ label: "HSK Air HK701", value: "0.42 USDC · 추천" });
   });
 });
+
+describe("출장 준비물: 산 상품의 정보가 확인서에 그대로", () => {
+  it("일본 eSIM 확인서에 기간·데이터가 있다 (견본 판매처 상품)", () => {
+    const r = receiptFor(TRIP_EXTRAS.find((i) => i.sku === "esim-japan-3d")!, "TR-1", {});
+    expect(r.title).toBe("일본 eSIM 3일");
+    expect(r.lines.map((l) => l.label)).toEqual(["지역", "기간", "데이터", "받는 법", "이용 금액"]);
+  });
+});
