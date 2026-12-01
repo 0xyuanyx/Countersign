@@ -36,6 +36,25 @@ function paymentTotal(entries: HistoryEntry[]): string {
   return `${live.toFixed(2)} USDC`;
 }
 
+/** 맨 위 오늘 합계: 실제·모의를 합쳐 'X USDC 씀'. 누르면 작은 상자에 나눠서 (한도는 모의도 포함) */
+let spendOpen = false;
+function todaySpend(entries: HistoryEntry[]): string {
+  const simulated = sum(entries.filter((e) => e.simulated));
+  const live = sum(entries.filter((e) => !e.simulated));
+  return `<span class="spend-wrap">
+    <button type="button" class="spend-btn" data-act="spend" aria-expanded="${spendOpen}">${(live + simulated).toFixed(2)} USDC 씀${ic.chevD(14)}</button>
+    ${
+      spendOpen
+        ? `<div class="spend-pop" role="dialog" aria-label="오늘 쓴 돈">
+        <div class="spend-line"><span>실제 결제</span><span>${live.toFixed(2)} USDC</span></div>
+        <div class="spend-line"><span>모의 결제</span><span>${simulated.toFixed(2)} USDC</span></div>
+        <p class="dim t12">모의 결제는 잔액에서 빠지지 않지만 한도에는 포함돼요</p>
+      </div>`
+        : ""
+    }
+  </span>`;
+}
+
 function groupStatus(g: Group): { dot: string; text: string; open: boolean } {
   const paid = sum(g.entries);
   const blocked = g.entries.filter((e) => e.status === "rejected").length;
@@ -72,7 +91,7 @@ function row(e: HistoryEntry): string {
 export function activity(): Screen {
   const gs = groups();
   const today = gs.filter((g) => dayLabel(g.at) === "오늘");
-  const todayTotal = paymentTotal(app.data.history.filter((e) => dayLabel(e.at) === "오늘"));
+  const todayTotal = todaySpend(app.data.history.filter((e) => dayLabel(e.at) === "오늘"));
   // 날짜별로 나눈다
   const sections = new Map<string, Group[]>();
   for (const g of gs) {
@@ -104,7 +123,7 @@ export function activity(): Screen {
       <div class="topbar"><h1 class="title-md">결제 내역</h1><span class="live"><span class="dot ${app.data.offline ? "off" : ""}" style="width:6px;height:6px"></span>${app.data.offline ? "끊김" : "실시간"}</span></div>
       ${offlineBanner()}
       <div style="display:flex;justify-content:space-between;margin-top:16px;font-size:13px" class="muted">
-        <span>오늘 · 맡긴 일 ${today.filter((g) => g.task).length}개</span><span>${todayTotal}</span>
+        <span>오늘 · 맡긴 일 ${today.filter((g) => g.task).length}개</span>${todayTotal}
       </div>
       <div style="margin-top:4px">
         ${
@@ -123,6 +142,13 @@ export function activity(): Screen {
     html,
     bind: (root) => {
       root.addEventListener("click", (ev) => {
+        // 합계를 누르면 상자를 열고 닫는다. 상자 바깥을 누르면 닫는다
+        const spend = (ev.target as HTMLElement).closest("[data-act='spend']");
+        if (spend || (spendOpen && !(ev.target as HTMLElement).closest(".spend-pop"))) {
+          spendOpen = !!spend && !spendOpen;
+          app.render();
+          if (spend) return;
+        }
         const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-receipt]");
         const en = b && app.data.history.find((x) => x.id === b.dataset.receipt);
         if (en) openReceipt(en);

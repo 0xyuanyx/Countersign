@@ -24,6 +24,20 @@ function fitHeight(): void {
     if (doc.scrollHeight <= window.innerHeight + 1 && window.scrollY !== 0) window.scrollTo(0, 0);
   };
   set();
+  // 아이폰 홈 화면 앱: 키보드를 내린 뒤 등에 창(layout viewport)이 실제 화면보다 짧게 남으면
+  // 바닥 고정 탭 바가 바닥에서 떠 보이고 스크롤 때 같이 흔들린다. 보이는 영역의 바닥과 창 바닥의 차이만큼 탭 바를 내린다
+  const vv = window.visualViewport;
+  const pin = () => {
+    if (!vv) return;
+    const keyboard = window.innerHeight - vv.height - vv.offsetTop > 40;
+    const drift = keyboard ? 0 : Math.max(0, Math.round(vv.offsetTop + vv.height - window.innerHeight));
+    document.documentElement.style.setProperty("--tab-shift", `${drift}px`);
+    if (!keyboard) set();
+  };
+  vv?.addEventListener("resize", pin);
+  vv?.addEventListener("scroll", pin);
+  // 키보드가 내려간 직후(입력칸에서 포커스가 빠짐) 창 높이를 다시 재고, 내용이 짧으면 맨 위로
+  document.addEventListener("focusout", () => { for (const ms of [50, 300, 700]) setTimeout(pin, ms); });
   window.addEventListener("resize", set);
   window.addEventListener("orientationchange", () => setTimeout(set, 300));
   window.addEventListener("pageshow", set);
