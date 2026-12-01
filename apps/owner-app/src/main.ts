@@ -16,6 +16,22 @@ import { agentEdit } from "./screens/agent.js";
 import { hideComposer } from "./composer.js";
 import { desktopSides } from "./desktop.js";
 
+/** 실제 창 높이를 --app-h로. 내용이 창보다 짧은데 문서가 밀려 있으면 맨 위로 되돌린다 (상태바 밑으로 밀림·출렁임 방지) */
+function fitHeight(): void {
+  const set = () => {
+    document.documentElement.style.setProperty("--app-h", `${window.innerHeight}px`);
+    const doc = document.scrollingElement ?? document.documentElement;
+    if (doc.scrollHeight <= window.innerHeight + 1 && window.scrollY !== 0) window.scrollTo(0, 0);
+  };
+  set();
+  window.addEventListener("resize", set);
+  window.addEventListener("orientationchange", () => setTimeout(set, 300));
+  window.addEventListener("pageshow", set);
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && set());
+  // 홈 화면 앱은 켜진 뒤 잠깐 사이에 창 높이가 자리를 잡는다
+  for (const ms of [100, 400, 1000]) setTimeout(set, ms);
+}
+
 const FORCE_MOCK = import.meta.env.VITE_MOCK === "1";
 /** 알림으로 열었는데 요청 목록을 아직 못 받았을 때 기다리는 요청 id */
 let pendingReq: string | undefined;
@@ -204,4 +220,5 @@ function relockOnReturn(): void {
 }
 
 desktopSides();
+fitHeight();
 void boot();
