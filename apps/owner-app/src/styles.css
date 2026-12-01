@@ -525,7 +525,8 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
 /* 내역 맨 위 오늘 합계: 누르면 실제·모의로 나눈 작은 상자 */
 .spend-wrap { position: relative; }
 .spend-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--fg2); font-size: 13px; padding: 4px 0 4px 8px; margin: -4px 0; }
-.spend-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.spend-btn { gap: 5px; }
+.spend-btn[aria-expanded="true"] svg { stroke: var(--fg); }
 .spend-pop {
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 248px;
   padding: 14px 16px 12px; border-radius: 14px; background: var(--sheet, var(--card)); border: 1px solid var(--line);

@@ -42,7 +42,7 @@ function todaySpend(entries: HistoryEntry[]): string {
   const simulated = sum(entries.filter((e) => e.simulated));
   const live = sum(entries.filter((e) => !e.simulated));
   return `<span class="spend-wrap">
-    <button type="button" class="spend-btn" data-act="spend" aria-expanded="${spendOpen}">${(live + simulated).toFixed(2)} USDC 씀${ic.chevD(14)}</button>
+    <button type="button" class="spend-btn" data-act="spend" aria-expanded="${spendOpen}">${(live + simulated).toFixed(2)} USDC 씀${ic.info()}</button>
     ${
       spendOpen
         ? `<div class="spend-pop" role="dialog" aria-label="오늘 쓴 돈">
