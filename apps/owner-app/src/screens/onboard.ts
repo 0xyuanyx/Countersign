@@ -91,7 +91,7 @@ export function homeEmpty(): Screen {
           : step(1, s.agent, "에이전트 연결하기", "Claude, Codex, Cursor에 주소 한 줄", "#/connect", !s.agent)
       }
       ${step(2, s.rules, "기본 규칙 정하기", s.agent ? "이 에이전트의 한도와 판매자 규칙" : "한도와 판매자 · 연결하면 바로 이어져요", s.agent && me ? `#/setup/${me.id}` : undefined, s.agent && !s.rules)}
-      ${step(3, s.funds, "USDC 넣기", `지금 잔액 ${bal !== undefined ? usdc(bal) : "-.--"} · 먼저 넣어도 돼요`, "#/deposit", s.agent && s.rules)}
+      ${step(3, s.funds, "USDC 넣기", `USDC를 넣으면 일을 맡길 수 있어요 · 지금 잔액 ${bal !== undefined ? usdc(bal) : "-.--"}`, "#/deposit", s.agent && s.rules)}
     </ol>
   </div>
   <div class="cmd-input"><div aria-disabled="true">${ic.lock(18)}<span class="dim" style="flex:1;font-size:15px">${!s.agent ? "에이전트를 연결하면 일을 맡길 수 있어요" : !s.rules ? "기본 규칙을 정하면 일을 맡길 수 있어요" : "USDC를 넣으면 일을 맡길 수 있어요"}</span></div></div>
