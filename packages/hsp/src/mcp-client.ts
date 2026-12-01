@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { RequestOptions } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import { z } from "zod";
 import { buildCartMandate, rawToUsd } from "./cart.js";
 import { isAllowedHspUrl } from "./config.js";
@@ -51,26 +52,32 @@ export class McpHspClient implements HspClient {
     if (!isAllowedHspUrl(url)) throw new Error("HSP MCP 주소는 https만 (로컬 mock만 http://127.0.0.1)");
   }
 
-  async connect(): Promise<void> {
+  async connect(options?: RequestOptions): Promise<void> {
     const client = new Client({ name: "countersign", version: "0.0.0" });
-    await client.connect(new StreamableHTTPClientTransport(new URL(this.url)));
-    const { tools } = await client.listTools();
-    const names = new Set(tools.map((t) => t.name));
-    // 가이드: finalize_payment가 없으면 진행하지 않는다
-    const missing = (
-      ["get_chain_config", "create_order", "get_order", "prepare_payment", "finalize_payment", "submit_payment", "query_payment"] as const
-    ).filter((n) => !names.has(n));
-    if (missing.length) throw new Error(`HSP MCP에 필요한 도구 없음: ${missing.join(", ")}`);
-    for (const t of tools) this.inputSchemas[t.name] = t.inputSchema;
-    this.client = client;
+    const transport = new StreamableHTTPClientTransport(new URL(this.url));
+    try {
+      await client.connect(transport, options);
+      const { tools } = await client.listTools(undefined, options);
+      const names = new Set(tools.map((t) => t.name));
+      // 가이드: finalize_payment가 없으면 진행하지 않는다
+      const missing = (
+        ["get_chain_config", "create_order", "get_order", "prepare_payment", "finalize_payment", "submit_payment", "query_payment"] as const
+      ).filter((n) => !names.has(n));
+      if (missing.length) throw new Error(`HSP MCP에 필요한 도구 없음: ${missing.join(", ")}`);
+      for (const t of tools) this.inputSchemas[t.name] = t.inputSchema;
+      this.client = client;
+    } catch (error) {
+      await transport.close().catch(() => undefined);
+      throw error;
+    }
   }
 
   async close(): Promise<void> {
     await this.client?.close();
   }
 
-  async getChainConfig(): Promise<ChainConfig> {
-    if (!this.chainConfig) this.chainConfig = adaptChainConfig(await this.raw("get_chain_config", {}));
+  async getChainConfig(options?: RequestOptions): Promise<ChainConfig> {
+    if (!this.chainConfig) this.chainConfig = adaptChainConfig(await this.raw("get_chain_config", {}, options));
     return this.chainConfig;
   }
 
@@ -169,9 +176,9 @@ export class McpHspClient implements HspClient {
     return p.data;
   }
 
-  private async raw(tool: HspToolName, args: Record<string, unknown>): Promise<unknown> {
+  private async raw(tool: HspToolName, args: Record<string, unknown>, options?: RequestOptions): Promise<unknown> {
     if (!this.client) throw new Error("connect() 먼저");
-    const res = await this.client.callTool({ name: tool, arguments: args });
+    const res = await this.client.callTool({ name: tool, arguments: args }, undefined, options);
     if (res.isError) {
       const text = textOf(res.content);
       const code = /\b(\d{5})\b/.exec(text)?.[1];

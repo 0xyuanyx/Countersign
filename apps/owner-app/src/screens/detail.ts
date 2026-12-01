@@ -158,10 +158,10 @@ function signedLine(e: HistoryEntry): string {
   return odd.length ? `서명은 됐지만 ${esc(odd.join("·"))} 칸이 '다름'으로 기록돼 있어요 · 기록 자세히에서 확인하세요` : "여섯 칸을 모두 맞춰 보고 서명했어요";
 }
 
-/** 거래 줄: 실제 체인 거래(explorer_url)는 탐색기로, HSP 연결 전 테스트 결제는 번호만 */
+/** 거래 줄: 체인 거래는 탐색기 링크, 모의 결제는 모의 번호만 */
 function txRow(e: HistoryEntry, label: string): string {
   // 지갑 서버는 실제 체인 거래에만 explorer_url을 붙인다 (출금은 tx_hash만 와도 실제 거래)
-  const url = e.explorer_url ?? (isWithdraw(e) && !app.api.mock ? txUrl(e) : undefined);
+  const url = e.simulated ? undefined : e.explorer_url ?? (isWithdraw(e) && !app.api.mock ? txUrl(e) : undefined);
   if (url)
     return `<section class="card" style="margin-top:12px;padding:4px 16px">
       <a class="list-row" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
@@ -170,8 +170,8 @@ function txRow(e: HistoryEntry, label: string): string {
     </section>`;
   if (!e.tx_hash) return "";
   return `<section class="card" style="margin-top:12px;padding:12px 16px">
-      <span class="stack"><span class="t15">${label}</span><span class="dim t12 mono ellipsis">${esc(e.tx_hash)}</span>
-      <span class="dim t12" style="margin-top:4px">${app.api.mock ? "데모라 체인에 없는 번호예요" : "HSP 연결 전 테스트 결제라 탐색기에는 아직 없어요"}</span></span>
+      <span class="stack"><span class="t15">${e.simulated ? "모의 거래 번호" : label}</span><span class="dim t12 mono ellipsis">${esc(e.tx_hash)}</span>
+      <span class="dim t12" style="margin-top:4px">${app.api.mock ? "데모라 체인에 없는 번호예요" : e.simulated ? "체인에 기록되지 않은 번호예요" : "탐색기 링크를 받지 못했어요"}</span></span>
     </section>`;
 }
 
@@ -185,6 +185,11 @@ function withdrawBody(e: HistoryEntry): string {
 
 /** 서명·제출은 됐는데 HSP 확정 전이거나 확인이 끊긴 결제. 돈이 나갔을 수 있다 */
 function confirmingBody(e: HistoryEntry): string {
+  if (e.simulated) return `
+    <span class="t13" style="margin-top:12px;color:var(--ask)">모의 결제 확인 중</span>
+    <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC 모의 결제 확인 중이에요</h1>
+    <p class="muted" style="margin-top:8px">실제 USDC 잔액은 차감되지 않아요.</p>
+    ${e.tx_hash ? txRow(e, "결제 거래") : ""}`;
   const cut = e.code === "PAYMENT_UNCONFIRMED";
   if (isSafe(e))
     return `
@@ -216,11 +221,11 @@ function confirmingBody(e: HistoryEntry): string {
 const taskOf = (e: HistoryEntry) => (e.task_id ? app.data.tasks.find((t) => t.id === e.task_id) : undefined);
 
 function paidBody(e: HistoryEntry, animate: boolean): string {
-  // HSP 연결 전이라 결제는 지갑 서버의 테스트 결제다. 실제 체인 거래가 있을 때만 탐색기 링크
   const real = !!e.explorer_url;
   return `
-    <span class="t13" style="margin-top:12px;color:var(--ok)">${e.finality === "chain" ? "결제 완료 · 체인에서 확정 확인 (HSP 확정 응답 없음)" : "결제됨"}</span>
-    <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC를 냈어요</h1>
+    <span class="t13" style="margin-top:12px;color:var(--ok)">${e.simulated ? "모의 결제 완료" : e.finality === "chain" ? "결제 완료 · 체인에서 확정 확인 (HSP 확정 응답 없음)" : "결제됨"}</span>
+    <h1 class="title" style="margin-top:8px">${esc(e.seller ?? "판매자")}에 ${usdc(e.amount)} USDC${e.simulated ? " 모의 결제를 했어요" : "를 냈어요"}</h1>
+    ${e.simulated ? '<p class="dim t13" style="margin-top:8px">실제 USDC 잔액은 차감되지 않았어요.</p>' : ""}
     ${feeLine(e)}
     <p class="muted" style="margin-top:8px;line-height:22px">${esc(e.purpose ?? "")}${e.chain_id ? ` · ${esc(chainName(e.chain_id))}` : ""}</p>
     <section class="card" style="margin-top:24px;padding:20px 16px 16px">

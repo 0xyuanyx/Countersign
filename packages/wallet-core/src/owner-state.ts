@@ -250,6 +250,7 @@ export const TaskSchema = z.object({
   agent: z.string().optional(),
   /** 주인이 이 일을 맡긴 에이전트 연결 id. 없으면 아무 에이전트나 받아 갈 수 있다 */
   agent_id: z.string().optional(),
+  payment_mode: z.enum(["hsp", "mock"]).optional(),
   order_refs: z.array(z.string()),
   note: z.string().max(1000).optional(),
   /** finish_task의 구조화된 결과 (결과 카드). 주인이 확인 전까지 앱에 남긴다 */
@@ -271,10 +272,11 @@ export class TaskStore {
   list() {
     return this.rec.list().sort((a, b) => b.created_at - a.created_at);
   }
-  create(text: string, maxAmount: bigint | undefined, now: number, agentId?: string): Task {
+  create(text: string, maxAmount: bigint | undefined, now: number, agentId?: string, options: { id?: string; paymentMode?: Task["payment_mode"] } = {}): Task {
     const t: Task = {
       ...(agentId && { agent_id: agentId }),
-      id: newId("task"),
+      ...(options.paymentMode && { payment_mode: options.paymentMode }),
+      id: options.id ?? newId("task"),
       text,
       ...(maxAmount !== undefined && { max_amount_raw: uintToString(maxAmount), max_amount: formatAmount(maxAmount) }),
       created_at: now,
@@ -319,9 +321,9 @@ export class TaskStore {
     return next;
   }
   /** 가장 오래된 대기 일 */
-  nextOpen(agentId?: string): Task | undefined {
+  nextOpen(agentId?: string, paymentMode?: Task["payment_mode"]): Task | undefined {
     return this.list()
-      .filter((t) => t.status === "open" && (!t.agent_id || t.agent_id === agentId))
+      .filter((t) => t.status === "open" && (!t.agent_id || t.agent_id === agentId) && (!paymentMode || !t.payment_mode || t.payment_mode === paymentMode))
       .sort((a, b) => a.created_at - b.created_at)[0];
   }
   /** checkOrder에 넘길 일 정보 */

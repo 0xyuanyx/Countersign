@@ -4,6 +4,7 @@ import { PolicyFile, readOrCreateSharedSecret, statePaths } from "@countersign/w
 import { rpcBalanceReader } from "@countersign/wallet-mcp";
 import { formatAmount } from "@countersign/wallet-core";
 import { DEMO_SELLERS } from "./catalog.js";
+import { createPaymentStatus } from "./payment-status.js";
 import { createOwnerApi, listenOwnerApi } from "./server.js";
 
 /**
@@ -34,6 +35,7 @@ const server = createOwnerApi({
   paths,
   ownerToken,
   account: accountOf,
+  paymentStatus: createPaymentStatus(),
   agentOps: {
     address: async (agentId) => {
       const r = await signer.forAgent(agentId).address();

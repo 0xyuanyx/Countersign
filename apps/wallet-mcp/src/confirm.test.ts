@@ -44,6 +44,17 @@ function setup(hsp: MockHsp, balance = 100_000_000n, opts: { hspMode?: "mock" | 
 }
 
 describe("결제 상태: 확정만 paid", () => {
+  it("모의로 맡긴 일은 실제 HSP 모드에서 배정하거나 결제하지 않고, 이유를 적어 끝낸다", async () => {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    const { w, tasks } = setup(hsp, undefined, { hspMode: "mcp" });
+    const simulated = tasks.create("모의 작업", 100_000n, 1, undefined, { paymentMode: "mock" });
+    const live = tasks.create("HSP 작업", 100_000n, 2, undefined, { paymentMode: "hsp" });
+    expect(w.nextTask().task?.id).toBe(live.id);
+    expect(tasks.get(simulated.id)).toMatchObject({ status: "failed", note: expect.stringContaining("결제 모드가 바뀌어") });
+    const order = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    expect(await w.payOrder({ order_ref: order.order_ref, intent: { ...intent, task_id: simulated.id } })).toMatchObject({ ok: false, code: "TASK_PAYMENT_MODE_CHANGED" });
+  });
+
   it("확인 시간 안에 확정이 안 되면 confirming, 맡긴 일은 paid가 아님 → check_payment로 이어서 확정", async () => {
     const hsp = new MockHsp({ chainId: 133, token: USDC });
     const { w, history, tasks } = setup(hsp);

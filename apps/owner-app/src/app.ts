@@ -1,6 +1,6 @@
 // 앱 상태·주기적 새로고침·화면 전환·시트. 화면은 screens/*.ts가 HTML 문자열로 그린다.
 
-import { ApiError, type Agent, type Balance, type Check, type HistoryEntry, type OwnerApi, type PolicySummary, type PurchaseRequest, type Task } from "./api.js";
+import { ApiError, UNSUPPORTED, type Agent, type Balance, type Check, type HistoryEntry, type OwnerApi, type PaymentStatus, type PolicySummary, type PurchaseRequest, type Task } from "./api.js";
 import { esc, transition } from "./ui.js";
 
 export type Data = {
@@ -42,6 +42,8 @@ export type Screen = {
 
 export const app = {
   api: undefined as unknown as OwnerApi,
+  paymentStatus: undefined as PaymentStatus | undefined,
+  paymentModeRevision: 0,
   data: { history: [], requests: [], tasks: [], agents: [] } as Data,
   route: { name: "home" } as Route,
   /** 이미 한 번 움직임을 보여 준 것 (다시 그릴 때 또 움직이지 않게) */
@@ -87,6 +89,26 @@ export function go(path: string): void {
 let timer: number | undefined;
 let hiddenTick = 0;
 let fast = 0;
+let paymentStatusSeq = 0;
+
+export function setPaymentStatus(status: PaymentStatus): void {
+  const previous = app.paymentStatus;
+  if (previous?.state === status.state && previous.chainId === status.chainId) return;
+  paymentStatusSeq++;
+  if ((previous?.state === "mock") !== (status.state === "mock")) app.paymentModeRevision++;
+  app.paymentStatus = status;
+  app.render();
+}
+
+export async function refreshPaymentStatus(): Promise<void> {
+  const api = app.api;
+  const seq = ++paymentStatusSeq;
+  // 지갑 서버에 닿지 않는 것(offline)과 서버가 HSP에 못 붙는 것(unavailable)은 다르게 보여 준다
+  const status = await api.paymentStatus().catch((error: unknown): PaymentStatus => ({
+    state: error instanceof ApiError && error.message === UNSUPPORTED ? "unsupported" : error instanceof ApiError && error.status === 0 ? "offline" : "unavailable",
+  }));
+  if (app.api === api && seq === paymentStatusSeq) setPaymentStatus(status);
+}
 
 // ─── 숨긴 에이전트 (지갑 서버가 숨김을 저장하지 못할 때 이 폰에만) ───
 const HIDDEN_KEY = "cs.hiddenAgents";
@@ -175,12 +197,15 @@ export async function refresh(): Promise<void> {
     app.data = next;
     if (changed) app.render();
     app.afterRefresh();
+    // 지갑 서버가 다시 닿으면 결제 상태도 다시 확인한다 (꺼져 있던 동안의 '지갑 서버 끊김'을 걷어 냄)
+    if (app.paymentStatus?.state === "offline") void refreshPaymentStatus();
   } catch (e) {
     if (stale()) return;
     const authFailed = e instanceof ApiError && e.status === 401;
     const msg = authFailed ? "주인 토큰이 바뀌었어요" : e instanceof Error ? e.message : "지갑 서버에 닿지 않아요";
     if (app.data.offline !== msg) {
       app.data = { ...app.data, offline: msg, authFailed };
+      if (e instanceof ApiError && e.status === 0 && app.paymentStatus && app.paymentStatus.state !== "mock") setPaymentStatus({ state: "offline" });
       app.render();
     }
   }
@@ -207,7 +232,12 @@ function kick(): void {
 export function startPolling(): void {
   if (!pollingStarted) {
     pollingStarted = true;
-    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && kick());
+    void refreshPaymentStatus();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      void refreshPaymentStatus();
+      kick();
+    });
   }
   kick();
 }

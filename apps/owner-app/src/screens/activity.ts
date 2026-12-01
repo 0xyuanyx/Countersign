@@ -29,19 +29,29 @@ function sum(es: HistoryEntry[]): number {
   return es.reduce((s, e) => s + spentOf(e), 0);
 }
 
+function paymentTotal(entries: HistoryEntry[]): string {
+  const simulated = sum(entries.filter((e) => e.simulated));
+  const live = sum(entries.filter((e) => !e.simulated));
+  if (simulated > 0) return `${live > 0 ? `결제 ${live.toFixed(2)} · ` : ""}모의 ${simulated.toFixed(2)} USDC`;
+  return `${live.toFixed(2)} USDC`;
+}
+
 function groupStatus(g: Group): { dot: string; text: string; open: boolean } {
   const paid = sum(g.entries);
   const blocked = g.entries.filter((e) => e.status === "rejected").length;
   const pending = g.entries.some((e) => e.status === "pending" && app.data.requests.some((r) => r.id === e.request_id));
+  const confirming = g.entries.filter((e) => e.status === "confirming");
+  const liveConfirming = confirming.filter((e) => !e.simulated);
   const st = g.task?.status;
   if (pending) return { dot: "ask", text: "결제 전에 물어보는 중", open: true };
-  if (g.entries.some((e) => e.status === "confirming") && g.entries.filter((e) => e.status === "confirming").every(isSafe))
+  if (confirming.length && !liveConfirming.length) return { dot: "ask", text: "모의 결제 확인 중", open: true };
+  if (liveConfirming.length && liveConfirming.every(isSafe))
     return { dot: "ask", text: "결제 안전 · HSP 확정 기다리는 중", open: true };
-  if (g.entries.some((e) => e.status === "confirming")) return { dot: "ask", text: "결제 확인 중 · 돈이 나갔을 수 있어요", open: true };
+  if (liveConfirming.length) return { dot: "ask", text: "결제 확인 중 · 돈이 나갔을 수 있어요", open: true };
   if (st === "open" || st === "working") return { dot: "ask", text: `진행 중${blocked ? ` · ${blocked}건 막음` : ""}`, open: true };
   if (st === "cancelled") return { dot: "off", text: "그만둠", open: false };
   if (st === "paused") return { dot: "ask", text: "멈춤", open: true };
-  if (paid > 0) return { dot: "", text: blocked ? `끝 · ${blocked}건 막고 ${paid.toFixed(2)} 결제` : `끝 · ${paid.toFixed(2)} USDC`, open: false };
+  if (paid > 0) return { dot: "", text: `끝 · ${blocked ? `${blocked}건 막음 · ` : ""}${paymentTotal(g.entries)}`, open: false };
   const last = g.entries[0];
   if (st === "failed" || (last && last.status !== "paid")) return { dot: "bad", text: `못 함${last ? ` · ${shortReason(last)}` : ""}`, open: false };
   return { dot: "off", text: "아직 결제 없음", open: false };
@@ -53,6 +63,7 @@ function row(e: HistoryEntry): string {
     <span class="stack"><span class="t15" style="font-weight:500">${esc(entryTitle(e))}</span><span class="dim t13 ellipsis" style="${e.status === "rejected" ? "color:var(--bad-text)" : ""}">${hhmm(e.at)} · ${esc(shortReason(e))}</span></span>
     <span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none">
       <span class="t15" style="${rej ? "color:var(--fg3)" : ""}">${rej ? "" : "−"}${usdc(e.amount)}</span>
+      ${e.simulated && e.status === "paid" ? '<span class="dim t12">모의 결제 완료</span>' : ""}
       ${rej ? strip(e, { size: "mini" }) : ""}
     </span>
   </a>`;
@@ -61,8 +72,7 @@ function row(e: HistoryEntry): string {
 export function activity(): Screen {
   const gs = groups();
   const today = gs.filter((g) => dayLabel(g.at) === "오늘");
-  // 화면에 보이는 내역과 맞게: 오늘 결제된 것만 더한다 (출금 제외)
-  const spentToday = sum(app.data.history.filter((e) => dayLabel(e.at) === "오늘"));
+  const todayTotal = paymentTotal(app.data.history.filter((e) => dayLabel(e.at) === "오늘"));
   // 날짜별로 나눈다
   const sections = new Map<string, Group[]>();
   for (const g of gs) {
@@ -94,7 +104,7 @@ export function activity(): Screen {
       <div class="topbar"><h1 class="title-md">결제 내역</h1><span class="live"><span class="dot ${app.data.offline ? "off" : ""}" style="width:6px;height:6px"></span>${app.data.offline ? "끊김" : "실시간"}</span></div>
       ${offlineBanner()}
       <div style="display:flex;justify-content:space-between;margin-top:16px;font-size:13px" class="muted">
-        <span>오늘 · 맡긴 일 ${today.filter((g) => g.task).length}개</span><span>${spentToday.toFixed(2)} USDC 씀</span>
+        <span>오늘 · 맡긴 일 ${today.filter((g) => g.task).length}개</span><span>${todayTotal}</span>
       </div>
       <div style="margin-top:4px">
         ${

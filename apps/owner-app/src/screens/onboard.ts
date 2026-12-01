@@ -5,7 +5,7 @@
 import { ApiError, chainIds, type NewAgent } from "../api.js";
 import { app, currentAgent, go, refresh, refreshSoon, selectAgent, type Screen } from "../app.js";
 import { busy, esc, ic, toast, usdc } from "../ui.js";
-import { agentState, attached, chainName, chainShort, tabs } from "./common.js";
+import { agentState, attached, chainName, paymentStatusChip, paymentStatusNotice, tabs } from "./common.js";
 import { MockOwnerApi } from "../mock.js";
 import { unlock } from "./gates.js";
 
@@ -80,8 +80,9 @@ export function homeEmpty(): Screen {
           ? `<button type="button" class="chip-agent press" data-act="agents"><span class="av"><img src="/mark.svg" width="22" height="22" alt=""></span>${esc(me.name)}${ic.chevD()}</button>`
           : `<span style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600"><img src="/mark.svg" width="28" height="28" alt="">Countersign</span>`
       }
-      <span class="chip-net${app.api.mock ? " demo" : ""}">${app.api.mock ? "데모 모드 · " : ""}${esc(chainShort(chainIds(app.data.policy)[0]) || "—")}</span>
+      ${paymentStatusChip()}
     </div>
+    ${paymentStatusNotice()}
     <h1 class="title-md" style="margin-top:28px;font-size:26px;line-height:1.3">에이전트를 연결하면<br>지갑이 결제를 지켜봐요</h1>
     <p class="muted" style="margin-top:10px">${done} / 3 · 세 단계면 시작할 수 있어요</p>
     <ol class="start-steps">

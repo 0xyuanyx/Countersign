@@ -141,3 +141,63 @@ describe("주인 API 공개 모드 (터널로 인터넷에 열 때)", () => {
     expect(evil.headers.get("access-control-allow-origin")).toBeNull();
   });
 });
+
+describe("작업을 접수할 때의 HSP 상태", () => {
+  const taskPaths = statePaths({ COUNTERSIGN_HOME: mkdtempSync(join(tmpdir(), "countersign-owner-tasks-")) });
+  let taskServer: Server;
+  let taskBase: string;
+  let state: "ready" | "mock" | "ip_blocked" | "unavailable";
+  beforeAll(async () => {
+    taskServer = createOwnerApi({ policy, paths: taskPaths, ownerToken: TOKEN, paymentStatus: async () => ({ state }) });
+    taskBase = await listenOwnerApi(taskServer, 0);
+  });
+  afterAll(() => void taskServer.close());
+
+  const submit = (text: string, options = {}) => fetch(`${taskBase}/api/tasks`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ text, ...options }),
+  });
+  const list = async () => (await (await fetch(`${taskBase}/api/tasks`)).json() as { tasks: { id: string; text: string }[] }).tasks;
+
+  it("홈에서 확인한 후 IP가 바뀌면 작업을 대기열에 넣지 않는다", async () => {
+    state = "ready";
+    expect(await (await fetch(`${taskBase}/api/payment-status`)).json()).toEqual({ state: "ready" });
+    state = "ip_blocked";
+    const response = await submit("IP 변경 뒤 요청", { paymentMode: "hsp" });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "HSP_IP_BLOCKED" });
+    expect((await list()).some((t) => t.text === "IP 변경 뒤 요청")).toBe(false);
+  });
+
+  it("모의 결제에 동의해야 접수하며, 모의 동의를 실제 HSP 결제로 재사용하지 않는다", async () => {
+    state = "mock";
+    const unconfirmed = await submit("모의 동의 없는 요청");
+    expect(unconfirmed.status).toBe(409);
+    expect(await unconfirmed.json()).toMatchObject({ code: "MOCK_CONFIRMATION_REQUIRED" });
+    expect((await submit("모의 동의 요청", { paymentMode: "mock" })).status).toBe(201);
+    state = "ready";
+    const changed = await submit("모드가 바뀐 요청", { paymentMode: "mock" });
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toMatchObject({ code: "PAYMENT_MODE_CHANGED" });
+  });
+
+  it("동일한 접수 요청이 동시에 도착해도 작업은 한 건이며 다른 입력으로 재사용할 수 없다", async () => {
+    state = "ready";
+    const options = { paymentMode: "hsp", requestId: "9ac5c8d68fb74f678d40f2583a5af591" };
+    const responses = await Promise.all([submit("재전송된 요청", options), submit("재전송된 요청", options)]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 201]);
+    const [first, second] = await Promise.all(responses.map((r) => r.json() as Promise<{ id: string }>));
+    expect(first?.id).toBe(second?.id);
+    expect((await list()).filter((t) => t.text === "재전송된 요청")).toHaveLength(1);
+    expect((await submit("다른 입력", options)).status).toBe(409);
+  });
+
+  it("입력창이 허용하는 2000자 한국어 본문을 한 번에 접수한다", async () => {
+    state = "ready";
+    const text = "일".repeat(2000);
+    const response = await submit(text, { paymentMode: "hsp" });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ text });
+  });
+});

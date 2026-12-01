@@ -2,7 +2,7 @@
 // 샘플 값은 design/README.md "2026-11-25 검토 반영"과 맞춘다: 잔액 24.80, 오늘 1.30 / 5.00, 데모 상품 상권 리포트(area-report).
 // 주소·해시는 데모용으로 만든 값이다.
 
-import type { Agent, Balance, NewAgent, Check, HistoryEntry, OwnerApi, PauseState, PolicyFileJson, PolicySummary, PurchaseRequest, Task } from "./api.js";
+import type { Agent, Balance, NewAgent, Check, HistoryEntry, OwnerApi, PauseState, PaymentStatus, PolicyFileJson, PolicySummary, PurchaseRequest, Task, TaskSubmission } from "./api.js";
 import { ApiError } from "./api.js";
 import { isTrip, mockProduct, searchReceipt, tripPlan, type MockProduct } from "./mock-sellers.js";
 
@@ -304,13 +304,18 @@ export class MockOwnerApi implements OwnerApi {
   async tasks() {
     return this.delay([...this.taskList].sort((a, b) => b.created_at - a.created_at));
   }
-  async createTask(text: string, maxAmount?: string) {
-    if (maxAmount && Number(maxAmount) > Number(this.dailyMax))
-      throw new ApiError(400, `일 예산 ${maxAmount} USDC가 하루 최대 ${this.dailyMax} USDC보다 커요`, "TASK_OVER_DAILY");
+  /** 가짜 데모는 실제 결제처럼 보여 준다 (칩은 '데모 모드', 모의 결제 확인 창 없음) */
+  async paymentStatus(): Promise<PaymentStatus> {
+    return { state: "ready", chainId: 11155111 };
+  }
+  async createTask(text: string, submission: TaskSubmission) {
+    const id = `task_${submission.requestId}`;
+    const previous = this.taskList.find((t) => t.id === id);
+    if (previous) return this.delay(previous);
     const now = Math.floor(Date.now() / 1000);
-    const t = task(`task_${now}`, text, maxAmount, "open", now, []);
+    const t = task(id, text, undefined, "open", now, []);
     // 예산 없이 맡기면 데모 판매자는 1회 최대 안에서 청구한다 (지갑은 건당·하루 한도만 본다)
-    const cap = maxAmount ?? this.perTxMax;
+    const cap = this.perTxMax;
     this.taskList.unshift(t);
     // 데모 각본 (에이전트가 청구서를 받아 오는 데 2.5초):
     // 첫 일 → 처음 보는 판매자라 구매 요청, 다음 일 → 등록된 판매자 이름에 다른 주소(바꿔치기)를 막고 진짜 주소로 다시 결제, 그다음부터는 바로 결제

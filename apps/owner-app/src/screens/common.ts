@@ -1,4 +1,4 @@
-import { CHAIN_NAME, CODE_TEXT, type Agent, type HistoryEntry } from "../api.js";
+import { CHAIN_NAME, CODE_TEXT, chainIds, type Agent, type HistoryEntry } from "../api.js";
 import { app } from "../app.js";
 import { esc, ic } from "../ui.js";
 
@@ -11,6 +11,28 @@ export function tabs(active: "home" | "activity" | "policy" | "settings"): strin
     ${t("policy", "정책", ic.sliders())}
     ${t("settings", "설정", ic.gear())}
   </nav>`;
+}
+
+export function paymentStatusChip(): string {
+  const status = app.paymentStatus;
+  const state = status?.state;
+  const testnet = status?.chainId === 11155111 || status?.chainId === 133;
+  // 가짜 데모(설치 없이 보기)는 지갑 서버·HSP가 없다 → 데모라고만
+  if (app.api?.mock) return `<span class="chip-net demo" role="status" data-payment-status>데모 모드</span>`;
+  const label = state === "ready" ? (testnet ? "테스트넷 결제" : "HSP 결제")
+    : state === "mock" ? "모의 결제"
+      : state === "ip_blocked" ? "HSP 연결 차단"
+        : state === "unavailable" ? "HSP 연결 실패"
+          : state === "offline" ? "지갑 서버 끊김"
+            // 결제 상태를 알려 주지 않는 예전 지갑 서버: 예전처럼 체인 이름
+            : state === "unsupported" ? esc(chainShort(chainIds(app.data.policy)[0]) || "—") : "확인 중";
+  return `<span class="chip-net${state === "mock" ? " demo" : ""}" role="status" data-payment-status>${label}</span>`;
+}
+
+export function paymentStatusNotice(): string {
+  const state = app.paymentStatus?.state;
+  if (state === "ip_blocked") return '<p class="t13" style="margin-top:8px;color:var(--bad-text)">HSP가 결제 서버 접속을 막았어요(403). 결제 서버의 공인 IP를 HSP 허용 목록에 등록해 주세요.</p>';
+  return "";
 }
 
 export function offlineBanner(): string {
@@ -72,6 +94,7 @@ export function shortReason(e: HistoryEntry): string {
   if (e.kind === "withdraw") return "주인 계정으로 출금";
   if (e.status === "paid") return e.purpose ?? "결제";
   if (e.status === "pending") return "결제 전에 물어보는 중";
+  if (e.simulated && e.status === "confirming") return "모의 결제 확인 중";
   if (isSafe(e)) return "결제 안전 · 확정 기다리는 중";
   if (e.status === "confirming") return e.code === "PAYMENT_UNCONFIRMED" ? "결제 확인이 끊겨서 다시 확인하는 중" : "결제 확인 중";
   if (e.status === "failed") return "HSP 단계에서 실패 · 돈은 안 나감";
@@ -86,6 +109,8 @@ export function entryTitle(e: HistoryEntry): string {
 
 export function statusWord(e: HistoryEntry): string {
   if (e.kind === "withdraw") return e.status === "confirming" ? "출금 확인 중" : e.status === "failed" ? "출금 실패" : "출금";
+  if (e.simulated && e.status === "paid") return "모의 결제 완료";
+  if (e.simulated && e.status === "confirming") return "모의 확인 중";
   if (isSafe(e)) return "안전 · 확정 중";
   return { paid: "결제됨", rejected: "거절", pending: "확인 대기", failed: "실패", confirming: "확인 중" }[e.status];
 }

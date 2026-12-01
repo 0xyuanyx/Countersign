@@ -219,6 +219,12 @@ export class WalletService {
       return this.rejected(id, orderRef, reject("WALLET_PAUSED", "pause", `주인이 이 에이전트(${caller})를 멈춤`), intentInfo, undefined, ctx);
     }
 
+    const task = intentInfo.task_id ? this.d.tasks?.get(intentInfo.task_id) : undefined;
+    const assignedTask = task && (!task.agent_id || task.agent_id === (who.id ?? "local")) ? task : undefined;
+    if (assignedTask?.payment_mode && assignedTask.payment_mode !== this.paymentMode) {
+      return this.rejected(id, orderRef, reject("TASK_PAYMENT_MODE_CHANGED", "policy", "일을 맡길 때 선택한 결제 모드와 지금 결제 모드가 달라요"), intentInfo, undefined, ctx);
+    }
+
     const agent = await this.account();
     if (typeof agent !== "string") return this.rejected(id, orderRef, agent, intentInfo);
     ctx.agent = agent;
@@ -235,12 +241,7 @@ export class WalletService {
     }
     ctx.order = order;
     // 맡긴 일로 받은 청구서는 그 일에 붙여 둔다 (상태는 바꾸지 않는다: 멈춘 일은 멈춘 채로)
-    if (intentInfo.task_id) {
-      const t = this.d.tasks?.get(intentInfo.task_id);
-      if (t && (!t.agent_id || t.agent_id === (who.id ?? "local"))) {
-        this.d.tasks!.update(t.id, { addOrder: orderRef }, this.now());
-      }
-    }
+    if (assignedTask) this.d.tasks!.update(assignedTask.id, { addOrder: orderRef }, this.now());
 
     // 2. 정책·의도 검사 (prepare 전에 한 번: 나쁜 주문이면 HSP에 서명 대상을 만들게 하지도 않는다)
     const extras = this.extras(orderRef, intentInfo.task_id, who.id);
@@ -632,7 +633,17 @@ export class WalletService {
     } catch {
       return { task: null };
     }
-    const t = store.nextOpen(me);
+    // 맡길 때의 결제 모드와 지금 지갑의 결제 모드가 다르면 조용히 남겨 두지 않고 이유를 적어 끝낸다 (앱 홈에 '못 끝냈어요 · 이유')
+    const modeName = { mock: "모의 결제", hsp: "HSP 결제" } as const;
+    for (const x of store.list()) {
+      if (x.status !== "open" || !x.payment_mode || x.payment_mode === this.paymentMode || (x.agent_id && x.agent_id !== me)) continue;
+      store.update(
+        x.id,
+        { status: "failed", note: `결제 모드가 바뀌어 시작하지 않았어요 (맡길 때 ${modeName[x.payment_mode]}, 지금 지갑 ${modeName[this.paymentMode]}) · 다시 맡겨 주세요` },
+        this.now(),
+      );
+    }
+    const t = store.nextOpen(me, this.paymentMode);
     if (t) {
       store.update(t.id, { status: "working", agent: c.name }, this.now());
       return { task: { id: t.id, text: t.text, max_amount: t.max_amount }, how_to: TASK_HOW_TO(t.id, t.max_amount) };
@@ -645,7 +656,7 @@ export class WalletService {
     );
     const r = store
       .list()
-      .filter((x) => (x.agent_id ?? me) === me && (x.status === "working" || x.status === "paid") && this.now() - x.updated_at > 60)
+      .filter((x) => (x.agent_id ?? me) === me && (!x.payment_mode || x.payment_mode === this.paymentMode) && (x.status === "working" || x.status === "paid") && this.now() - x.updated_at > 60)
       .find((x) => decided.some((q) => q.task_id === x.id && (q.decided_at ?? 0) >= x.updated_at - 60));
     if (!r) return { task: null };
     store.update(r.id, { agent: c.name }, this.now());
@@ -701,6 +712,10 @@ export class WalletService {
 
   private pol(): Policy {
     return resolvePolicy(this.d.policy);
+  }
+
+  private get paymentMode(): "mock" | "hsp" {
+    return this.d.hspMode === "mock" ? "mock" : "hsp";
   }
 
   private async waitFinal(paymentId: string, events: { stage: string; at: number }[], orderRefOf: string): Promise<QueryResult> {

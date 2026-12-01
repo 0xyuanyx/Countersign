@@ -1,10 +1,9 @@
 // 맡길 일 입력칸 (Command). 홈 아래 상자와 키보드 위로 커진 상자는 같은 요소다.
-// 누르면 그 자리에서 위로 커지고, 완료를 누르거나 키보드를 내려도 쓴 글은 상자에 남는다.
-// 최대 금액 칩은 커진 상자 바로 아래. 보내기 뒤에 따로 뜨는 확인 시트는 없다 (11/26 태민 결정).
+// 키보드와 패널의 열림 상태를 따로 관리한다. 닫을 때도 초안을 보존한다.
 // #app 바깥에 한 번만 만든다: 홈이 3초마다 다시 그려져도 글과 키보드가 사라지지 않게.
 
-import { ApiError, type CatalogChip } from "./api.js";
-import { app, refreshSoon } from "./app.js";
+import { ApiError, type CatalogChip, type OwnerApi, type PaymentMode } from "./api.js";
+import { app, refreshPaymentStatus, refreshSoon, setPaymentStatus } from "./app.js";
 import { busy, esc, ic, toast, usdc } from "./ui.js";
 
 export type ComposerState = {
@@ -12,7 +11,7 @@ export type ComposerState = {
   locked?: string;
   agent: string;
   perTx: string;
-  /** 하루 최대. 맡길 때 서버에 넘기는 상한(일마다 예산을 따로 두지 않음) */
+  /** 작성 화면에 표시하는 하루 최대 */
   dailyMax?: string;
   recent: string[];
 };
@@ -105,25 +104,41 @@ function build(): HTMLElement {
     <div class="composer-wrap">
       <div class="composer-head">
         <span class="stack"><span class="t15b">에이전트에게 맡기기</span><span class="dim t12" data-agent></span></span>
-        <button type="button" class="pill" data-act="done">완료</button>
+        <button type="button" class="pill" data-act="close">닫기</button>
       </div>
       <div class="composer-lock" data-lock>${ic.lock(18)}<span class="dim" data-lock-text></span></div>
       <div class="composer-box" data-box>
         <span class="composer-ic">${ic.msg()}</span>
         <textarea rows="1" maxlength="2000" placeholder="에이전트에게 맡길 일" aria-label="에이전트에게 맡길 일" enterkeyhint="enter"></textarea>
-        <button type="button" class="send-ic off" data-act="send" aria-label="보내기">${ic.up()}</button>
+        <button type="button" class="send-ic off" data-act="send" aria-label="일 맡기기">${ic.up()}</button>
       </div>
+      <p class="composer-error t13" data-submit-error role="status" hidden></p>
       <div class="composer-extra">
         <p class="dim t12" style="line-height:18px" data-limit></p>
         <p class="t12" style="line-height:18px;color:var(--ask)" data-hint hidden></p>
         <div data-suggest></div>
         <div data-recent></div>
       </div>
-    </div>`;
+    </div>
+    <dialog class="composer-dialog" aria-labelledby="mock-task-title" aria-describedby="mock-task-note">
+      <form method="dialog">
+        <h2 class="title-md" id="mock-task-title">모의 결제로 일을 맡길까요?</h2>
+        <p class="muted" id="mock-task-note">내역에는 모의 결제로 기록되고, 실제 USDC 잔액은 차감되지 않아요.</p>
+        <div class="row-2">
+          <button type="submit" class="btn press" value="cancel" autofocus>취소</button>
+          <button type="submit" class="btn btn-primary press" value="confirm">모의로 맡기기</button>
+        </div>
+      </form>
+    </dialog>`;
   document.body.append(root);
 
   const ta = root.querySelector("textarea")!;
   const send = root.querySelector<HTMLButtonElement>('[data-act="send"]')!;
+  const errorLine = root.querySelector<HTMLElement>("[data-submit-error]")!;
+  const confirmation = root.querySelector("dialog")!;
+  let pending: { api: OwnerApi; agentId?: string; text: string; requestId: string } | undefined;
+  let acceptedMock: { api: OwnerApi; revision: number } | undefined;
+  let submitting = false;
   ta.value = loadDraft();
   // 시험 칩의 글을 고치거나 지우면 기대 결과 한 줄도 내린다
   ta.addEventListener("input", () => {
@@ -155,7 +170,9 @@ function build(): HTMLElement {
   };
   const collapse = () => {
     root.classList.remove("open");
+    ta.blur();
     ta.scrollTop = 0;
+    errorLine.hidden = true;
     grow();
   };
 
@@ -165,48 +182,75 @@ function build(): HTMLElement {
     for (const ms of [120, 350, 700]) setTimeout(kb, ms);
   });
   ta.addEventListener("input", () => {
+    errorLine.hidden = true;
     sync();
     grow();
   });
-  // 키보드를 내리면(완료·바깥 누름·iOS 키보드 내림) 포커스가 빠진다 → 상자만 접고 글은 둔다
-  // 칩을 누르는 중이면(아이폰은 버튼을 눌러도 포커스가 빠진다) 접지 않고 바로 다시 포커스한다
-  let holding = 0;
-  ta.addEventListener("blur", () =>
-    setTimeout(() => {
-      if (document.activeElement === ta) return;
-      if (Date.now() - holding < 600 && root.classList.contains("open")) return;
-      collapse();
-    }, 0),
-  );
-  root.querySelector(".composer-scrim")!.addEventListener("click", () => ta.blur());
+  root.querySelector(".composer-scrim")!.addEventListener("click", collapse);
   // 칩·보내기를 눌러도 키보드가 내려가지 않게
-  // pointerdown만 막으면 아이폰 Safari는 mousedown에서 포커스를 옮겨 키보드를 내린다 → 셋 다 막는다
   const KEEP = "[data-recent-text], [data-act='send'], summary";
   for (const ev of ["pointerdown", "mousedown"] as const)
     root.querySelector(".composer-wrap")!.addEventListener(ev, (e) => {
-      const t = e.target as HTMLElement;
-      if (t.closest(KEEP) && root.classList.contains("open")) {
-        holding = Date.now();
-        e.preventDefault();
-      }
+      if ((e.target as Element).closest(KEEP) && root.classList.contains("open")) e.preventDefault();
     });
-  root.querySelector(".composer-wrap")!.addEventListener(
-    "touchstart",
-    (e) => {
-      if ((e.target as HTMLElement).closest(KEEP) && root.classList.contains("open")) holding = Date.now();
-    },
-    { passive: true },
-  );
   /** 칩을 누른 뒤 키보드가 내려갔으면 바로 다시 올린다 (누른 손가락 동작 안이라 아이폰도 허락함) */
   const keepFocus = () => {
     if (root.classList.contains("open") && document.activeElement !== ta) ta.focus({ preventScroll: true });
   };
+
+  async function confirmMock(api: OwnerApi): Promise<boolean> {
+    const revision = app.paymentModeRevision;
+    if (acceptedMock?.api === api && acceptedMock.revision === revision) return true;
+    if (root.hidden || !root.classList.contains("open")) return false;
+    ta.blur();
+    confirmation.returnValue = "";
+    const accepted = await new Promise<boolean>((resolve) => {
+      confirmation.addEventListener("close", () => resolve(confirmation.returnValue === "confirm"), { once: true });
+      confirmation.showModal();
+    });
+    if (accepted && app.api === api) acceptedMock = { api, revision };
+    return accepted;
+  }
+
+  async function submitTask(text: string): Promise<boolean> {
+    const api = app.api;
+    const agentId = api.agentId;
+    if (pending?.api !== api || pending.agentId !== agentId || pending.text !== text) {
+      const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+      pending = { api, agentId, text, requestId };
+    }
+    const { requestId } = pending;
+    // 상태를 모르거나(예전 서버·끊김) 아직 확인 중이면 한 번 다시 확인한다. 서버도 접수 직전에 다시 확인한다
+    const known = app.paymentStatus?.state;
+    if (!known || known === "unsupported" || known === "offline") await refreshPaymentStatus();
+    if (app.paymentStatus?.state === "unsupported") {
+      // 결제 상태 확인이 없는 예전 지갑 서버: 예전 방식으로 맡긴다 (배포 순서와 상관없이 접수되게)
+      await api.createTask(text, { agentId, requestId, legacy: { fallbackMax: state?.dailyMax ?? state?.perTx } });
+      pending = undefined;
+      return true;
+    }
+    const sendTask = (paymentMode?: PaymentMode) => api.createTask(text, { agentId, paymentMode, requestId });
+    const mock = app.paymentStatus?.state === "mock";
+    if (mock && !(await confirmMock(api))) return false;
+    try {
+      await sendTask(mock ? "mock" : app.paymentStatus?.state === "ready" ? "hsp" : undefined);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "MOCK_CONFIRMATION_REQUIRED") throw error;
+      setPaymentStatus({ state: "mock" });
+      if (!(await confirmMock(api))) return false;
+      await sendTask("mock");
+    }
+    pending = undefined;
+    return true;
+  }
+
   root.addEventListener("click", async (e) => {
-    const t = e.target as HTMLElement;
+    const t = e.target as Element;
     if (t.closest("summary")) return void setTimeout(keepFocus, 0);
     const rec = t.closest<HTMLElement>("[data-recent-text]");
     if (rec) {
       ta.value = rec.dataset.recentText!;
+      errorLine.hidden = true;
       // 공격 시험 칩: 지갑이 어떻게 막아야 하는지 입력칸 아래에 한 줄
       const hint = root.querySelector<HTMLElement>("[data-hint]")!;
       hint.textContent = rec.dataset.expect ? `시험: ${rec.dataset.expect}` : "";
@@ -218,27 +262,34 @@ function build(): HTMLElement {
       return;
     }
     const act = t.closest<HTMLElement>("[data-act]")?.dataset.act;
-    if (act === "done") {
-      ta.blur();
-      collapse();
-    }
+    if (act === "close") return collapse();
+    if (!act && t.closest("[data-box]") && t !== ta) ta.focus({ preventScroll: true });
     if (act === "send") {
+      if (submitting) return;
       if (!root.classList.contains("open") || !ta.value.trim()) return void ta.focus();
-      send.disabled = true;
+      submitting = true;
+      errorLine.hidden = true;
       try {
         const text = ta.value.trim();
-        await busy(send, "", () => app.api.createTask(text, undefined, taskCap()));
-        ta.value = "";
+        if (!(await busy(send, "", () => submitTask(text)))) return;
+        if (ta.value.trim() === text) ta.value = "";
         root.querySelector<HTMLElement>("[data-hint]")!.hidden = true;
         sync();
-        ta.blur();
         collapse();
         toast("맡겼어요 · 내역에서 진행을 볼 수 있어요");
         refreshSoon();
-      } catch (err) {
-        toast(err instanceof ApiError ? err.message : "맡기지 못했어요");
+      } catch (error) {
+        if (error instanceof ApiError) {
+          if (error.code === "HSP_IP_BLOCKED") setPaymentStatus({ state: "ip_blocked" });
+          if (error.code === "HSP_UNAVAILABLE") setPaymentStatus({ state: "unavailable" });
+          if (error.code === "PAYMENT_MODE_CHANGED") void refreshPaymentStatus();
+        }
+        errorLine.textContent = error instanceof Error ? error.message : "맡기지 못했어요";
+        errorLine.hidden = false;
+        if (!root.classList.contains("open")) toast(errorLine.textContent);
+      } finally {
+        submitting = false;
       }
-      send.disabled = false;
     }
   });
 
@@ -297,7 +348,9 @@ export function showComposer(s: ComposerState): void {
   el.hidden = false;
   el.classList.toggle("locked", !!s.locked);
   el.querySelector("[data-lock-text]")!.textContent = s.locked ?? "";
-  el.querySelector("[data-agent]")!.textContent = s.agent;
+  const mock = app.paymentStatus?.state === "mock";
+  el.querySelector("[data-agent]")!.textContent = `${s.agent}${mock ? " · 모의 결제" : ""}`;
+  el.querySelector('[data-act="send"]')!.setAttribute("aria-label", mock ? "모의로 맡기기" : "일 맡기기");
   if (s.locked) el.querySelector("textarea")!.blur();
   if (el.classList.contains("open")) paintExtra();
 }
@@ -305,12 +358,9 @@ export function showComposer(s: ComposerState): void {
 /** 홈이 아닌 화면에서는 숨긴다 (쓴 글은 남겨 둠) */
 export function hideComposer(): void {
   if (!el || el.hidden) return;
+  const dialog = el.querySelector("dialog")!;
+  if (dialog.open) dialog.close();
   el.querySelector("textarea")!.blur();
   el.classList.remove("open");
   el.hidden = true;
-}
-
-/** 서버의 맡기기는 상한(maxAmount)을 받는다. 일마다 예산을 고르지 않으니 하루 최대를 넘긴다 (결제 건마다 1회 최대는 지갑이 따로 본다) */
-function taskCap(): string {
-  return state?.dailyMax ?? state?.perTx ?? "0.5";
 }

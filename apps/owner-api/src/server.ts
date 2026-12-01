@@ -15,6 +15,7 @@ import {
   parseAmount,
   readPause,
   summarizePolicy,
+  uintToString,
   writePause,
   type AgentInfo,
   type Connection,
@@ -23,6 +24,7 @@ import {
 } from "@countersign/wallet-core";
 import { z } from "zod";
 import { loadCatalog, type CatalogSource } from "./catalog.js";
+import type { PaymentStatus } from "./payment-status.js";
 
 /**
  * 주인(사람)용 로컬 HTTP API. PWA 앱이 정책·내역을 보고 결제를 정지·재개한다.
@@ -59,6 +61,7 @@ export interface OwnerApiDeps {
    */
   requireTokenAll?: boolean;
   now?: () => number;
+  paymentStatus?: () => Promise<PaymentStatus>;
   /** 에이전트 계정의 체인별 USDC 잔액 (사람이 읽는 문자열). 홈 화면·입금 화면용 */
   /** 에이전트 연결 주소의 공개 기준 주소 (예: 터널 https://xxx.trycloudflare.com). 기본 http://127.0.0.1:7440 */
   publicMcpUrl?: string;
@@ -96,6 +99,7 @@ export interface OwnerApiDeps {
 
 const PauseBodySchema = z.object({ reason: z.string().max(200).optional() }).strict();
 const MAX_BODY = 4096;
+const MAX_TASK_BODY = 16_384; // 2,000자를 UTF-8 또는 JSON 이스케이프로 보낼 수 있도록 한다.
 
 export function createOwnerApi(d: OwnerApiDeps): Server {
   const now = d.now ?? (() => Math.floor(Date.now() / 1000));
@@ -300,17 +304,39 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       return send(res, 200, { tasks: agentId ? list.filter((t) => t.agent_id === agentId) : list });
     }
     if (route === "POST /api/tasks") {
-      const body = TaskBodySchema.safeParse(await readJson(req));
+      const body = TaskBodySchema.safeParse(await readJson(req, MAX_TASK_BODY));
       if (!body.success) return send(res, 400, { ok: false, error: '본문 형식: { text: string, maxAmount?: "0.50" } (maxAmount가 없으면 일 예산 없이 건당·하루 한도만)' });
+      const { text, agentId, paymentMode, requestId } = body.data;
       const max = body.data.maxAmount === undefined ? undefined : parseAmount(body.data.maxAmount);
       if (max === 0n) return send(res, 400, { ok: false, error: "maxAmount는 0보다 커야 함" });
-      if (body.data.agentId && !connections.get(body.data.agentId)) return send(res, 404, { ok: false, error: "없는 에이전트" });
+      const id = requestId && `task_${requestId}`;
+      const amountRaw = max === undefined ? undefined : uintToString(max);
+      const returnExisting = () => {
+        const existing = id ? tasks.get(id) : undefined;
+        if (!existing) return false;
+        if (existing.text !== text || existing.agent_id !== agentId || existing.max_amount_raw !== amountRaw) {
+          send(res, 409, { ok: false, code: "TASK_REQUEST_CONFLICT", error: "이미 다른 작업에 사용된 접수 번호예요" });
+        } else send(res, 200, existing);
+        return true;
+      };
+      if (returnExisting()) return;
+      if (agentId && !connections.get(agentId)) return send(res, 404, { ok: false, error: "없는 에이전트" });
       // 일 예산은 여러 번 나눠 낼 수 있어 1회 최대보다 클 수 있지만, 하루 최대는 넘을 수 없다 (넘으면 끝까지 못 쓰는 예산)
-      const tInfo = scope(body.data.agentId);
+      const tInfo = scope(agentId);
       const daily = tInfo ? policyOf(tInfo).get().dailyMax : undefined;
       if (daily !== undefined && max !== undefined && max > daily)
         return send(res, 400, { ok: false, code: "TASK_OVER_DAILY", error: `일 예산 ${formatAmount(max)} USDC가 하루 최대 ${formatAmount(daily)} USDC보다 커요` });
-      return send(res, 201, tasks.create(body.data.text, max, now(), body.data.agentId));
+      const status = await d.paymentStatus?.();
+      if (returnExisting()) return;
+      if (status?.state === "ip_blocked")
+        return send(res, 503, { ok: false, code: "HSP_IP_BLOCKED", error: "결제 서버의 공인 IP를 HSP 허용 목록에 등록해 주세요" });
+      if (status?.state === "unavailable")
+        return send(res, 503, { ok: false, code: "HSP_UNAVAILABLE", error: "HSP에 연결하지 못했어요. 잠시 후 다시 시도해 주세요" });
+      if (status?.state === "mock" && paymentMode !== "mock")
+        return send(res, 409, { ok: false, code: "MOCK_CONFIRMATION_REQUIRED", error: "모의 결제로 맡기려면 앱에서 확인해 주세요" });
+      if (status?.state === "ready" && paymentMode === "mock")
+        return send(res, 409, { ok: false, code: "PAYMENT_MODE_CHANGED", error: "HSP 결제 모드로 바뀌었어요. 결제 상태를 확인하고 다시 눌러 주세요" });
+      return send(res, 201, tasks.create(text, max, now(), agentId, { id, paymentMode: status?.state === "ready" ? "hsp" : status?.state }));
     }
     // ── 일 결과 확인 (홈의 끝난 일 카드는 확인 전까지 남는다) ──
     if ((m = /^POST \/api\/tasks\/([a-z0-9_]+)\/ack$/.exec(route))) {
@@ -530,6 +556,8 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     const route = `${req.method} ${url.pathname}`;
     const agentParam = url.searchParams.get("agent") ?? url.searchParams.get("agentId");
     switch (route) {
+      case "GET /api/payment-status":
+        return send(res, 200, await d.paymentStatus?.() ?? { state: "unavailable" });
       case "GET /api/policy": {
         const sum = await summary(agentParam);
         return sum ? send(res, 200, sum) : send(res, 404, { ok: false, error: "없는 에이전트" });
@@ -600,6 +628,8 @@ const TaskBodySchema = z
     maxAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,6})?$/).optional(),
     /** 이 일을 맡길 에이전트 연결 id (없으면 아무 에이전트나) */
     agentId: z.string().regex(/^[a-z0-9_]{1,64}$/).optional(),
+    paymentMode: z.enum(["hsp", "mock"]).optional(),
+    requestId: z.string().regex(/^[a-f0-9]{32}$/).optional(),
   })
   .strict();
 const WithdrawBodySchema = z
@@ -646,12 +676,12 @@ function authorized(req: IncomingMessage, tokenOrFn: string | (() => string)): b
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readJson(req: IncomingMessage, maxBytes = MAX_BODY): Promise<unknown> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const c of req) {
     size += (c as Buffer).length;
-    if (size > MAX_BODY) return undefined;
+    if (size > maxBytes) return undefined;
     chunks.push(c as Buffer);
   }
   const text = Buffer.concat(chunks).toString("utf8").trim();

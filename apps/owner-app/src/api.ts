@@ -21,6 +21,7 @@ export type HistoryEntry = {
   next_action?: string;
   payment_id?: string;
   hsp_status?: string;
+  simulated?: boolean;
   /** "chain": HSP가 확정 대신 오류를 줘서 지갑이 체인 finalized 블록으로 직접 확인하고 paid로 바꿈. 없으면 HSP payment-finalized가 근거 */
   finality?: "chain" | "hsp" | string;
   /** 진짜 HSP: 결제할 때 낸 네트워크 수수료(USDC 글자, 예 "0.000085"). 실제로 나간 돈 = amount + network_fee */
@@ -192,6 +193,11 @@ export type Balance = {
 /** GET /api/agents/:id/balance 원래 모양 */
 type AgentBalanceRaw = { chain_id?: number; token?: string; usdc?: string; native?: string; explorer_url?: string; address?: string; error?: string };
 export type PauseState = { paused: boolean; at: number; reason?: string };
+export type PaymentMode = "hsp" | "mock";
+/** offline: 지갑 서버에 닿지 않음 (HSP 문제가 아님). unsupported: 결제 상태를 모르는 예전 지갑 서버 */
+export type PaymentStatus = { state: "ready" | "mock" | "ip_blocked" | "unavailable" | "unsupported" | "offline"; chainId?: number };
+/** legacy: 결제 상태 확인이 없는 예전 지갑 서버. 결제 모드·접수 번호 없이 보내고, 예산이 필수였던 서버면 fallbackMax로 한 번 다시 */
+export type TaskSubmission = { agentId?: string; paymentMode?: PaymentMode; requestId: string; legacy?: { fallbackMax?: string } };
 
 export interface OwnerApi {
   readonly mock: boolean;
@@ -204,14 +210,14 @@ export interface OwnerApi {
   patchPolicy(body: Partial<Pick<PolicyFileJson, "perTxMax" | "dailyMax" | "sellers" | "chains">> & { approvalMode?: string; maxNetworkFee?: string | null }): Promise<PolicySummary>;
   history(limit?: number): Promise<HistoryEntry[]>;
   balance(): Promise<Balance>;
+  paymentStatus(): Promise<PaymentStatus>;
   pause(reason?: string): Promise<PauseState>;
   resume(): Promise<PauseState>;
   requests(status?: "pending" | "approved" | "rejected"): Promise<PurchaseRequest[]>;
   approve(id: string, remember?: boolean): Promise<PurchaseRequest>;
   reject(id: string): Promise<PurchaseRequest>;
   tasks(): Promise<Task[]>;
-  /** maxAmount를 빼면 일 예산 없이 맡긴다. fallback은 예전 서버(예산 필수)가 거절할 때만 다시 보낼 값 */
-  createTask(text: string, maxAmount?: string, fallback?: string): Promise<Task>;
+  createTask(text: string, submission: TaskSubmission): Promise<Task>;
   cancelTask(id: string): Promise<Task>;
   /** 이 일만 멈추기·다시 시작 (지갑 서버에 없으면 UNSUPPORTED) */
   pauseTask(id: string, paused: boolean): Promise<Task>;
@@ -259,7 +265,7 @@ export class HttpOwnerApi implements OwnerApi {
   ) {}
 
   // 토큰은 모든 요청에 붙인다: 터널로 연 주인 API(공개 모드)는 읽기·긴급 정지에도 토큰을 요구한다
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     let res: Response;
     try {
       res = await fetch(`${this.base}${path}`, {
@@ -272,17 +278,18 @@ export class HttpOwnerApi implements OwnerApi {
         },
         ...(body !== undefined && { body: JSON.stringify(body) }),
         cache: "no-store",
+        ...(timeoutMs && { signal: AbortSignal.timeout(timeoutMs) }),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") throw new ApiError(0, "지갑 서버가 응답하지 않아요");
       throw new ApiError(0, "지갑 서버에 닿지 않아요");
     }
     // 앱과 같은 주소에 /api가 없으면(Vercel 등) JSON이 아닌 페이지가 온다 → 매칭 링크에 주인 API 주소(api=)가 빠진 것
     if (!this.base && !(res.headers.get("content-type") ?? "").includes("json")) throw new ApiError(0, NO_SERVER_URL);
-    const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; code?: string };
     // 앱 서버(Vite 프록시·터널)는 살아 있는데 주인 API가 꺼져 있으면 502~504가 온다
-    // 출금 실패 등은 502에 {ok:false, error}로 온다 → 그 이유를 그대로
-    if (res.status === 502 && (data as { ok?: boolean }).ok === false && data.error) throw new ApiError(502, data.error, data.code);
-    if (res.status >= 502 && res.status <= 504) throw new ApiError(0, "지갑 서버에 닿지 않아요");
+    // 지갑 서버가 직접 돌려준 출금·HSP 상태 오류는 메시지와 코드를 그대로 보존한다.
+    if (res.status >= 502 && res.status <= 504 && !(data.ok === false && data.error)) throw new ApiError(0, "지갑 서버에 닿지 않아요");
     if (res.status === 404 && data.error === "없는 경로") throw new ApiError(404, UNSUPPORTED);
     if (!res.ok) throw new ApiError(res.status, data.error || (data.code && CODE_TEXT[data.code]?.title) || `오류 ${res.status}`, data.code);
     return data as T;
@@ -336,6 +343,8 @@ export class HttpOwnerApi implements OwnerApi {
     const raw = await this.scoped<Balance | AgentBalanceRaw>("GET", "/balance", "/api/balance");
     return normBalance(raw);
   };
+  // 서버는 HSP 확인을 5초에 끊는다. 터널까지 더해 8초 넘게 답이 없으면 지갑 서버 쪽 문제로 본다
+  paymentStatus = () => this.call<PaymentStatus>("GET", "/api/payment-status", undefined, 8_000);
   pause = (reason?: string) => this.call<PauseState>("POST", "/api/pause", reason ? { reason } : {});
   resume = () => this.call<PauseState>("POST", "/api/resume", {});
   requests = async (status?: string) => {
@@ -346,13 +355,16 @@ export class HttpOwnerApi implements OwnerApi {
     this.call<PurchaseRequest>("POST", `/api/requests/${encodeURIComponent(id)}/approve`, remember ? { remember: true } : {});
   reject = (id: string) => this.call<PurchaseRequest>("POST", `/api/requests/${encodeURIComponent(id)}/reject`, {});
   tasks = async () => (await this.call<{ tasks: Task[] }>("GET", `/api/tasks${this.aQuery ? `?${this.aQuery}` : ""}`)).tasks;
-  createTask = async (text: string, maxAmount?: string, fallback?: string): Promise<Task> => {
-    const body = (m?: string) => ({ text, ...(m && { maxAmount: m }), ...(this.agentId && { agentId: this.agentId }) });
+  createTask = async (text: string, { legacy, ...submission }: TaskSubmission): Promise<Task> => {
+    const post = (body: object) => this.call<Task>("POST", "/api/tasks", body, 20_000);
+    if (!legacy) return post({ text, ...submission });
+    // 예전 지갑 서버는 모르는 칸이 있으면 거절한다 → 글과 에이전트만
+    const body = { text, ...(submission.agentId && { agentId: submission.agentId }) };
     try {
-      return await this.call<Task>("POST", "/api/tasks", body(maxAmount));
+      return await post(body);
     } catch (e) {
-      // 예산이 필수였던 예전 지갑 서버: 400이면 한 번만 하루 최대를 넣어 다시
-      if (!maxAmount && fallback && e instanceof ApiError && e.status === 400 && !e.code) return this.call<Task>("POST", "/api/tasks", body(fallback));
+      // 일 예산이 필수였던 더 예전 서버: 코드 없는 400이면 하루 최대를 넣어 한 번만 다시
+      if (legacy.fallbackMax && e instanceof ApiError && e.status === 400 && !e.code) return post({ ...body, maxAmount: legacy.fallbackMax });
       throw e;
     }
   };

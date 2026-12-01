@@ -5,7 +5,7 @@ import { app, currentAgent, goneAgents, go, openSheet, refresh, refreshSoon, sel
 import { store } from "../auth.js";
 import { addrHtml, busy, countTo, esc, hhmm, ic, toast, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
-import { agentState, attached, chainName, chainShort, entryTitle, shortReason, spentOf, statusWord, tabs } from "./common.js";
+import { agentState, attached, chainName, entryTitle, paymentStatusChip, paymentStatusNotice, shortReason, spentOf, statusWord, tabs } from "./common.js";
 import { unlock } from "./gates.js";
 import { homeEmpty, isFresh, setupDone } from "./onboard.js";
 import { hideComposer, showComposer } from "../composer.js";
@@ -201,8 +201,9 @@ export function home(): Screen {
   <div class="screen with-tabs with-input">
     <div class="topbar">
       <button type="button" class="chip-agent press" data-act="agents"><span class="av"><img src="/mark.svg" width="22" height="22" alt=""></span>${esc(agentName)}${ic.chevD()}</button>
-      <span class="chip-net${app.api.mock ? " demo" : ""}">${app.api.mock ? "데모 모드 · " : ""}${esc(chainShort(chainIds(p)[0]) || "—")}</span>
+      ${paymentStatusChip()}
     </div>
+    ${paymentStatusNotice()}
     ${banner}
     <${state.target ? `button type="button" data-goto="${esc(state.target)}"` : "div"} class="status-line ${banner ? "hidden" : ""} ${state.target ? "press" : ""}">
       <span class="dot ${state.dot}"></span>
@@ -212,8 +213,9 @@ export function home(): Screen {
     <div class="muted" style="margin-top:16px;font-size:14px">결제용 잔액${app.api.mock ? ' <span class="dim">· 데모 값, 진짜 USDC 아님</span>' : ""}</div>
     <div class="balance"><span class="num" data-bal ${balNum === undefined ? 'style="color:var(--fg3)"' : ""}>${balNum !== undefined ? (lastBalance ?? balNum).toFixed(2) : "-.--"}</span><span class="unit">USDC</span></div>
     ${balNum === undefined && d.balance?.balances[0]?.error ? `<div class="dim t12" style="margin-top:4px">잔액을 못 읽었어요: ${esc(d.balance.balances[0].error)}</div>` : ""}
+    ${app.paymentStatus?.state === "mock" && !app.api.mock ? '<p class="dim t12" style="margin-top:6px">모의 결제에서는 잔액이 차감되지 않아요.</p>' : ""}
     <div style="margin-top:20px;display:flex;justify-content:space-between;font-size:13px">
-      <span class="muted">오늘 쓴 돈</span>
+      <span class="muted">최근 24시간 한도 사용</span>
       <span><span data-spent>${(lastSpent ?? spent).toFixed(2)}</span> <span class="dim">/ ${usdc(p?.daily_max)} USDC</span></span>
     </div>
     <div class="meter"><div style="transform:scaleX(${ratio})"></div></div>
