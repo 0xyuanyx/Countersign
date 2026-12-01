@@ -270,6 +270,11 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     expect(tasks.find((t: any) => t.id === big.json.id)).toMatchObject({ status: "paid", agent: "runner" });
     expect(tasks.find((t: any) => t.id === small.json.id)).toMatchObject({ status: "failed", note: "가격이 0.10이라 못 삼" });
 
+    // 일 예산이 하루 최대보다 크면 맡기지 않는다 (끝까지 쓸 수 없는 예산)
+    const over = await owner("POST", "/api/tasks", { text: "x", maxAmount: "500" });
+    expect(over.status).toBe(400);
+    expect(over.json).toMatchObject({ code: "TASK_OVER_DAILY" });
+
     // 그만둔 일로는 결제 못 함
     const c = await owner("POST", "/api/tasks", { text: "x", maxAmount: "0.20" });
     await owner("POST", `/api/tasks/${c.json.id}/cancel`, {});

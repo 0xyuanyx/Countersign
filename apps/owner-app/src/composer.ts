@@ -12,6 +12,8 @@ export type ComposerState = {
   locked?: string;
   agent: string;
   perTx: string;
+  /** 오늘 남은 한도. 일 예산은 이걸 넘을 수 없다 */
+  dailyLeft?: string;
   recent: string[];
 };
 
@@ -121,6 +123,7 @@ function build(): HTMLElement {
       <div class="composer-extra">
         <div class="composer-max"><span class="t13 muted">이 일에 쓸 최대</span><div class="chips" data-chips></div></div>
         <p class="dim t12" style="line-height:18px">이 금액을 넘으면 지갑이 서명하지 않아요 · 글로는 정책이 안 바뀌어요</p>
+        <p class="t12" style="line-height:18px;color:var(--ask)" data-split hidden></p>
         <p class="t12" style="line-height:18px;color:var(--ask)" data-hint hidden></p>
         <div data-suggest></div>
         <div data-recent></div>
@@ -279,12 +282,25 @@ function build(): HTMLElement {
 
 function paintExtra(): void {
   if (!el || !state) return;
+  const left = state.dailyLeft !== undefined ? Number(state.dailyLeft) : Infinity;
   const base = chipsFor(state.perTx);
-  const chips = suggestedMax && !base.includes(suggestedMax) ? [...base, suggestedMax] : base;
-  if (!max || !chips.includes(max)) max = chips[0] ?? "0.10";
+  // 추천 예산이 오늘 남은 한도를 넘으면 그대로 두지 않고 남은 한도로 줄인다
+  const sug = suggestedMax && Number(suggestedMax) > left ? usdc(String(left)) : suggestedMax;
+  const chips = (sug && !base.includes(sug) ? [...base, sug] : base).filter((c) => Number(c) <= left || c === base[0]);
+  if (!max || !chips.includes(max)) max = sug && chips.includes(sug) ? sug : (chips[0] ?? "0.10");
   el.querySelector("[data-chips]")!.innerHTML = chips
-    .map((c) => `<button type="button" class="pill" data-max="${c}" aria-pressed="${c === max}">${c}${c === suggestedMax ? " · 추천" : c === usdc(state!.perTx) ? " · 한도" : ""}</button>`)
+    .map((c) => `<button type="button" class="pill" data-max="${c}" aria-pressed="${c === max}">${c}${c === sug ? " · 추천" : c === usdc(state!.perTx) ? " · 1회 한도" : ""}</button>`)
     .join("");
+  const split = el.querySelector<HTMLElement>("[data-split]")!;
+  const over = Number(max) > Number(state.perTx);
+  const cut = !!suggestedMax && sug !== suggestedMax;
+  split.hidden = !over && !cut;
+  split.textContent = [
+    cut ? `추천 예산 ${suggestedMax}이 오늘 남은 한도 ${usdc(String(left))}를 넘어서 줄였어요` : "",
+    over ? `결제 한 번은 1회 최대 ${usdc(state.perTx)}까지예요 · 이 예산은 그 안의 결제 여러 번(예: 검색비·항공·숙소)으로 나눠 쓰고, 한 건이라도 넘으면 지갑이 막아요` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const sg = el.querySelector<HTMLElement>("[data-suggest]")!;
   // 정상 칩 3개를 먼저, 공격 칩은 "공격 시험해 보기"에 시나리오마다 하나씩 접어 둔다 (데모용)
   // 비교해서 고르는 일(compare)을 앞에, 그다음 정상 구매. 둘 다 "맡겨 보세요"에 3개까지

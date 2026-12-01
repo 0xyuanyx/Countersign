@@ -14,6 +14,7 @@ import { openApproval } from "./screens/approval.js";
 import { checkNotifications } from "./notify.js";
 import { agentEdit } from "./screens/agent.js";
 import { hideComposer } from "./composer.js";
+import { desktopSides } from "./desktop.js";
 
 const FORCE_MOCK = import.meta.env.VITE_MOCK === "1";
 /** 알림으로 열었는데 요청 목록을 아직 못 받았을 때 기다리는 요청 id */
@@ -149,17 +150,17 @@ async function boot(): Promise<void> {
 
   // 처음 여는 거면(매칭이나 비밀번호 전) 브라우저에서는 홈 화면 추가 안내부터.
   // 아이폰은 Safari와 홈 화면 앱이 저장소를 따로 쓴다 → 홈 화면 앱 안에서 매칭해야 한다
-  if ((!pairing || !store.hasPin()) && !isStandalone()) await installGuide({ hadPairLink: !!link });
+  const guide = (!pairing || !store.hasPin()) && !isStandalone() ? await installGuide({ hadPairLink: !!link }) : undefined;
 
   if (!pairing) {
-    pairing = await pairScreen(link);
+    pairing = guide === "demo" ? { base: "", token: "", label: "데모", mock: true, sample: true } : await pairScreen(link);
     store.setPairing(pairing);
-    app.api = pairing.mock ? new MockOwnerApi(!location.search.includes("sample")) : new HttpOwnerApi(pairing.base, pairing.token);
+    app.api = pairing.mock ? new MockOwnerApi(!pairing.sample && !location.search.includes("sample")) : new HttpOwnerApi(pairing.base, pairing.token);
     // 다시 매칭한 폰은 앱 비밀번호가 이미 있다 → 새로 만들지 않고 그 비밀번호로 연다
     if (!store.hasPin()) await pinSetup(pairing.mock ? "데모 지갑" : pairing.label);
     else while (!(await unlock({ title: "앱 비밀번호를 입력해 주세요", subtitle: `${pairing.mock ? "데모 지갑" : pairing.label}에 다시 연결했어요 · 비밀번호는 그대로예요`, autoFace: true })));
   } else {
-    app.api = pairing.mock ? new MockOwnerApi(!location.search.includes("sample")) : new HttpOwnerApi(pairing.base, pairing.token);
+    app.api = pairing.mock ? new MockOwnerApi(!pairing.sample && !location.search.includes("sample")) : new HttpOwnerApi(pairing.base, pairing.token);
     if (!store.hasPin()) await pinSetup(pairing.mock ? "데모 지갑" : pairing.label);
     else {
       void refresh();
@@ -202,4 +203,5 @@ function relockOnReturn(): void {
   });
 }
 
+desktopSides();
 void boot();

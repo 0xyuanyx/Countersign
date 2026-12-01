@@ -1,4 +1,4 @@
-// 정책 탭과 설정 탭 (한도 바꾸기·판매자 보기·체인은 서버 정책 그대로, HSK 메인넷은 수상 후. 설정은 연결·Face ID·다시 매칭)
+// 정책 탭과 설정 탭 (한도 바꾸기·판매자 보기·체인은 서버 정책 그대로, HSK 메인넷은 다음 단계. 설정은 연결·Face ID·다시 매칭)
 
 import { ApiError, chainIds } from "../api.js";
 import { app, currentAgent, goneAgents, openSheet, refreshSoon, type Screen } from "../app.js";
@@ -13,7 +13,7 @@ const row = (label: string, value: string, act?: string) =>
     <span class="stack"><span class="t15">${label}</span></span><span class="muted t15" style="display:flex;align-items:center;gap:6px">${value}${act ? ic.chevR() : ""}</span>
   </${act ? "button" : "div"}>`;
 
-/** 네트워크 줄: 서버 정책의 체인을 그대로 보여 주기만 한다 (체인은 정책 파일에서 바꿈). HSK 메인넷은 수상 후 옮길 때까지 비활성 */
+/** 네트워크 줄: 서버 정책의 체인을 그대로 보여 주기만 한다 (체인은 정책 파일에서 바꿈). HSK 메인넷은 메인넷 출시 때까지 비활성 */
 const chainRow = (label: string, on: boolean, note: string, disabled = false) =>
   `<div class="list-row" style="min-height:60px">
     <span class="stack"><span class="t15" style="${disabled ? "color:var(--fg3)" : ""}">${label}</span>${note ? `<span class="dim t12">${note}</span>` : ""}</span>
@@ -45,8 +45,9 @@ export function policy(): Screen {
         .map((id) => chainRow(esc(chainName(id)), true, `체인 ${id}`))
         .join('<div class="divider"></div>')}
       ${chainIds(p).length ? '<div class="divider"></div>' : ""}
-      ${chainIds(p).includes(177) ? "" : chainRow(esc(chainName(177)), false, "수상 후 옮겨요 · 지금은 켤 수 없어요", true)}
+      ${chainIds(p).includes(177) ? "" : chainRow(esc(chainName(177)), false, "메인넷 출시 때 열어요 · 지금은 테스트넷만", true)}
     </section>
+    <p class="dim t12" style="margin-top:8px;line-height:18px">HSK는 HashKey Chain(체인), HSP는 그 위에서 결제를 처리하는 HashKey 결제 서비스예요 · 지금은 테스트용 Ethereum Sepolia USDC로 HSP 결제를 해요</p>
     <div class="section-head"><span class="h">바로 결제하는 판매자</span><span class="dim t13">${p?.sellers.length ?? 0}곳</span></div>
     <section class="card" style="margin-top:8px;padding:4px 16px">
       ${
@@ -94,8 +95,8 @@ function feeText(v: string | null | undefined): string {
 }
 function feeNote(v: string | null | undefined): string {
   return v !== undefined && (!v || Number(v) === 0)
-    ? "진짜 HSP 결제는 네트워크 수수료가 붙어서, 0이면 지갑이 서명하지 않아요. 결제마다 낼 수 있는 최대를 정해 주세요"
-    : "진짜 HSP 결제에 붙는 네트워크 수수료(가스)를 결제마다 이만큼까지 내요. 넘으면 서명하지 않아요";
+    ? "실제 HSP 결제는 네트워크 수수료가 붙어서, 0이면 지갑이 서명하지 않아요. 결제마다 낼 수 있는 최대를 정해 주세요"
+    : "실제 HSP 결제에 붙는 네트워크 수수료(가스)를 결제마다 이만큼까지 내요. 넘으면 서명하지 않아요";
 }
 
 /** 네트워크 수수료 최대 (maxNetworkFee): 0도 넣을 수 있다 (= 수수료 붙는 결제 막기) */
@@ -110,7 +111,7 @@ async function editFee(cur: string | undefined): Promise<void> {
        <input id="fee" class="field" inputmode="decimal" autocomplete="off" style="font-size:22px;font-weight:600" value="${esc(now)}" data-v>
        <span class="muted" style="flex:none">USDC</span>
      </div>
-     <p class="dim t12" style="margin-top:10px;line-height:18px" data-hint>1회 최대와 따로 세요. 0이면 진짜 HSP 결제를 모두 막아요</p>
+     <p class="dim t12" style="margin-top:10px;line-height:18px" data-hint>1회 최대와 따로 세요. 0이면 실제 HSP 결제를 모두 막아요</p>
      <div class="bottom-actions" style="padding-top:16px"><button class="btn btn-primary press" data-act="save">저장</button></div>`,
     (sheet, close) => {
       const input = sheet.querySelector<HTMLInputElement>("[data-v]")!;

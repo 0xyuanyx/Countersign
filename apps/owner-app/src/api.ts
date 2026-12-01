@@ -392,7 +392,7 @@ export function chainIds(p: PolicySummary | undefined): number[] {
   return (p?.chains ?? []).map((c) => (typeof c === "number" ? c : c.chain_id));
 }
 
-// 해커톤 테스트는 Ethereum Sepolia의 Circle USDC (운영진 안내, 11/26). HSK 메인넷은 수상 후 옮긴다
+// 해커톤 테스트는 Ethereum Sepolia의 Circle USDC (운영진 안내, 11/26). HSK 메인넷은 다음 단계
 export const CHAIN_NAME: Record<number, string> = { 11155111: "Ethereum Sepolia", 84532: "Base Sepolia", 1: "Ethereum", 8453: "Base", 133: "HSK 테스트넷", 177: "HSK 메인넷" };
 
 /** 블록 탐색기 (서버가 explorer_url을 주면 그걸 먼저 쓴다) */
@@ -429,6 +429,7 @@ export const CODE_TEXT: Record<string, { title: string; short: string }> = {
   BALANCE_UNAVAILABLE: { title: "잔액을 읽지 못해서 결제하지 않았어요", short: "잔액을 못 읽음" },
   POLICY_NOT_CONFIRMED: { title: "기본 규칙을 정하기 전이라 막았어요", short: "규칙 확인 필요" },
   WITHDRAW_PENDING: { title: "출금을 처리하는 중이에요", short: "출금 처리 중" },
+  TASK_OVER_DAILY: { title: "일 예산이 하루 최대보다 커요", short: "하루 최대 초과" },
   NEEDS_OWNER_APPROVAL: { title: "처음 보는 판매자예요", short: "주인 확인 대기" },
   OWNER_REJECTED: { title: "내가 거절한 구매예요", short: "내가 거절함" },
 };
