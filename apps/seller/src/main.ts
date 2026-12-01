@@ -2,6 +2,7 @@
 import { KNOWN_USDC, createHspClient, loadHspConfig, rpcTransferReader } from "@countersign/hsp";
 import { getAddress } from "viem";
 import { TRAVEL_TASKS, catalogFor } from "./catalog.js";
+import { QuoteCache } from "./market.js";
 import { EVIL_MODES, createSeller, listenSeller, type EvilMode } from "./server.js";
 
 /**
@@ -52,6 +53,8 @@ const server = createSeller({
   // 추천 칩(조건형 부탁)은 항공권 에이전트가 대표로 알려 준다 (앱에는 시나리오가 없다)
   ...(!evil && (env.COUNTERSIGN_SELLER_CATALOG || env.COUNTERSIGN_SELLER_NAME || "flight-agent") === "flight-agent" && { tasks: TRAVEL_TASKS }),
   publicUrl: () => url,
+  // 시장 분석: 마지막으로 받은 시세를 남겨 출처가 막혀도 "○시 기준"으로 납품
+  shop: { quoteCache: new QuoteCache(env.COUNTERSIGN_HOME ? `${env.COUNTERSIGN_HOME}/market-quotes.json` : undefined) },
   // 실제 HSP일 때만: HSP가 확정 대신 오류를 주면 체인 finalized에서 입금을 확인 (mock의 tx_hash는 가짜라 쓰지 않는다)
   ...(hspConfig.mode === "mcp" && { chain: rpcTransferReader() }),
   // 예약 내역 페이지: 폰에서 열리도록 주인 API 터널(/shop/<판매자>)을 거친 주소. 없으면 로컬 주소

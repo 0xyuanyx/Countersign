@@ -177,7 +177,7 @@ flowchart TB
 | 지갑 MCP 서버 | `apps/wallet-mcp` | 에이전트용 MCP 도구. stdio와 Streamable HTTP(원격, 에이전트별 연결 토큰) 둘 다 | 없음 |
 | 주인 API | `apps/owner-api` | 사람용 로컬 HTTP API (`127.0.0.1:7420`). 정책·승인·정지·맡긴 일·에이전트 연결 | 없음 (주인 토큰으로 쓰기 보호) |
 | 주인 폰 앱 | `apps/owner-app` | PWA. 주인 API의 리모컨. 구매 승인, 거절 상세, 내역, 한도, 긴급 정지 | 없음 |
-| 판매 서버 | `apps/seller` | 데모용 판매자. HSP 주문 생성, 결제 확인 후 납품. 악성 모드 4종 | 없음 |
+| 판매 서버 | `apps/seller` | 데모 판매처 시뮬레이터(항공·숙소 에이전트, 출장 준비물, 시장 분석). HSP 주문 생성, 결제 확인 후 납품. 항공·숙소 후보는 요청 조건으로 만든 견본, 취급 범위 밖은 주문 전 거절. 악성 모드 4종 | 없음 |
 | 데모 | `apps/demo` | `demo.sh`로 전부 띄우기, 스크립트 구매자, 테스트넷 정책 예시 | 없음 |
 | 컨트랙트 | `contracts` | `EvidenceRegistry` (Foundry) | 배포 키는 키체인에서 배포 순간에만 |
 
@@ -595,6 +595,8 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 11/30 2건 `PAYEE_MISMATCH`, 서명·송금 없음 |
 | 결제 후 지갑이 `EvidenceRegistry`에 증거를 자동 기록 | **NOT-CLAIMED** | 오프체인 증거 해시는 만듦. 컨트랙트 호출 연결 전 |
 | 결제 체인의 Transfer 로그를 직접 대조 | **NOT-CLAIMED** | 지금은 HSP `query_payment` 상태로 판단 |
+| 데모 항공·숙소 예약이 실제 예약임 | **NOT-CLAIMED** | 판매처는 시뮬레이터. 항공편·숙소는 요청 조건(날짜·도시·회의 장소)으로 만든 견본이고 HSK Air·HSK Hotel은 견본 브랜드. 결제·검증·납품 확인만 실제 (`apps/seller/src/travel.ts`) |
+| 시장 분석 에이전트의 시세가 실제 값 | VERIFIED | 공개 시세(Yahoo Finance, 지연될 수 있음)를 납품 때 받아 출처·기준 시각을 적음. 출처가 막히면 마지막 값을 시각과 함께 씀 (`apps/seller/src/market.ts`) |
 | 여러 LLM × 여러 공격 레드팀 수치 | **NOT-CLAIMED** | 하니스 작업 전 |
 | USDT(Permit2) 결제 | **NOT-CLAIMED** | EIP-3009(USDC)만 지원, 나머지는 거부 |
 | 폰 앱 비밀번호·Face ID가 정책 변경을 막음 | **NOT-CLAIMED** | 폰 안의 잠금일 뿐 서버는 모름. 패스키 서명을 요청에 붙이는 건 다음 단계 |

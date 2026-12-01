@@ -87,7 +87,7 @@ export function receiptSummary(e: HistoryEntry): string {
   </section>`;
 }
 
-const AIRPORT: Record<string, string> = { 인천: "ICN", 김포: "GMP", 하네다: "HND", 나리타: "NRT", 간사이: "KIX", 김해: "PUS", 제주: "CJU" };
+const AIRPORT: Record<string, string> = { 인천: "ICN", 김포: "GMP", 하네다: "HND", 나리타: "NRT", 간사이: "KIX", 홍콩: "HKG", 김해: "PUS", 제주: "CJU" };
 
 /** "CS101 · 12/07 10:25 인천 → 13:05 하네다" 같은 줄을 나눈다. 모양이 다르면 undefined */
 function legOf(v: string): { flight: string; date: string; dep: string; from: string; arr: string; to: string } | undefined {

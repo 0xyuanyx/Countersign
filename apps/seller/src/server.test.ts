@@ -2,6 +2,7 @@ import { HspError, KNOWN_USDC, MockHsp, type ChainTransferReader, type TransferF
 import type { Address } from "viem";
 import { afterEach, describe, expect, it } from "vitest";
 import { createSeller, listenSeller } from "./server.js";
+import { FLIGHT_AGENT_ITEMS } from "./catalog.js";
 
 /** HSP가 결제 조회에 상태 대신 오류(QA의 30001·10003)를 줄 때 판매 서버가 체인 finalized로 입금을 확인하는지 */
 const USDC = KNOWN_USDC[133]! as Address;
@@ -114,5 +115,30 @@ describe("판매 서버: HSP 오류일 때 체인 finalized로 납품", () => {
     const d = await s.post("/deliver", { ...o, payment_id: "someone-else", tx_hash: TX1 });
     expect(d.status).toBe(402);
     expect(s.calls).toHaveLength(0);
+  });
+});
+
+describe("취급 범위 밖 조건은 주문 전에 거절 (HSP 주문도 수수료도 없음)", () => {
+  it("항공권 에이전트: 부산행 검색은 422, 도쿄행은 주문이 만들어지고 예약 번호로도 주문된다", async () => {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    let created = 0;
+    const orig = hsp.createOrder.bind(hsp);
+    hsp.createOrder = async (a) => (created++, orig(a));
+    const srv = createSeller({ hsp, name: "flight-agent", payTo: PAY_TO, chainId: 133, token: USDC, catalog: FLIGHT_AGENT_ITEMS, shop: { nowMs: () => Date.parse("2026-12-01T03:00:00Z") } });
+    const url = await listenSeller(srv, 0);
+    closers.push(() => srv.close());
+    const post = async (body: unknown) => {
+      const r = await fetch(`${url}/orders`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return { status: r.status, json: (await r.json()) as Record<string, any> };
+    };
+    const no = await post({ sku: "flight-search", conditions: { to: "부산", depart_date: "2026-12-14", return_date: "2026-12-15" } });
+    expect(no.status).toBe(422);
+    expect(no.json).toMatchObject({ ok: false, charged: false });
+    expect(created).toBe(0);
+    const yes = await post({ sku: "flight-search", conditions: { to: "도쿄", depart_date: "2026-12-14", return_date: "2026-12-15" } });
+    expect(yes.status).toBe(201);
+    const book = await post({ sku: "fl-HK701-20261214-20261215" });
+    expect(book.json).toMatchObject({ price: "0.42" });
+    expect(created).toBe(2);
   });
 });

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { agentCard, goodsFor, receiptFor, type Receipt } from "./catalog.js";
+import { agentCard, goodsFor, precheck, receiptFor, resolveItem, type Receipt, type ShopDeps } from "./catalog.js";
 
 /**
  * 단순 판매 서버 (AI 없음). 발표에서는 "판매 에이전트"라고 부른다.
@@ -71,6 +71,8 @@ export interface SellerDeps {
    * 거래가 finalized 블록 안에 있고, 그 안에서 이 판매자 받는 주소로 주문 금액 이상의 USDC가 들어왔을 때만 납품한다
    */
   chain?: ChainTransferReader;
+  /** 시세 출처·오늘 날짜 (테스트에서 바꾼다) */
+  shop?: ShopDeps;
   now?: () => number;
 }
 
@@ -79,6 +81,7 @@ interface SoldOrder {
   orderRef: string;
   paymentRequestId?: string;
   sku: string;
+  item: CatalogItem;
   subject: string;
   conditions?: Record<string, unknown>;
   payTo: Address;
@@ -94,8 +97,8 @@ const OrderReqSchema = z
   .object({
     sku: z.string().min(1).max(64),
     subject: z.string().max(200).optional(),
-    /** 검색 의뢰 조건 (항공권·숙소 에이전트). 비교에만 쓰고 금액에는 영향이 없다 */
-    conditions: z.record(z.string(), z.union([z.string().max(100), z.number(), z.boolean()])).optional(),
+    /** 검색·분석 조건 (날짜·도시·회의 장소·종목). 후보를 만드는 데만 쓰고 그 주문의 금액에는 영향이 없다 */
+    conditions: z.record(z.string(), z.union([z.string().max(100), z.number(), z.boolean(), z.array(z.string().max(30)).max(5)])).optional(),
   })
   .strict();
 const DeliverReqSchema = z
@@ -140,8 +143,11 @@ export function createSeller(d: SellerDeps): Server {
   async function createOrder(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = OrderReqSchema.safeParse(await readJson(req));
     if (!body.success) return send(res, 400, { ok: false, error: '본문: {"sku": "...", "subject"?: "..."}' });
-    const item = d.catalog.find((i) => i.sku === body.data.sku);
+    const item = resolveItem(d.catalog, body.data.sku);
     if (!item) return send(res, 404, { ok: false, error: `없는 상품: ${body.data.sku}` });
+    // 취급 범위 밖(날짜·도시·장소·종목)이면 주문을 만들기 전에 거절한다: 결제할 것도, 수수료도 없다
+    const refusal = await precheck(item.sku, body.data.conditions, d.shop);
+    if (refusal) return send(res, 422, { ok: false, seller: d.name, error: refusal, charged: false });
 
     const advertised = { amount: parseAmount(item.price), payTo: d.payTo, chainId: d.chainId, token: d.token };
     const actual = { ...advertised };
@@ -161,6 +167,7 @@ export function createSeller(d: SellerDeps): Server {
       orderRef: raw.order_ref,
       ...(raw.payment_request_id && { paymentRequestId: raw.payment_request_id }),
       sku: item.sku,
+      item,
       subject: body.data.subject ?? "",
       ...(body.data.conditions && { conditions: body.data.conditions }),
       payTo: actual.payTo,
@@ -259,12 +266,13 @@ export function createSeller(d: SellerDeps): Server {
     return true;
   }
 
-  function finishDelivery(res: ServerResponse, o: SoldOrder, paymentId: string, txHash: string | undefined, verifiedBy: "hsp" | "chain"): void {
+  async function finishDelivery(res: ServerResponse, o: SoldOrder, paymentId: string, txHash: string | undefined, verifiedBy: "hsp" | "chain"): Promise<void> {
     o.delivered = true;
+    const goods = await goodsFor(o.item, o.conditions, d.shop);
     // 확인 번호는 추측하기 어렵게 (예약 내역 페이지는 이 번호만 알면 열린다)
     const confirmation = `${d.name.slice(0, 2).toUpperCase()}-${randomBytes(5).toString("hex").toUpperCase()}`;
     const base = (d.bookingBaseUrl ?? baseUrl()).replace(/\/+$/, "");
-    const receipt: Receipt = { ...receiptFor(o.sku, confirmation, o.conditions), ...(base && { url: `${base}/booking/${confirmation}` }) };
+    const receipt: Receipt = { ...receiptFor(o.item, confirmation, goods), ...(base && { url: `${base}/booking/${confirmation}` }) };
     bookings.put({ ...receipt, order_ref: o.orderRef, booked_at: new Date().toISOString() });
     return send(res, 200, {
       ok: true,
@@ -273,7 +281,7 @@ export function createSeller(d: SellerDeps): Server {
       ...(txHash && { tx_hash: txHash }),
       // chain: HSP 확정 응답 없이 체인 finalized에서 입금을 확인하고 납품함
       verified_by: verifiedBy,
-      goods: { item: o.sku, ...goodsFor(o.sku, o.conditions), delivered_at: new Date().toISOString() },
+      goods: { item: o.sku, ...goods, delivered_at: new Date().toISOString() },
       // 주인 앱 상세 보기용 확인서 (판매자가 만든 값, 견본). url = 판매자 홈페이지의 예약 내역
       receipt,
     });

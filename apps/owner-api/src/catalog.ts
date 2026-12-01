@@ -73,7 +73,8 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
     }),
   );
   const chips = sellers.flatMap((s) =>
-    s.items.map((i) => {
+    // 검색·비교 상품은 조건(날짜·장소)이 있어야 해서 단품 칩으로 두지 않는다 (조건형 부탁 칩으로)
+    s.items.filter((i) => i.details?.kind !== "search").map((i) => {
       let exceeds = false;
       try {
         exceeds = !!policy && parseAmount(i.price) > policy.perTxMax;

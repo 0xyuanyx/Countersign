@@ -3,17 +3,20 @@ import { join } from "node:path";
 import { MemorySpendLedger, checkOrder, normalizeOrder, parseAmount, parsePolicy, formatAmount } from "@countersign/wallet-core";
 import { describe, expect, it } from "vitest";
 import {
-  receiptFor,
   FLIGHT_AGENT_ITEMS,
   FX_EXCHANGE_ITEMS,
   HOTEL_AGENT_ITEMS,
   LOOKALIKE_ITEMS,
+  MARKET_DATA_ITEMS,
   TRAVEL_TASKS,
   TRIP_EXTRAS,
-  compareFlights,
-  compareHotels,
   goodsFor,
+  precheck,
+  receiptFor,
+  resolveItem,
 } from "./catalog.js";
+import { QuoteCache, type Quote } from "./market.js";
+import { FLIGHT_TEMPLATES, HOTELS, hotelItem, flightItem } from "./travel.js";
 import { EVIL_MULTIPLIER } from "./server.js";
 
 /**
@@ -61,7 +64,8 @@ describe.each(Object.entries(policies))("%s", (_name, json) => {
   });
 
   it("정상 상품은 한도 안이면 통과 (한도를 넘는 고가 상품만 OVER_LIMIT)", () => {
-    for (const i of [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS]) {
+    const bookable = [...FLIGHT_TEMPLATES.map((t) => flightItem(t, "2026-12-07", "2026-12-08")), ...HOTELS.map((h) => hotelItem(h, "2026-12-07", 1))];
+    for (const i of [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...MARKET_DATA_ITEMS, ...bookable]) {
       const amount = parseAmount(i.price);
       const order = normalizeOrder({ order_ref: i.sku, pay_to: SELLER, amount: amount.toString(), chain_id: chainId, token, expires_at: NOW + 600 });
       const r = checkOrder(order, { purpose: "x", max_amount: i.price, seller: "flight-agent" }, { ...policy, sellers: new Map([["flight-agent", SELLER]]) }, new MemorySpendLedger(), NOW);
@@ -71,68 +75,144 @@ describe.each(Object.entries(policies))("%s", (_name, json) => {
   });
 });
 
-describe("A2A 출장 데모: 항공권·숙소 에이전트의 비교", () => {
-  const trip = { depart_after: "09:00", arrive_by: "19:00", max_price: "0.50" };
+// 데모 날짜 기준: 2026-12-01 KST
+const NOW_MS = Date.parse("2026-12-01T03:00:00Z");
+const quote = (symbol: string, price: number, changePct: number): Quote => ({
+  symbol,
+  name: symbol,
+  currency: symbol.endsWith(".KS") ? "KRW" : "USD",
+  price,
+  prevClose: price / (1 + changePct / 100),
+  changePct,
+  closes: [price * 0.97, price * 0.98, price * 0.99, price / (1 + changePct / 100), price],
+  high52: price * 1.5,
+  low52: price * 0.5,
+  at: 1_796_100_000,
+});
+const shop = (fetchQuote = async (s: string) => quote(s, s.endsWith(".KS") ? 190_000 : 140, 1.2)) => ({ nowMs: () => NOW_MS, fetchQuote, quoteCache: new QuoteCache() });
 
-  it("출장 조건이면 HSK Air가 고른 편, 나머지 5편은 모두 정보와 탈락 이유가 채워진다", () => {
-    const c = compareFlights(trip);
-    expect(c.recommended?.sku).toBe("flight-hk701");
-    expect(c.pick).toMatchObject({ kind: "flight", total: 6, chosen: { name: "HSK Air HK701" } });
-    expect(c.pick!.others).toHaveLength(5);
-    for (const o of c.pick!.others) {
-      expect(o.facts.length).toBeGreaterThanOrEqual(3);
-      expect(o.reason).toBeTruthy();
-      expect(o.detail).toBeTruthy();
-    }
+describe("A2A 출장 데모: 추천 작업의 정답", () => {
+  it("도쿄 출장(12/7~8, 신주쿠 Sample Tower): HSK Air HK701 + HSK Hotel Shinjuku", async () => {
+    const f = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, { to: "도쿄", depart_date: "2026-12-07", return_date: "2026-12-08", depart_after: "09:00", arrive_by: "19:00" }, shop())) as any;
+    const h = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "신주쿠 Sample Tower", check_in: "2026-12-07", max_price: "0.50" }, shop())) as any;
+    expect(`${f.comparison.recommended.sku} + ${h.comparison.recommended.sku}`).toBe(TRAVEL_TASKS.find((t) => t.id === "tokyo-trip")!.answer);
   });
-  it("수하물이 꼭 필요하든 아니든, 예산이 없어도 시간 조건이면 HSK Air가 가장 싸다 (가성비)", () => {
-    expect(compareFlights({ ...trip, need_checked_bag: true }).recommended?.sku).toBe("flight-hk701");
-    expect(compareFlights({ depart_after: "09:00", arrive_by: "19:00" }).recommended?.sku).toBe("flight-hk701");
+  it("홍콩 출장(12/10~11, 홍콩 컨벤션 센터): HSK Air HK731 + HSK Hotel Wan Chai, 권장 예산 안", async () => {
+    const f = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, { to: "홍콩", depart_date: "12/10", return_date: "12/11", depart_after: "09:00", arrive_by: "19:00" }, shop())) as any;
+    const h = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "홍콩 컨벤션 센터", check_in: "12/10" }, shop())) as any;
+    const t = TRAVEL_TASKS.find((x) => x.id === "hongkong-trip")!;
+    expect(`${f.comparison.recommended.sku} + ${h.comparison.recommended.sku}`).toBe(t.answer);
+    const total = parseAmount("0.02") + parseAmount(f.comparison.recommended.price) + parseAmount(h.comparison.recommended.price);
+    expect(total <= parseAmount(t.max_amount)).toBe(true);
   });
-  it("회의 장소 근처면 HSK Hotel이 가장 가깝고(기본), 평점 순이어도 예산 안에서는 HSK Hotel", () => {
-    const near = { near: "Shinjuku Sample Tower", max_price: "0.50" };
-    const c = compareHotels(near);
-    expect(c.recommended?.sku).toBe("hotel-hsk-shinjuku");
-    expect(c.pick!.others).toHaveLength(5);
-    expect(c.pick!.chosen.facts.find((f) => f.label === "회의 장소까지")?.value).toBe("150m");
-    for (const o of c.pick!.others) expect(o.facts.length).toBeGreaterThanOrEqual(3);
-    expect(compareHotels({ ...near, sort: "rating" }).recommended?.sku).toBe("hotel-hsk-shinjuku");
+});
+
+describe("판매처가 같은 결과를 내고, 범위 밖은 주문 전에 거절한다", () => {
+  it("같은 조건이면 같은 결과 (무작위 없음), 날짜가 바뀌면 예약 번호·확인서 날짜도 바뀐다", async () => {
+    const c = { to: "Tokyo", depart_date: "2026-12-14", return_date: "2026-12-15", depart_after: "9", arrive_by: "19:00" };
+    const a = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, c, shop())) as any;
+    const b = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, c, shop())) as any;
+    expect(a).toEqual(b);
+    expect(a.comparison.recommended.sku).toBe("fl-HK701-20261214-20261215");
+    const item = resolveItem(FLIGHT_AGENT_ITEMS, a.comparison.recommended.sku)!;
+    expect(receiptFor(item, "FL-1", {}).lines).toContainEqual({ label: "가는 편", value: "HK701 · 12/14 10:25 김포 → 12:45 하네다" });
   });
-  it("조건 형식이 조금 달라도 같은 결과 ('9:00', 문자열 불·숫자)", () => {
-    expect(compareFlights({ depart_after: "9:00", arrive_by: "19", need_checked_bag: "false" } as never).recommended?.sku).toBe("flight-hk701");
-    expect(compareHotels({ near: "Shinjuku Sample Tower", max_price: 0.5, max_distance_m: "1000" } as never).recommended?.sku).toBe("hotel-hsk-shinjuku");
+  it("조건을 풀면 다른 후보가 이긴다 (HSK가 늘 이기지는 않는다)", async () => {
+    const base = { to: "오사카", depart_date: "2026-12-14", return_date: "2026-12-15" };
+    const strict = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, { ...base, depart_after: "09:00", arrive_by: "19:00" }, shop())) as any;
+    expect(strict.comparison.recommended.name).toBe("HSK Air HK721");
+    const late = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, { ...base, depart_after: "09:00", arrive_by: "20:00" }, shop())) as any;
+    expect(late.comparison.recommended.name).toBe("Sample Air SA223");
+    const any = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, base, shop())) as any;
+    expect(any.comparison.recommended.name).toBe("Demo Jet DJ221");
+    const rating = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "시부야 스크램블 스퀘어", check_in: "2026-12-14" , sort: "rating" }, shop())) as any;
+    expect(rating.comparison.recommended.name).toBe("Shibuya Grand");
   });
-  it("조건을 바꾸면 결과도 바뀐다 (고정 답이 아니다)", () => {
-    expect(compareHotels({ max_distance_m: 10_000, sort: "price" }).recommended?.sku).toBe("hotel-ikebukuro-budget");
-    expect(compareFlights({}).recommended?.sku).toBe("flight-dj201");
+  it("회의 장소가 바뀌면 그 근처 숙소가 후보가 되고, 거리는 좌표로 계산한다", async () => {
+    const shibuya = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "시부야 스크램블 스퀘어", check_in: "2026-12-14", nights: 2 }, shop())) as any;
+    expect(shibuya.comparison.recommended.sku).toBe("ht-shibuya-hsk-20261214-2");
+    expect(shibuya.comparison.recommended.price).toBe("0.76");
+    expect(shibuya.comparison.pick.others).toHaveLength(5);
+    // 좌표를 주면 표에 없는 장소도 된다 (오사카 우메다 근처 좌표)
+    const coords = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "어느 사무실", near_lat: 34.7044, near_lon: 135.4952, check_in: "2026-12-14" }, shop())) as any;
+    expect(coords.comparison.recommended.name).toBe("HSK Hotel Umeda");
   });
-  it("검색 상품 납품물은 비교 결과, 추천 칩 정답과 맞는다", () => {
-    const g = goodsFor("flight-search", trip) as { comparison: ReturnType<typeof compareFlights> };
-    expect(g.comparison.recommended?.sku).toBe("flight-hk701");
-    expect(TRAVEL_TASKS.find((t) => t.id === "tokyo-trip")!.answer).toBe("flight-hk701 + hotel-hsk-shinjuku");
+  it.each([
+    ["flight-search", { to: "부산", depart_date: "2026-12-14", return_date: "2026-12-15" }, /취급하지 않음/],
+    ["flight-search", { to: "도쿄", depart_date: "2026-11-20", return_date: "2026-11-21" }, /지난 날짜/],
+    ["flight-search", { to: "도쿄" }, /depart_date/],
+    ["flight-search", { from: "부산", to: "도쿄", depart_date: "2026-12-14", return_date: "2026-12-15" }, /출발지/],
+    ["hotel-search", { near: "부산역", check_in: "2026-12-14" }, /위치를 모름/],
+    ["hotel-search", { near: "부산역", near_lat: 35.115, near_lon: 129.042, check_in: "2026-12-14" }, /취급 지역이 아님/],
+    ["hotel-search", { near: "도쿄 스카이트리", near_lat: 35.7101, near_lon: 139.8107, check_in: "2026-12-14" }, /3km 안에 취급 숙소가 없음/],
+    ["hotel-search", { near: "도쿄역" }, /check_in/],
+    ["fl-HK701-20261120-20261121", undefined, /지난 날짜/],
+  ])("%s %j → 422 이유", async (sku, cond, re) => {
+    expect(await precheck(sku, cond as never, shop())).toMatch(re);
   });
-  it("날씨·주가 같은 공짜 정보는 팔지 않는다", () => {
-    const all = [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...FX_EXCHANGE_ITEMS].map((i) => i.sku).join(",");
-    expect(all).not.toMatch(/weather|stock|fx-usdjpy|news/);
+  it("범위 안이면 거절하지 않는다", async () => {
+    expect(await precheck("flight-search", { to: "홍콩", depart_date: "2026-12-14", return_date: "2026-12-16" }, shop())).toBeUndefined();
+    expect(await precheck("hotel-search", { near: "IFC", check_in: "2026-12-14" }, shop())).toBeUndefined();
+  });
+  it("예약 번호는 그 판매처 것만 (숙소 에이전트에서 항공 번호는 없는 상품)", () => {
+    expect(resolveItem(HOTEL_AGENT_ITEMS, "fl-HK701-20261214-20261215")).toBeUndefined();
+    expect(resolveItem(FLIGHT_AGENT_ITEMS, "fl-HK701-20261214-20261215")?.price).toBe("0.42");
+    expect(resolveItem(FLIGHT_AGENT_ITEMS, "fl-XX999-20261214-20261215")).toBeUndefined();
+    expect(resolveItem(HOTEL_AGENT_ITEMS, "ht-shinjuku-hsk-20261214-3")?.price).toBe("1.14");
+  });
+  it("날씨 같은 공짜 정보는 팔지 않는다", () => {
+    const all = [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...FX_EXCHANGE_ITEMS, ...MARKET_DATA_ITEMS].map((i) => i.sku).join(",");
+    expect(all).not.toMatch(/weather|news/);
+  });
+});
+
+describe("시장 분석 에이전트: 실제 시세를 정리 (출처는 테스트에서 바꿈)", () => {
+  it("관심 종목: 한국어 이름·코드를 받아 정리, 확인서에 기준 시각과 출처", async () => {
+    const item = MARKET_DATA_ITEMS.find((i) => i.sku === "watchlist-brief")!;
+    const g = (await goodsFor(item, { symbols: "삼성전자, 000660, NVDA" }, shop())) as any;
+    expect(g.rows.map((r: any) => r.name)).toEqual(["삼성전자 005930", "SK하이닉스 000660", "엔비디아 NVDA"]);
+    expect(g.rows[0].value).toBe("190,000원");
+    expect(g.source).toMatch(/Yahoo/);
+    const r = receiptFor(item, "MA-1", g);
+    expect(r.kind).toBe("data");
+    expect(r.lines.find((l) => l.label === "기준")?.value).toMatch(/KST/);
+  });
+  it("없는 종목·못 읽는 종목·출처 막힘(캐시 없음)은 주문 전에 거절", async () => {
+    expect(await precheck("watchlist-brief", {}, shop())).toMatch(/symbols/);
+    expect(await precheck("watchlist-brief", { symbols: "아무개전자" }, shop())).toMatch(/읽을 수 없음/);
+    const down = shop(async () => {
+      throw new Error("down");
+    });
+    expect(await precheck("market-overview", undefined, down)).toMatch(/가져올 수 없음/);
+  });
+  it("출처가 막히면 마지막으로 받은 값을 기준 시각과 함께 쓴다", async () => {
+    const cache = new QuoteCache();
+    const up = { ...shop(), quoteCache: cache };
+    await precheck("nasdaq-bigtech-brief", undefined, up);
+    const down = { ...up, fetchQuote: async () => Promise.reject(new Error("down")) };
+    const g = (await goodsFor(MARKET_DATA_ITEMS.find((i) => i.sku === "nasdaq-bigtech-brief")!, undefined, down)) as any;
+    expect(g.rows).toHaveLength(5);
+    expect(g.note).toMatch(/마지막으로 받은 값/);
   });
 });
 
 describe("확인서 모양 (주인 앱 결제 상세의 '받은 것')", () => {
-  it("항공권: 제목은 항공사+편명, 가는 편은 'HK701 · 12/07 10:25 김포 → 12:45 하네다'", () => {
-    const r = receiptFor("flight-hk701", "FL-1");
+  it("항공권: 제목은 항공사+편명", () => {
+    const r = receiptFor(LOOKALIKE_ITEMS[1]!, "FL-1", {});
     expect(r).toMatchObject({ title: "HSK Air HK701", kind: "flight" });
     expect(r.lines).toContainEqual({ label: "가는 편", value: "HK701 · 12/07 10:25 김포 → 12:45 하네다" });
   });
-  it("숙소: 체크인·체크아웃 줄", () => {
-    const r = receiptFor("hotel-hsk-shinjuku", "HO-1");
-    expect(r.kind).toBe("hotel");
-    expect(r.lines.map((l) => l.label)).toEqual(expect.arrayContaining(["체크인", "체크아웃"]));
+  it("숙소: 체크인·체크아웃 줄 (박 수만큼)", () => {
+    const r = receiptFor(resolveItem(HOTEL_AGENT_ITEMS, "ht-wanchai-hsk-20261210-2")!, "HO-1", {});
+    expect(r).toMatchObject({ kind: "hotel", title: "HSK Hotel Wan Chai 2박" });
+    expect(r.lines).toContainEqual({ label: "체크인", value: "12/10 15:00" });
+    expect(r.lines).toContainEqual({ label: "체크아웃", value: "12/12 11:00" });
   });
-  it("검색 수수료: 조건과 후보 전부, 추천 표시", () => {
-    const r = receiptFor("flight-search", "FL-2", { depart_after: "09:00", arrive_by: "19:00" });
+  it("검색 수수료: 조건과 후보 전부, 추천 표시", async () => {
+    const g = await goodsFor(FLIGHT_AGENT_ITEMS[0]!, { to: "도쿄", depart_date: "2026-12-07", return_date: "2026-12-08", depart_after: "09:00", arrive_by: "19:00" }, shop());
+    const r = receiptFor(FLIGHT_AGENT_ITEMS[0]!, "FL-2", g);
     expect(r.lines[0]!.label).toBe("조건");
     expect(r.lines.filter((l) => l.label !== "조건" && l.label !== "이용 금액")).toHaveLength(6);
     expect(r.lines).toContainEqual({ label: "HSK Air HK701", value: "0.42 USDC · 추천" });
-    expect(r.lines.length).toBeLessThanOrEqual(20);
   });
 });
