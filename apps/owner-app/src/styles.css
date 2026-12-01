@@ -28,7 +28,9 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
 /* 더블탭·핀치 확대 막기 (터치 미스 방지). 입력칸은 16px 이상이라 아이폰이 입력할 때 확대하지 않는다 */
-html { overscroll-behavior-y: none; }
+/* 내용이 창 안에 다 들어가는 화면(main.ts가 html.fits): 손으로 밀리거나 튕기지 않게. 긴 화면은 기본 스크롤 그대로 */
+html.fits { overscroll-behavior-y: none; }
+html.fits #app > .screen { touch-action: none; }
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   font-family: "Pretendard", "Pretendard Variable", system-ui, -apple-system, sans-serif;

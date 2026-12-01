@@ -24,27 +24,24 @@ function fitHeight(): void {
     if (doc.scrollHeight <= window.innerHeight + 1 && window.scrollY !== 0) window.scrollTo(0, 0);
   };
   set();
-  // 화면은 아이폰 때문에 1px 이상 길게 두지만(styles.css .screen), 내용이 창 안에 다 들어가는 화면은 손으로 밀리지 않게 막는다.
-  // 안에서 스크롤되는 칸(시트·입력칸·추천 목록)은 그대로 둔다
-  let fits = false;
+  // 화면은 아이폰 때문에 1px 이상 길게 두지만(styles.css .screen), 내용이 창 안에 다 들어가는 화면은 손으로 밀리지 않게
+  // html에 fits를 붙인다 (CSS가 그 화면만 touch-action:none). 스크롤 자체는 브라우저에 맡겨 긴 화면은 부드럽게 그대로
   const measure = () => {
     const screen = document.querySelector<HTMLElement>("#app > .screen");
     const last = screen?.lastElementChild;
-    if (!screen || !last) return (fits = false);
-    const pad = parseFloat(getComputedStyle(screen).paddingBottom) || 0;
-    fits = last.getBoundingClientRect().bottom + window.scrollY + pad <= window.innerHeight + 1;
-    if (fits && window.scrollY !== 0) window.scrollTo(0, 0);
-    return fits;
-  };
-  const scrollsInside = (el: Element | null): boolean => {
-    for (; el && el !== document.body; el = el.parentElement) {
-      const oy = getComputedStyle(el).overflowY;
-      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 1) return true;
+    let fits = false;
+    if (screen && last) {
+      const pad = parseFloat(getComputedStyle(screen).paddingBottom) || 0;
+      fits = last.getBoundingClientRect().bottom + window.scrollY + pad <= window.innerHeight + 1;
     }
-    return false;
+    document.documentElement.classList.toggle("fits", fits);
+    if (fits && window.scrollY !== 0) window.scrollTo(0, 0);
   };
-  document.addEventListener("touchstart", () => void measure(), { passive: true });
-  document.addEventListener("touchmove", (e) => { if (fits && !scrollsInside(e.target as Element)) e.preventDefault(); }, { passive: false });
+  // 화면이 다시 그려질 때(#app이 바뀜)·내용이 바뀔 때·창 크기가 바뀔 때 다시 잰다
+  let queued = 0;
+  const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; measure(); }); };
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", later);
   window.addEventListener("resize", set);
   window.addEventListener("orientationchange", () => setTimeout(set, 300));
   window.addEventListener("pageshow", set);
