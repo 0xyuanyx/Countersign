@@ -110,6 +110,7 @@ export function activity(): Screen {
         <span class="chev">${ic.chevD()}</span>
       </summary>
       <div class="body">
+        ${g.task && g.task.text.length > 24 ? `<p class="task-prompt">${esc(g.task.text)}</p>` : ""}
         ${g.task?.result ? `<div class="task-result">${resultBlock(g.task.result, app.data.history, g.key)}</div>` : ""}
         ${taskStories(entries, app.data.history, g.task)}
         ${entries.map(row).join("")}

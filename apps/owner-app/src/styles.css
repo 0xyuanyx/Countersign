@@ -537,3 +537,17 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
 }
 .spend-line { display: flex; justify-content: space-between; font-size: 14px; color: var(--fg); padding: 3px 0; }
 .spend-pop p { margin: 8px 0 0; line-height: 17px; }
+
+/* 끝난 일: 내 글은 3줄에서 접기 (누르면 펼침) */
+.prompt-fold > summary { list-style: none; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.prompt-fold > summary::-webkit-details-marker { display: none; }
+.prompt-fold .prompt-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.prompt-fold[open] .prompt-text { display: block; -webkit-line-clamp: unset; }
+.prompt-fold .prompt-more::after { content: "더 보기"; }
+.prompt-fold[open] .prompt-more::after { content: "접기"; }
+/* 기본으로 접힌 비교·부가 자료 줄은 한 단계 연하게 (본문보다 덜 눈에 띄게) */
+.pick-others > summary { color: var(--fg3); }
+.data-fold { margin-top: 0; }
+.data-fold .receipt-lines { margin-bottom: 6px; }
+.task-prompt { font-size: 14px; line-height: 21px; color: var(--fg2); white-space: pre-wrap; }
+.work-card[data-goto] { cursor: pointer; }

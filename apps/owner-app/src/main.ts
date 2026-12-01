@@ -40,7 +40,15 @@ function fitHeight(): void {
   // 화면이 다시 그려질 때(#app이 바뀜)·내용이 바뀔 때·창 크기가 바뀔 때 다시 잰다
   let queued = 0;
   const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; measure(); }); };
-  new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+  // 펼치기·접기(details open, class 바꿈)·그림 로드·애니메이션 끝에도 내용 높이가 바뀌므로 다시 잰다
+  new MutationObserver(later).observe(document.body, {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["open", "class", "hidden", "style"],
+  });
+  document.addEventListener("toggle", later, true);
+  document.addEventListener("load", later, true);
+  document.addEventListener("transitionend", later, true);
+  document.addEventListener("click", later, true);
   window.addEventListener("resize", later);
   window.addEventListener("resize", set);
   window.addEventListener("orientationchange", () => setTimeout(set, 300));
