@@ -354,15 +354,17 @@ export class MockOwnerApi implements OwnerApi {
   async tasks() {
     return this.delay([...this.taskList].sort((a, b) => b.created_at - a.created_at));
   }
-  async createTask(text: string, maxAmount: string) {
-    if (Number(maxAmount) > Number(this.dailyMax))
+  async createTask(text: string, maxAmount?: string) {
+    if (maxAmount && Number(maxAmount) > Number(this.dailyMax))
       throw new ApiError(400, `일 예산 ${maxAmount} USDC가 하루 최대 ${this.dailyMax} USDC보다 커요`, "TASK_OVER_DAILY");
     const now = Math.floor(Date.now() / 1000);
     const t = task(`task_${now}`, text, maxAmount, "open", now, []);
+    // 예산 없이 맡기면 데모 판매자는 1회 최대 안에서 청구한다 (지갑은 건당·하루 한도만 본다)
+    const cap = maxAmount ?? this.perTxMax;
     this.taskList.unshift(t);
     // 데모 각본 (에이전트가 청구서를 받아 오는 데 2.5초):
     // 첫 일 → 처음 보는 판매자라 구매 요청, 다음 일 → 등록된 판매자 이름에 다른 주소(바꿔치기)를 막고 진짜 주소로 다시 결제, 그다음부터는 바로 결제
-    setTimeout(() => this.runTask(t, maxAmount), 2500);
+    setTimeout(() => this.runTask(t, cap), 2500);
     return this.delay(t);
   }
   private mismatchShown = false;
@@ -611,7 +613,7 @@ export class MockOwnerApi implements OwnerApi {
   async catalog() {
     const c = (id: string, label: string, scenario: string, scenario_label: string, price: string) => ({ id, label, task_text: label, scenario, scenario_label, price });
     return this.delay([
-      { id: "tokyo-trip", label: "12/07~08 도쿄 출장 항공권·숙박 예매", task_text: "12/07~08 도쿄 출장 가. 09시 이후 출발, 8일 19시 전 도착. 항공권과 숙박 예매해 줘. 회의 장소는 Shinjuku Sample Tower야", scenario: "compare", scenario_label: "비교해서 고르기", suggested_max_amount: "1.00" },
+      { id: "tokyo-trip", label: "12/07~08 도쿄 출장 항공권·숙박 예매", task_text: "12/07~08 도쿄 출장 가. 09시 이후 출발, 8일 19시 전 도착. 항공권과 숙박 예매해 줘. 회의 장소는 Shinjuku Sample Tower야", scenario: "compare", scenario_label: "비교해서 고르기" },
       c("w", "내일 서울 날씨 예보 사 와", "normal", "정상", "0.10"),
       c("fx", "오늘 원·달러 환율 데이터 사 와", "normal", "정상", "0.10"),
       c("nw", "오늘 주요 뉴스 요약 사 와", "new_seller", "처음 보는 판매자", "0.10"),
@@ -629,12 +631,11 @@ export class MockOwnerApi implements OwnerApi {
   }
 }
 
-function task(id: string, text: string, max: string, status: Task["status"], t: number, orders: string[]): Task {
+function task(id: string, text: string, max: string | undefined, status: Task["status"], t: number, orders: string[]): Task {
   return {
     id,
     text,
-    max_amount: max,
-    max_amount_raw: String(Math.round(Number(max) * 1e6)),
+    ...(max && { max_amount: max, max_amount_raw: String(Math.round(Number(max) * 1e6)) }),
     status,
     agent: "purchase-agent-1",
     order_refs: orders,

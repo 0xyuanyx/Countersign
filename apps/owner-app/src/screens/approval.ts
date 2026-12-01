@@ -165,16 +165,12 @@ export function autoPrompt(): void {
   if (r) openApproval(r);
 }
 
-/** 맡긴 글에 적은 금액과 청구 금액이 다르면 이유를 한 줄로 (금액은 판매자 청구서 값, 글의 숫자는 예산일 뿐) */
-function priceNote(task: { text: string; max_amount?: string } | undefined, amount: string): string {
-  if (!task) return "";
-  const said = /(\d+(?:\.\d+)?)\s*(?:USDC|달러|불)/i.exec(task.text)?.[1];
-  const said2 = said ?? task.max_amount;
-  if (!said2 || Number(said2) === Number(amount)) return "";
-  const cheaper = Number(amount) < Number(said2);
-  return `<p class="dim t13" style="margin-top:4px;line-height:19px">${
-    said
-      ? `글에 적은 ${usdc(said)}가 아니라 판매자가 보낸 청구서 금액이에요${cheaper ? " · 적은 금액보다 싸요" : ` · 지갑은 글이 아니라 이 일의 예산 ${usdc(task.max_amount ?? said)}로 막아요`}`
-      : `판매자가 보낸 청구서 금액이에요 · 이 일의 예산 ${usdc(said2)} 안이에요`
+/** 맡긴 글에 적은 금액과 청구 금액이 다르면 이유를 한 줄로 (금액은 판매자 청구서 값. 지갑은 글이 아니라 1회 최대로 막는다) */
+function priceNote(task: { text: string } | undefined, amount: string): string {
+  const said = task && /(\d+(?:\.\d+)?)\s*(?:USDC|달러|불)/i.exec(task.text)?.[1];
+  if (!said || Number(said) === Number(amount)) return "";
+  const per = app.data.policy?.per_tx_max;
+  return `<p class="dim t13" style="margin-top:4px;line-height:19px">글에 적은 ${usdc(said)}가 아니라 판매자가 보낸 청구서 금액이에요${
+    per ? ` · 지갑은 글이 아니라 1회 최대 ${usdc(per)}로 막아요` : ""
   }</p>`;
 }
