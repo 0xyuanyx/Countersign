@@ -16,28 +16,16 @@ import { agentEdit } from "./screens/agent.js";
 import { hideComposer } from "./composer.js";
 import { desktopSides } from "./desktop.js";
 
-/** 실제 창 높이를 --app-h로. 내용이 창보다 짧은데 문서가 밀려 있으면 맨 위로 되돌린다 (상태바 밑으로 밀림·출렁임 방지) */
+/** 실제 창 높이를 --app-h로. 문서는 스크롤하지 않으니(#app 안에서만) 아이폰이 키보드 등으로 문서를 밀어 두었으면 맨 위로 되돌린다 */
 function fitHeight(): void {
   const set = () => {
     document.documentElement.style.setProperty("--app-h", `${window.innerHeight}px`);
-    const doc = document.scrollingElement ?? document.documentElement;
-    if (doc.scrollHeight <= window.innerHeight + 1 && window.scrollY !== 0) window.scrollTo(0, 0);
+    if (window.scrollY !== 0 && !(document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement)) window.scrollTo(0, 0);
   };
   set();
-  // 아이폰 홈 화면 앱: 키보드를 내린 뒤 등에 창(layout viewport)이 실제 화면보다 짧게 남으면
-  // 바닥 고정 탭 바가 바닥에서 떠 보이고 스크롤 때 같이 흔들린다. 보이는 영역의 바닥과 창 바닥의 차이만큼 탭 바를 내린다
-  const vv = window.visualViewport;
-  const pin = () => {
-    if (!vv) return;
-    const keyboard = window.innerHeight - vv.height - vv.offsetTop > 40;
-    const drift = keyboard ? 0 : Math.max(0, Math.round(vv.offsetTop + vv.height - window.innerHeight));
-    document.documentElement.style.setProperty("--tab-shift", `${drift}px`);
-    if (!keyboard) set();
-  };
-  vv?.addEventListener("resize", pin);
-  vv?.addEventListener("scroll", pin);
-  // 키보드가 내려간 직후(입력칸에서 포커스가 빠짐) 창 높이를 다시 재고, 내용이 짧으면 맨 위로
-  document.addEventListener("focusout", () => { for (const ms of [50, 300, 700]) setTimeout(pin, ms); });
+  window.visualViewport?.addEventListener("resize", set);
+  // 키보드가 내려간 직후(입력칸에서 포커스가 빠짐)
+  document.addEventListener("focusout", () => { for (const ms of [50, 300, 700]) setTimeout(set, ms); });
   window.addEventListener("resize", set);
   window.addEventListener("orientationchange", () => setTimeout(set, 300));
   window.addEventListener("pageshow", set);
