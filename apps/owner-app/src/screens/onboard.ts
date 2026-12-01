@@ -80,7 +80,7 @@ export function homeEmpty(): Screen {
           ? `<button type="button" class="chip-agent press" data-act="agents"><span class="av"><img src="/mark.svg" width="22" height="22" alt=""></span>${esc(me.name)}${ic.chevD()}</button>`
           : `<span style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600"><img src="/mark.svg" width="28" height="28" alt="">Countersign</span>`
       }
-      <span class="chip-net">${esc(chainShort(chainIds(app.data.policy)[0]) || "—")}${app.api.mock ? " · 데모" : ""}</span>
+      <span class="chip-net${app.api.mock ? " demo" : ""}">${app.api.mock ? "데모 모드 · " : ""}${esc(chainShort(chainIds(app.data.policy)[0]) || "—")}</span>
     </div>
     <h1 class="title-md" style="margin-top:28px;font-size:26px;line-height:1.3">에이전트를 연결하면<br>지갑이 결제를 지켜봐요</h1>
     <p class="muted" style="margin-top:10px">${done} / 3 · 세 단계면 시작할 수 있어요</p>
@@ -122,7 +122,7 @@ export function connect(): Screen {
       <span class="conn-chip" style="margin-top:12px;align-self:flex-start"><span class="dot"></span>${esc(created.name)} 연결 주소를 만들었어요</span>
       <h1 class="title-md" style="margin-top:16px">에이전트 앱에 이 주소를 넣어 주세요</h1>
       <p class="muted t13" style="margin-top:8px;line-height:20px">여기서 한 번만 보여 줘요 · 이 주소는 비밀번호와 같아서, 잃어버리면 연결을 끊고 새로 만들면 돼요</p>
-      ${app.api.mock ? `<div class="banner ask" role="note" style="margin-top:16px"><span class="dot ask"></span><span class="stack"><span class="t14">데모라 실제 에이전트는 붙지 않아요</span><span class="dim t12">"붙였어요, 다음"을 누르면 에이전트가 붙은 것처럼 이어가요</span></span></div>` : ""}
+      ${app.api.mock ? `<div class="banner ask" role="note" style="margin-top:16px"><span class="dot ask"></span><span class="stack"><span class="t14">데모 주소예요 · 실제 에이전트는 붙지 않아요</span><span class="dim t12">"붙였어요, 다음"을 누르면 에이전트가 붙은 것처럼 이어가요</span></span></div>` : ""}
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
         ${cmd("Claude 앱", created.connect.claude_connector, "설정 › 커넥터 › 사용자 지정 커넥터에 붙여 넣기")}
         ${cmd("Claude Code", created.connect.claude_code, "터미널에 붙여 넣기")}

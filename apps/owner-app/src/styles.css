@@ -271,7 +271,10 @@ textarea.field { height: auto; min-height: 96px; padding: 14px 16px; resize: non
 }
 .banner-off { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card); font-size: 13px; color: var(--fg2); display: flex; gap: 8px; align-items: center; }
 
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 120ms; }
+/* 이전 화면은 바로 치우고 새 화면만 살짝 들어오게 (겹쳐 사라지면 이전 화면이 잔상처럼 비친다) */
+::view-transition-old(root) { animation: none; opacity: 0; }
+::view-transition-new(root) { animation: cs-vt-in 140ms ease-out both; }
+@keyframes cs-vt-in { from { opacity: 0.6; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -351,6 +354,8 @@ textarea.field { height: auto; min-height: 96px; padding: 14px 16px; resize: non
 .composer.open textarea { min-height: 88px; white-space: pre-wrap; overflow-y: auto; align-self: stretch; }
 .composer.open .composer-extra { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; animation: cs-in 200ms var(--ease) both; }
 .composer-max { display: flex; align-items: center; gap: 10px; }
+.composer-max .chips { flex-wrap: wrap; }
+.composer-max .pill, .composer-max > span { white-space: nowrap; }
 .composer .chips { display: flex; gap: 8px; }
 .composer .chips .pill { height: 36px; padding: 0 14px; font-size: 13px; background: var(--cell); }
 /* 추천·최근 칩: 한 줄로, 넘치면 … (원래 글은 누르면 입력칸에) */
@@ -475,3 +480,22 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
 .received .ticket { margin: 0; }
 .data-more summary { list-style: none; cursor: pointer; padding: 8px 0 0; }
 .data-more summary::-webkit-details-marker { display: none; }
+
+/* 컴퓨터 화면: 폰 컬럼 좌우의 빈 곳에 소개와 QR (폰 레이아웃은 그대로) */
+.desk-side { display: none; }
+@media (min-width: 1000px) {
+  .desk-side { display: flex; flex-direction: column; position: fixed; top: 50%; transform: translateY(-50%); width: min(300px, calc((100vw - 480px) / 2 - 64px)); color: var(--fg2); font-size: 14px; line-height: 22px; z-index: 0; }
+  .desk-left { right: calc(50% + 240px + 48px); }
+  .desk-right { left: calc(50% + 240px + 48px); align-items: flex-start; }
+  .desk-side h2 { margin: 14px 0 8px; font-size: 24px; color: var(--fg); }
+  .desk-side h3 { margin: 16px 0 6px; font-size: 17px; color: var(--fg); }
+  .desk-side .lead { color: var(--fg); font-size: 16px; line-height: 25px; margin: 0; }
+  .desk-side ul { margin: 16px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .desk-side .note, .desk-side .url { margin-top: 16px; font-size: 12px; color: var(--fg3); }
+  .desk-side .url { font-family: "JetBrains Mono", monospace; margin-top: 8px; }
+  .desk-side p { margin: 0; }
+  .desk-side .qr { width: 168px; height: 168px; padding: 12px; border-radius: 16px; background: #F7F7F9; }
+  .desk-side .qr svg { width: 100%; height: 100%; display: block; }
+  #app { border-left: 1px solid var(--line, #1c1c20); border-right: 1px solid var(--line, #1c1c20); }
+}
+.chip-net.demo { color: var(--ask); background: color-mix(in srgb, var(--ask) 14%, transparent); }

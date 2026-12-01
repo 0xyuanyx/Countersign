@@ -95,7 +95,14 @@ export function mockProduct(text: string, budget: number): MockProduct {
     };
   }
   // 그 밖의 자료(상권 리포트 등)
-  const topic = t.replace(/\s*(사 ?와|받아 ?와|사 ?줘|구해 ?줘|찾아 ?줘|알려 ?줘)[.!]?\s*$/, "").trim().slice(0, 24) || "요청 자료";
+  // 글에 값을 적었으면 판매자도 그 값으로 청구한다 (예: "커피 0.3 USDC로 사줘" → 0.30)
+  const said = /(\d+(?:\.\d+)?)\s*USDC/i.exec(t)?.[1];
+  const topic =
+    t
+      .replace(/\s*\d+(?:\.\d+)?\s*USDC\s*(로|에|으로)?/i, "")
+      .replace(/\s*(사 ?와|받아 ?와|사 ?줘|구해 ?줘|찾아 ?줘|알려 ?줘)[.!]?\s*$/, "")
+      .trim()
+      .slice(0, 24) || "요청 자료";
   const rows = [
     { name: "요약", value: `${topic} 핵심 지표 3개를 정리했어요` },
     { name: "기간", value: `최근 30일 (${md(-30)}~${md(0)})` },
@@ -104,7 +111,7 @@ export function mockProduct(text: string, budget: number): MockProduct {
   return {
     seller: "area-report",
     purpose: `${topic} 1건`,
-    price: cap(0.1),
+    price: cap(said ? Number(said) : 0.1),
     result: { data: [{ title: topic, rows, source: "area-report" }] },
     receipt: { title: topic, kind: "data", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `RP-${String(Date.now()).slice(-5)}` },
   };

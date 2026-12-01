@@ -99,7 +99,7 @@ export function dayLabel(unixSec: number): string {
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** 화면 전환: View Transitions가 있으면 120ms 겹쳐 사라짐, 없으면 그냥 바꾼다 */
+/** 화면 전환: View Transitions가 있으면 새 화면만 140ms 들어옴(이전 화면은 바로 치움), 없으면 그냥 바꾼다 */
 export function transition(update: () => void): void {
   const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
   if (d.startViewTransition && !reducedMotion() && document.visibilityState === "visible") {

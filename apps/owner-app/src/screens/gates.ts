@@ -163,7 +163,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   deferredInstall = e as typeof deferredInstall;
 });
 
-export function installGuide(opts: { hadPairLink: boolean; closable?: boolean }): Promise<"continue" | "closed"> {
+export function installGuide(opts: { hadPairLink: boolean; closable?: boolean }): Promise<"continue" | "closed" | "demo"> {
   return new Promise((resolve) => {
     let os: "ios" | "android" = isIOS() ? "ios" : "android";
     const steps = () =>
@@ -201,6 +201,7 @@ export function installGuide(opts: { hadPairLink: boolean; closable?: boolean })
         <div class="bottom-actions">
           ${os === "android" && deferredInstall ? `<button class="btn btn-primary press" data-act="install">앱 설치</button>` : ""}
           ${opts.closable ? "" : `<button class="btn btn-ghost" data-act="continue">이 브라우저에서 계속</button>`}
+          ${opts.closable ? "" : `<button class="btn btn-ghost t13" style="height:40px;font-size:13px;color:var(--fg3)" data-act="demo">설치 없이 데모 바로 보기 · 예시 결제가 채워져 있어요</button>`}
         </div>
       </div>`;
     };
@@ -218,9 +219,9 @@ export function installGuide(opts: { hadPairLink: boolean; closable?: boolean })
         await deferredInstall.prompt();
         deferredInstall = undefined;
         draw();
-      } else if (act === "continue" || act === "close") {
+      } else if (act === "continue" || act === "close" || act === "demo") {
         root().removeEventListener("click", onClick);
-        resolve(act === "close" ? "closed" : "continue");
+        resolve(act === "close" ? "closed" : act === "demo" ? "demo" : "continue");
       }
     };
     root().addEventListener("click", onClick);

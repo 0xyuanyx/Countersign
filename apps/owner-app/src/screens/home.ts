@@ -201,7 +201,7 @@ export function home(): Screen {
   <div class="screen with-tabs with-input">
     <div class="topbar">
       <button type="button" class="chip-agent press" data-act="agents"><span class="av"><img src="/mark.svg" width="22" height="22" alt=""></span>${esc(agentName)}${ic.chevD()}</button>
-      <span class="chip-net">${esc(chainShort(chainIds(p)[0]) || "—")}${app.api.mock ? " · 데모" : ""}</span>
+      <span class="chip-net${app.api.mock ? " demo" : ""}">${app.api.mock ? "데모 모드 · " : ""}${esc(chainShort(chainIds(p)[0]) || "—")}</span>
     </div>
     ${banner}
     <${state.target ? `button type="button" data-goto="${esc(state.target)}"` : "div"} class="status-line ${banner ? "hidden" : ""} ${state.target ? "press" : ""}">
@@ -251,6 +251,7 @@ export function home(): Screen {
             : undefined,
         agent: agentName,
         perTx: p?.per_tx_max ?? "0.5",
+        dailyLeft: p?.remaining_24h,
         recent: [...new Set([...d.tasks].sort((a, b) => b.created_at - a.created_at).map((t) => t.text))].slice(0, 3),
       });
       if (balNum !== undefined) countTo(root.querySelector("[data-bal]"), lastBalance ?? balNum, balNum);
@@ -352,6 +353,12 @@ function demoDepositSheet(api: MockOwnerApi): void {
         if (act === "fake") {
           api.demoDeposit();
           await close();
+          // 잔액을 먼저 다시 읽고 나서 알린다 (예전엔 알림이 뜬 뒤에도 3단계 카드가 잠깐 0.00으로 남았다)
+          const balance = await api.balance().catch(() => undefined);
+          if (balance) {
+            app.data = { ...app.data, balance };
+            app.render();
+          }
           toast("데모 · 가짜 26.10 USDC를 넣었어요");
           refreshSoon();
         }

@@ -355,6 +355,8 @@ export class MockOwnerApi implements OwnerApi {
     return this.delay([...this.taskList].sort((a, b) => b.created_at - a.created_at));
   }
   async createTask(text: string, maxAmount: string) {
+    if (Number(maxAmount) > Number(this.dailyMax))
+      throw new ApiError(400, `일 예산 ${maxAmount} USDC가 하루 최대 ${this.dailyMax} USDC보다 커요`, "TASK_OVER_DAILY");
     const now = Math.floor(Date.now() / 1000);
     const t = task(`task_${now}`, text, maxAmount, "open", now, []);
     this.taskList.unshift(t);
@@ -567,7 +569,7 @@ export class MockOwnerApi implements OwnerApi {
     const id = `conn_${this.agentList.length + 1}`;
     this.agentList.push({ id, name, created_at: now, connected: true });
     const token = "demo_" + Math.random().toString(36).slice(2, 14);
-    const url = `https://wallet.example/mcp/${token}`;
+    const url = `https://내-지갑-서버/mcp/${token}`;
     return this.delay({
       id,
       name,

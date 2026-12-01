@@ -4,7 +4,8 @@
 
 const K = { pair: "cs.pair", pin: "cs.pin", passkey: "cs.passkey", seen: "cs.seen" } as const;
 
-export type Pairing = { base: string; token: string; label: string; mock?: boolean };
+/** sample: 데모를 예시 내역이 채워진 상태로 시작 (설치 안내의 "데모 바로 보기") */
+export type Pairing = { base: string; token: string; label: string; mock?: boolean; sample?: boolean };
 
 function read<T>(key: string): T | undefined {
   try {

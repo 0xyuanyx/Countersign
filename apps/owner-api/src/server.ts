@@ -305,6 +305,11 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       const max = body.data.maxAmount === undefined ? undefined : parseAmount(body.data.maxAmount);
       if (max === 0n) return send(res, 400, { ok: false, error: "maxAmount는 0보다 커야 함" });
       if (body.data.agentId && !connections.get(body.data.agentId)) return send(res, 404, { ok: false, error: "없는 에이전트" });
+      // 일 예산은 여러 번 나눠 낼 수 있어 1회 최대보다 클 수 있지만, 하루 최대는 넘을 수 없다 (넘으면 끝까지 못 쓰는 예산)
+      const tInfo = scope(body.data.agentId);
+      const daily = tInfo ? policyOf(tInfo).get().dailyMax : undefined;
+      if (daily !== undefined && max > daily)
+        return send(res, 400, { ok: false, code: "TASK_OVER_DAILY", error: `일 예산 ${formatAmount(max)} USDC가 하루 최대 ${formatAmount(daily)} USDC보다 커요` });
       return send(res, 201, tasks.create(body.data.text, max, now(), body.data.agentId));
     }
     // ── 일 결과 확인 (홈의 끝난 일 카드는 확인 전까지 남는다) ──

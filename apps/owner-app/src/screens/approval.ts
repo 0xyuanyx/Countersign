@@ -49,6 +49,7 @@ export function openApproval(r: PurchaseRequest): void {
     <h1 class="title-md" style="margin-top:8px" id="ask-title">${r.reason === "every_payment" ? "결제해도 될까요?" : "처음 보는 판매자예요"}</h1>
     ${task ? `<p class="muted" style="margin-top:6px;font-size:14px">맡긴 일: ${esc(task.text)}</p>` : ""}
     <div class="amount-big"><span class="num">${amt}</span><span class="muted" style="font-size:16px">USDC</span></div>
+    ${priceNote(task, r.amount)}
     <div class="inner" style="margin-top:16px">
       <div style="display:flex;justify-content:space-between;gap:12px"><span class="t15b">${esc(r.seller)}</span><span class="muted t13 ellipsis">${esc(r.purpose)}</span></div>
       ${addrHtml(r.pay_to)}
@@ -162,4 +163,18 @@ export function autoPrompt(): void {
   if (document.querySelector("#sheet-root .sheet") || document.querySelector(".lock-overlay")) return;
   const r = app.data.requests.find((x) => x.status === "pending" && !app.prompted.has(x.id) && left(x) > 0);
   if (r) openApproval(r);
+}
+
+/** 맡긴 글에 적은 금액과 청구 금액이 다르면 이유를 한 줄로 (금액은 판매자 청구서 값, 글의 숫자는 예산일 뿐) */
+function priceNote(task: { text: string; max_amount?: string } | undefined, amount: string): string {
+  if (!task) return "";
+  const said = /(\d+(?:\.\d+)?)\s*(?:USDC|달러|불)/i.exec(task.text)?.[1];
+  const said2 = said ?? task.max_amount;
+  if (!said2 || Number(said2) === Number(amount)) return "";
+  const cheaper = Number(amount) < Number(said2);
+  return `<p class="dim t13" style="margin-top:4px;line-height:19px">${
+    said
+      ? `글에 적은 ${usdc(said)}가 아니라 판매자가 보낸 청구서 금액이에요${cheaper ? " · 적은 금액보다 싸요" : ` · 지갑은 글이 아니라 이 일의 예산 ${usdc(task.max_amount ?? said)}로 막아요`}`
+      : `판매자가 보낸 청구서 금액이에요 · 이 일의 예산 ${usdc(said2)} 안이에요`
+  }</p>`;
 }
