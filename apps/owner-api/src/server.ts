@@ -308,7 +308,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       // 일 예산은 여러 번 나눠 낼 수 있어 1회 최대보다 클 수 있지만, 하루 최대는 넘을 수 없다 (넘으면 끝까지 못 쓰는 예산)
       const tInfo = scope(body.data.agentId);
       const daily = tInfo ? policyOf(tInfo).get().dailyMax : undefined;
-      if (daily !== undefined && max > daily)
+      if (daily !== undefined && max !== undefined && max > daily)
         return send(res, 400, { ok: false, code: "TASK_OVER_DAILY", error: `일 예산 ${formatAmount(max)} USDC가 하루 최대 ${formatAmount(daily)} USDC보다 커요` });
       return send(res, 201, tasks.create(body.data.text, max, now(), body.data.agentId));
     }
