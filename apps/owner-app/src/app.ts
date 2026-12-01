@@ -367,8 +367,7 @@ export function paint(screen: Screen): void {
   if (sameRoute) {
     root.querySelectorAll<HTMLDetailsElement>("details[data-k]").forEach((d) => (d.open ? open : closedKeys).add(d.dataset.k!));
   }
-  // 스크롤은 문서가 아니라 #app 안에서 한다
-  const y = root.scrollTop;
+  const y = window.scrollY;
   const apply = () => {
     // 화면마다 bind가 #app에 이벤트를 다는데, 같은 요소를 다시 쓰면 다시 그릴 때마다 쌓여서
     // 한 번 눌러도 시트가 여러 장 뜬다 → 그릴 때마다 새 #app으로 바꾼다
@@ -380,7 +379,8 @@ export function paint(screen: Screen): void {
       if (closedKeys.has(d.dataset.k!)) d.open = false;
     });
     screen.bind?.(fresh);
-    fresh.scrollTop = sameRoute ? y : 0;
+    if (sameRoute) window.scrollTo(0, y);
+    else window.scrollTo(0, 0);
   };
   if (!sameRoute && lastRouteKey) transition(apply);
   else apply();

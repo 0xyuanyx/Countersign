@@ -21,17 +21,12 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --safe-top: env(safe-area-inset-top, 0px);
-  /* 아이폰 홈 화면 앱은 창(그릴 수 있는 영역)이 화면 바닥보다 --vp-gap만큼 짧게 끝날 때가 있다 (main.ts가 잼).
-     그 아래는 그릴 수 없고 이미 홈 표시줄 자리라, 바닥 여백(safe area)에서 그만큼 뺀다 → 탭 바가 떠 보이지 않게 */
-  --safe-bottom: max(0px, calc(env(safe-area-inset-bottom, 0px) - var(--vp-gap, 0px)));
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
-/* 문서는 스크롤하지 않는다: 아이폰 홈 화면 앱에서 문서가 스크롤되면 창(layout viewport)과 보이는 화면이 어긋나
-   바닥 고정 탭 바가 떠 보이거나 흔들리고, 끝까지 내리면 사라졌다. 내용은 #app 안에서만 스크롤한다 */
-html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* 더블탭·핀치 확대 막기 (터치 미스 방지). 입력칸은 16px 이상이라 아이폰이 입력할 때 확대하지 않는다 */
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
@@ -52,16 +47,14 @@ h1, h2, p { margin: 0; }
 .dim { color: var(--fg3); }
 .hidden { display: none !important; }
 
-#app {
-  position: fixed; top: 0; bottom: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto;
-  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
-}
+#app { max-width: 480px; margin: 0 auto; position: relative; }
 
 /* ─── 화면 틀 ─── */
 .screen {
-  /* 화면 높이는 JS가 잰 실제 창 높이(--app-h). 홈 화면 앱은 켜지는 동안 dvh가 창보다 크게 잡혀
-     페이지가 길어지고 위로 밀려 제목이 상태바 밑에 들어갔다 */
-  min-height: 100%;
+  /* 아이폰 홈 화면 앱은 내용이 창보다 짧은 화면에서만 창 바닥을 실제 화면보다 위로 잡아 탭 바가 떠 보였다
+     (긴 화면 = 정책·설정은 정상). 그래서 모든 화면을 화면 전체 높이(100lvh)보다 1px 길게 둔다 */
+  min-height: calc(100vh + 1px);
+  min-height: calc(max(100lvh, var(--app-h, 100dvh)) + 1px);
   padding: calc(16px + var(--safe-top)) 20px calc(32px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
@@ -232,7 +225,7 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .btn-pair > * { flex: 1; }
 
 /* ─── 비밀번호 ─── */
-.pin-screen { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: calc(16px + var(--safe-top)) 24px calc(24px + var(--safe-bottom)); }
+.pin-screen { min-height: var(--app-h, 100dvh); display: flex; flex-direction: column; align-items: center; padding: calc(16px + var(--safe-top)) 24px calc(24px + var(--safe-bottom)); }
 .pin-screen .topbar { align-self: stretch; }
 .pin-dots { display: flex; gap: 16px; margin-top: 32px; }
 .pin-dots span { width: 14px; height: 14px; border-radius: 7px; background: var(--idle); transition: background-color 120ms var(--ease); }
