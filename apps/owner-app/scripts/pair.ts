@@ -11,8 +11,9 @@
  * 토큰은 # 뒤에 있어서 앱 서버 로그에 남지 않고, 앱이 읽자마자 주소창에서 지운다.
  */
 import { execFileSync } from "node:child_process";
-import { chmodSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { networkInterfaces } from "node:os";
 import QRCode from "qrcode";
 import { statePaths } from "@countersign/wallet-core";
@@ -24,6 +25,11 @@ function lanIp(): string | undefined {
   return undefined;
 }
 
+// demo.sh는 상태 폴더를 저장소 안 .countersign에 둔다: COUNTERSIGN_HOME이 없으면 그쪽을 먼저 본다
+if (!process.env.COUNTERSIGN_HOME) {
+  const repoHome = join(dirname(fileURLToPath(import.meta.url)), "../../../.countersign");
+  if (existsSync(join(repoHome, "owner.token"))) process.env.COUNTERSIGN_HOME = repoHome;
+}
 const token = process.env.COUNTERSIGN_OWNER_TOKEN || readFileSync(statePaths().ownerToken, "utf8").trim();
 if (!token) {
   console.error("주인 토큰이 없음: 주인 API를 한 번 실행하면 ~/.countersign/owner.token이 생긴다");
