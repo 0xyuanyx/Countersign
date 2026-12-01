@@ -539,3 +539,12 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
 }
 .spend-line { display: flex; justify-content: space-between; font-size: 14px; color: var(--fg); padding: 3px 0; }
 .spend-pop p { margin: 8px 0 0; line-height: 17px; }
+
+/* 아이폰 홈 화면 앱: 창 높이가 실제 화면보다 짧게 잡히면(--vp-gap, main.ts가 잼) 바닥에 붙는 것들을 그만큼 내린다 */
+#app, .scrim, .booking-view, .lock-overlay, .composer-scrim { bottom: calc(0px - var(--vp-gap, 0px)); }
+.tabs { bottom: calc(0px - var(--vp-gap, 0px)); }
+.sheet { bottom: calc(0px - var(--vp-gap, 0px)); }
+.composer { bottom: calc(0px - var(--vp-gap, 0px)); }
+.composer-wrap { bottom: calc(76px + var(--safe-bottom) - var(--vp-gap, 0px)); }
+.composer.open:not(.kb) .composer-wrap { bottom: calc(0px - var(--vp-gap, 0px)); }
+.toast { bottom: calc(96px + var(--safe-bottom) - var(--vp-gap, 0px)); }
