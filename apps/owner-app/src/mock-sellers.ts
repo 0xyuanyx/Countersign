@@ -3,7 +3,8 @@
 
 import type { Receipt, TaskResult } from "./api.js";
 
-export type MockProduct = { seller: string; purpose: string; price: number; result: TaskResult; receipt: Receipt };
+/** free: 판매처가 없는 공짜 정보(날씨·뉴스 등)는 결제하지 않고 에이전트가 직접 찾아 답한다 */
+export type MockProduct = { seller: string; purpose: string; price: number; result: TaskResult; receipt: Receipt; reason?: string; free?: boolean };
 
 const iso = (d: number) => {
   const x = new Date(Date.now() + d * 86400_000);
@@ -14,10 +15,20 @@ const md = (d: number) => {
   return `${x.getMonth() + 1}/${x.getDate()}`;
 };
 const placeOf = (t: string) => /(서울|부산|제주|도쿄|오사카|뉴욕|런던)/.exec(t)?.[1] ?? "서울";
+const ref = (p: string) => `${p}-${String(Date.now()).slice(-5)}`;
+
+/** 판매 서버(apps/seller)의 데모 상품과 같은 이름·값. 화면 코드는 이 표를 모른다 */
+const EXTRAS: [RegExp, string, number, { label: string; value: string }[]][] = [
+  [/esim|유심|데이터 ?로밍/i, "일본 eSIM 3일", 0.08, [{ label: "데이터", value: "하루 2GB · 3일" }, { label: "개통", value: "도착 후 QR로 바로" }]],
+  [/보험/, "출장 여행자 보험 2일", 0.2, [{ label: "기간", value: "12/07 ~ 12/08" }, { label: "보장", value: "상해·질병 의료비, 휴대품" }]],
+  [/라운지/, "인천공항 라운지 1회", 0.25, [{ label: "장소", value: "인천공항 T1 라운지" }, { label: "이용", value: "출발 당일 1회" }]],
+  [/픽업|리무진|신주쿠까지/, "하네다공항 → 신주쿠 픽업", 0.15, [{ label: "출발", value: "하네다 국제선 도착 로비" }, { label: "도착", value: "신주쿠 숙소 앞" }]],
+];
 
 export function mockProduct(text: string, budget: number): MockProduct {
   const t = text;
   const cap = (p: number) => Math.max(0.01, Math.min(p, budget || p));
+  // 날씨·뉴스는 공짜로 볼 수 있는 정보라 판매처가 없다 → 결제 없이 에이전트가 찾아서 답한다
   if (/날씨|예보|기온|옷차림/.test(t)) {
     const place = placeOf(t);
     const days = [
@@ -26,94 +37,82 @@ export function mockProduct(text: string, budget: number): MockProduct {
       { date: iso(3), sky: "rain" as const, high: 6, low: 3, rain_pct: 70 },
     ];
     return {
-      seller: "weather-feed",
-      purpose: `${place} 3일 예보 1건`,
-      price: cap(0.3),
-      result: { weather: { place, days, advice: { clothing: "아침저녁엔 코트를 챙기세요", umbrella: true, note: `${md(3)}엔 비가 와요` } } },
-      receipt: {
-        title: `${place} 3일 날씨 예보`,
-        kind: "weather",
-        lines: days.map((d, i) => ({ label: md(i + 1), value: `${{ sun: "맑음", cloud: "흐림", rain: "비" }[d.sky]} ${d.high}° / ${d.low}° · 비 ${d.rain_pct}%` })),
-        confirmation: `WX-${String(Date.now()).slice(-5)}`,
-      },
-    };
-  }
-  if (/환율|환전|달러|엔화/.test(t)) {
-    const rows = [
-      { name: "USD → KRW", value: "1,387.20", note: "전일 대비 +0.3%" },
-      { name: "JPY 100 → KRW", value: "912.40", note: "전일 대비 −0.1%" },
-      { name: "EUR → KRW", value: "1,468.90" },
-    ];
-    return {
-      seller: "fx-desk",
-      purpose: "오늘 환율표 1건",
-      price: cap(0.12),
-      result: { data: [{ title: `오늘 환율 · ${md(0)}`, rows, source: "fx-desk" }] },
-      receipt: { title: "오늘 환율표", kind: "fx", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `FX-${String(Date.now()).slice(-5)}` },
+      seller: "",
+      purpose: `${place} 날씨`,
+      price: 0,
+      free: true,
+      result: { summary: "공개된 기상청 예보를 찾아봤어요 · 공짜 정보라 결제하지 않았어요", weather: { place, days, advice: { clothing: "아침저녁엔 코트를 챙기세요", umbrella: true, note: `${md(3)}엔 비가 와요` } } },
+      receipt: { title: `${place} 날씨` },
     };
   }
   if (/뉴스|기사|헤드라인/.test(t)) {
-    const rows = [
-      { name: "경제", value: "기준금리 동결, 연내 인하 가능성 언급" },
-      { name: "기술", value: "국내 AI 반도체 수출 3개월 연속 증가" },
-      { name: "사회", value: "수도권 출근길 영하권 추위 이어져" },
-    ];
     return {
-      seller: "news-digest",
-      purpose: "오늘 주요 뉴스 요약 1건",
-      price: cap(0.1),
-      result: { data: [{ title: `오늘 주요 뉴스 · ${md(0)}`, rows, source: "news-digest" }] },
-      receipt: { title: "오늘 주요 뉴스 요약", kind: "news", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `NW-${String(Date.now()).slice(-5)}` },
+      seller: "",
+      purpose: "오늘 뉴스",
+      price: 0,
+      free: true,
+      result: { summary: "포털의 공개 기사 제목을 정리했어요 · 공짜 정보라 결제하지 않았어요" },
+      receipt: { title: "오늘 뉴스" },
     };
   }
-  if (/주가|주식|시세|코스피/.test(t)) {
+  if (/환전|엔화|현금 수령/.test(t)) {
+    const lines = [
+      { label: "받을 돈", value: "50,000엔 (현금)" },
+      { label: "받는 곳", value: "인천공항 T1 3층 환전소" },
+      { label: "받는 때", value: "12/07 08:00 ~ 10:00" },
+    ];
+    return {
+      seller: "fx-exchange",
+      purpose: "공항 엔화 현금 수령 예약 (5만 엔)",
+      price: cap(0.3),
+      reason: "공항에서 바로 받을 수 있는 환전 예약 중 수수료가 가장 낮았어요",
+      result: { data: [{ title: "공항 엔화 현금 수령 예약", rows: lines.map((l) => ({ name: l.label, value: l.value })), source: "fx-exchange" }] },
+      receipt: { title: "공항 엔화 현금 수령 예약", kind: "data", lines, confirmation: ref("FX") },
+    };
+  }
+  const extra = EXTRAS.find(([re]) => re.test(t));
+  if (extra) {
+    const [, name, price, lines] = extra;
+    return {
+      seller: "trip-extras",
+      purpose: name,
+      price: cap(price),
+      reason: "출장 날짜에 맞는 상품 중 조건이 맞는 가장 싼 것을 골랐어요",
+      result: { data: [{ title: name, rows: lines.map((l) => ({ name: l.label, value: l.value })), source: "trip-extras" }] },
+      receipt: { title: name, kind: "data", lines, confirmation: ref("TX") },
+    };
+  }
+  if (/주가|주식|시세|코스피|나스닥/.test(t)) {
     const rows = [
-      { name: "코스피", value: "2,612.4", note: "+0.8%" },
-      { name: "코스닥", value: "742.1", note: "−0.2%" },
       { name: "삼성전자", value: "71,300", note: "+1.1%" },
+      { name: "SK하이닉스", value: "178,500", note: "+0.6%" },
+      { name: "LG에너지솔루션", value: "402,000", note: "−0.4%" },
     ];
     return {
       seller: "market-data",
-      purpose: "오늘 시세표 1건",
-      price: cap(0.15),
-      result: { data: [{ title: `오늘 시세 · ${md(0)}`, rows, source: "market-data" }] },
-      receipt: { title: "오늘 시세표", kind: "stock", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `MK-${String(Date.now()).slice(-5)}` },
+      purpose: "코스피 시가총액 상위 5종목 실시간 시세",
+      price: cap(0.03),
+      reason: "실시간 시세는 공짜로 볼 수 없어서 가장 싼 시세 판매처를 골랐어요",
+      result: { data: [{ title: `코스피 상위 종목 실시간 시세 · ${md(0)}`, rows, source: "market-data" }] },
+      receipt: { title: "코스피 상위 종목 실시간 시세", kind: "data", lines: rows.map((r) => ({ label: r.name, value: `${r.value} (${r.note})` })), confirmation: ref("MK") },
     };
   }
-  if (/지도|타일/.test(t)) {
-    const rows = [
-      { name: "범위", value: "서울역 반경 1km", note: "줌 14~17" },
-      { name: "타일", value: "128장 · PNG 256px" },
-      { name: "갱신", value: md(0) },
-    ];
-    return {
-      seller: "map-tiles",
-      purpose: "지도 타일 묶음",
-      price: cap(0.5),
-      result: { data: [{ title: "서울역 주변 지도 타일", rows, source: "map-tiles" }] },
-      receipt: { title: "서울역 주변 지도 타일", kind: "data", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `MT-${String(Date.now()).slice(-5)}` },
-    };
-  }
-  // 그 밖의 자료(상권 리포트 등)
-  // 글에 값을 적었으면 판매자도 그 값으로 청구한다 (예: "커피 0.3 USDC로 사줘" → 0.30)
+  // 그 밖의 부탁: 데모 상점에서 산다 (글에 값을 적었으면 그 값으로 청구)
   const said = /(\d+(?:\.\d+)?)\s*USDC/i.exec(t)?.[1];
   const topic =
     t
       .replace(/\s*\d+(?:\.\d+)?\s*USDC\s*(로|에|으로)?/i, "")
-      .replace(/\s*(사 ?와|받아 ?와|사 ?줘|구해 ?줘|찾아 ?줘|알려 ?줘)[.!]?\s*$/, "")
+      .replace(/\s*(사 ?와|받아 ?와|사 ?줘|구해 ?줘|찾아 ?줘|알려 ?줘|예약해 ?줘)[.!]?\s*$/, "")
       .trim()
-      .slice(0, 24) || "요청 자료";
-  const rows = [
-    { name: "요약", value: `${topic} 핵심 지표 3개를 정리했어요` },
-    { name: "기간", value: `최근 30일 (${md(-30)}~${md(0)})` },
-    { name: "형식", value: "표 1개 · 그래프 2개" },
-  ];
+      .slice(0, 24) || "요청한 것";
+  const lines = [{ label: "상품", value: topic }, { label: "받는 방법", value: "주문 확인 후 안내" }];
   return {
-    seller: "area-report",
+    seller: "demo-store",
     purpose: `${topic} 1건`,
     price: cap(said ? Number(said) : 0.1),
-    result: { data: [{ title: topic, rows, source: "area-report" }] },
-    receipt: { title: topic, kind: "data", lines: rows.map((r) => ({ label: r.name, value: r.value })), confirmation: `RP-${String(Date.now()).slice(-5)}` },
+    reason: "부탁한 것을 파는 곳 중 가장 싼 곳이에요",
+    result: { data: [{ title: topic, rows: lines.map((l) => ({ name: l.label, value: l.value })), source: "demo-store" }] },
+    receipt: { title: topic, kind: "data", lines, confirmation: ref("DS") },
   };
 }
 

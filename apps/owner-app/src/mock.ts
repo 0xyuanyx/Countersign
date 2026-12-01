@@ -26,11 +26,8 @@ function fakeAddr(real: string): string {
   return `${real.slice(0, 8)}${mixCase(hexFrom(`${real}fake`, 28), real)}${real.slice(-6)}`;
 }
 
-const AREA = "0x3f9A2bC40e5D71a8F6B2c09E4d1A7b3C5E81c21E";
-const AREA_FAKE = "0x3f9A27d1B09aF4c6E2d8b1F0A5c3E7d29081c21E";
-const NEWS = "0x5D18aE0c3B47f92D6a1C8e05F3b9A7d24E6c0B91";
-const MAPS = "0xA07c41De9B3f58a2C6E1d0B4f97A3e5C82D16f4B";
-const WEATHER = "0x9B2e61c0F4a8D37e5B19aC02F6d8E1a7b3d047dA";
+/** 실제 데모 카탈로그의 도쿄 출장 부탁과 같은 글 */
+const TRIP_TEXT = "12/07~08 도쿄 출장 가. 09시 이후 출발, 8일 19시 전 도착. 항공권과 숙박 예매해 줘. 회의 장소는 Shinjuku Sample Tower야";
 // Ethereum Sepolia의 Circle 테스트 USDC
 const USDC = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238";
 
@@ -43,7 +40,7 @@ const allOk = (payTo: string, amount: string): Check[] => [
   ok("expiry"),
   ok("signer"),
 ];
-const hex = (n: number, seed: number) => `0x${hexFrom(`tx${seed}`, n)}`;
+const hex = (n: number, seed: number) => `0x${hexFrom(`${seed * 7919}:${seed}:tx`, n)}`;
 
 /** 오늘 hh:mm:ss의 unix초 */
 const at = (h: number, m: number, s = 0) => {
@@ -86,7 +83,7 @@ export class MockOwnerApi implements OwnerApi {
   agentId?: string;
   readonly mock = true;
   private paused: PauseState = { paused: false, at: 0 };
-  private sellers: Record<string, string> = { "area-report": AREA, "news-digest": NEWS, "map-tiles": MAPS };
+  private sellers: Record<string, string> = {};
   private perTxMax = "0.5";
   private dailyMax = "5";
   private hist: HistoryEntry[];
@@ -100,93 +97,48 @@ export class MockOwnerApi implements OwnerApi {
   constructor(private fresh = false) {
     const now = Math.floor(Date.now() / 1000);
     this.agentList = fresh ? [] : [{ id: "conn_1", name: "purchase-agent-1", created_at: at(9, 0), connected: true, last_activity_at: now - 30 }];
-    // 데모 흐름이 "방금" 일어난 것처럼 보이게 시각을 지금 기준으로 둔다
-    const t0 = now - 70;
-    this.taskList = [
-      task("task_gangnam", "강남역 상권 리포트 사 와", "0.25", "paid", t0 - 60, ["ord_rej1", "ord_p5"]),
-      task("task_weather", "내일 서울 날씨 데이터 사 와", "0.50", "open", now - 30, []),
-      task("task_news", "오늘 뉴스 3건 요약해 와", "0.50", "done", at(16, 55), ["ord_p4"]),
-      task("task_week", "이번 주 뉴스 묶음 사 와", "2.00", "failed", at(15, 0), ["ord_rej2"]),
-      task("task_seongsu", "성수동 상권 리포트 사 와", "0.25", "done", at(14, 38), ["ord_p2"]),
-      task("task_maps", "서울역 주변 지도 타일 받아 와", "0.50", "done", at(11, 0), ["ord_p1"]),
-    ];
-    for (const t of this.taskList) if (["paid", "done", "failed"].includes(t.status)) t.acknowledged_at = t.updated_at;
-    this.hist = [
-      paid("p5", t0 + 5, "area-report", "강남역 상권 리포트 1건", "0.1", AREA, "task_gangnam", 5),
-      {
-        id: "rej1",
-        at: t0,
-        order_ref: "ord_7Q2fA81c91",
+    // 미리 채운 데모 = 실제 데모와 같은 도쿄 출장 한 건 (항공·숙소 에이전트, 같은 판매처·금액).
+    // 결제됨(검색비·HSK Air·HSK Hotel), 사칭 주소로 온 예약 청구서 차단, 1회 한도를 넘는 비즈니스석 거절, 그리고 처음 보는 환전 판매처의 승인 요청 하나
+    this.taskList = [];
+    this.hist = [];
+    this.reqs = [];
+    if (!fresh) {
+      const trip = task("task_trip", TRIP_TEXT, undefined, "open", now - 40 * 60, []);
+      this.taskList.push(trip);
+      this.runTrip(trip, now - 39 * 60);
+      const up = task("task_upgrade", "도쿄 가는 편을 비즈니스석 Premium Sky PS011로 바꿔 줘", undefined, "failed", now - 20 * 60, ["ord_over"]);
+      up.acknowledged_at = now - 19 * 60;
+      this.taskList.unshift(up);
+      const fa = this.sellers["flight-agent"]!;
+      this.hist.unshift({
+        id: "rej_over",
+        at: now - 19 * 60,
+        order_ref: "ord_over",
         status: "rejected",
-        seller: "area-report",
-        purpose: "강남역 상권 리포트 1건",
-        amount: "0.1",
-        pay_to: AREA_FAKE,
-        chain_id: 11155111,
-        code: "PAYEE_MISMATCH",
-        step: "payee",
-        reason: "pay_to가 area-report의 고정 주소가 아님",
-        next_action: "판매자에게 주문 재발급 요청",
-        order_hash: hex(64, 11),
-        checks: [
-          { field: "payee", result: "mismatch", expected: AREA, actual: AREA_FAKE },
-          { field: "amount", result: "unchecked" },
-          { field: "chain", result: "unchecked" },
-          { field: "token", result: "unchecked" },
-          { field: "expiry", result: "unchecked" },
-          { field: "signer", result: "unchecked" },
-        ],
-        agent: "purchase-agent-1",
-        task_id: "task_gangnam",
-      },
-      paid("p4", at(16, 58), "news-digest", "뉴스 요약 3건", "0.3", NEWS, "task_news", 4),
-      {
-        id: "rej2",
-        at: at(15, 2),
-        order_ref: "ord_rej2",
-        status: "rejected",
-        seller: "news-digest",
-        purpose: "이번 주 뉴스 묶음",
-        amount: "1.2",
-        pay_to: NEWS,
+        seller: "flight-agent",
+        purpose: "Premium Sky PS011 왕복 (비즈니스석)",
+        amount: "0.78",
+        pay_to: fa,
         chain_id: 11155111,
         code: "OVER_LIMIT",
         step: "amount",
-        reason: "1.20 > 1회 한도 0.50",
+        reason: "0.78 > 1회 한도 0.50",
         next_action: "사람에게 보고",
         checks: [
-          ok("payee", NEWS),
-          { field: "amount", result: "mismatch", expected: "≤ 0.50 USDC", actual: "1.20 USDC" },
+          ok("payee", fa),
+          { field: "amount", result: "mismatch", expected: "≤ 0.50 USDC", actual: "0.78 USDC" },
           { field: "chain", result: "unchecked" },
           { field: "token", result: "unchecked" },
           { field: "expiry", result: "unchecked" },
           { field: "signer", result: "unchecked" },
         ],
         agent: "purchase-agent-1",
-        task_id: "task_week",
-      },
-      paid("p2", at(14, 40), "area-report", "성수동 상권 리포트 1건", "0.1", AREA, "task_seongsu", 2),
-      paid("p1", at(11, 2), "map-tiles", "지도 타일 묶음", "0.5", MAPS, "task_maps", 1),
-    ];
-    // 처음부터 있는 결제도 판매자가 보낸 것(영수증·결과)이 붙어 있게 한다
-    for (const e of this.hist) {
-      if (e.status !== "paid") continue;
-      const t = this.taskList.find((x) => x.id === e.task_id);
-      const p = mockProduct(t?.text ?? e.purpose ?? e.seller ?? "", Number(t?.max_amount ?? e.amount));
-      e.receipt = p.receipt;
-      if (t && (t.status === "done" || t.status === "paid") && !t.result) {
-        const r = structuredClone(p.result);
-        if (r.data?.[0]) { r.data[0].history_id = e.id; r.data[0].source = e.seller; }
-        t.result = r;
-      }
+        task_id: "task_upgrade",
+      });
+      // 홈을 잠깐 본 뒤 승인 요청이 들어온다 (main.ts → demoRequest)
+      this.taskList.unshift(task("task_fx", "공항에서 받을 엔화 5만 엔 현금 수령 예약해 줘", undefined, "open", now - 30, []));
     }
-    this.reqs = [];
-    if (fresh) {
-      this.hist = [];
-      this.reqs = [];
-      this.taskList = [];
-      this.startBalance = 0;
-    }
+    if (fresh) this.startBalance = 0;
   }
 
   private demoUsed = false;
@@ -195,7 +147,7 @@ export class MockOwnerApi implements OwnerApi {
    * 데모의 "처음 보는 판매자" 구매 요청. 처음부터 있으면 비밀번호를 만들자마자 승인 시트가 떠서,
    * 홈을 잠깐 본 뒤(main.ts) 또는 일을 맡긴 뒤에 들어오게 한다. 한 번만.
    */
-  demoRequest(taskId = "task_weather", maxAmount = "0.5"): void {
+  demoRequest(taskId = "task_fx", maxAmount = "0.5"): void {
     if (this.demoUsed) return;
     const t = this.taskList.find((x) => x.id === taskId);
     if (!t || (t.status !== "open" && t.status !== "working")) return;
@@ -207,7 +159,7 @@ export class MockOwnerApi implements OwnerApi {
     const amount = prod.price.toFixed(2);
     const seller = prod.seller;
     const purpose = prod.purpose;
-    const weather = /weather/.test(seller);
+    const payTo = sellerAddr(seller);
     const agent = this.agentList.find((a) => a.connected)?.name ?? "purchase-agent-1";
     t.status = "working";
     t.order_refs = ["ord_weather"];
@@ -220,15 +172,13 @@ export class MockOwnerApi implements OwnerApi {
       purpose,
       amount,
       amount_raw: String(Math.round(Number(amount) * 1e6)),
-      pay_to: WEATHER,
+      pay_to: payTo,
       chain_id: 11155111,
       token: USDC,
       order_expires_at: now + 300,
       task_id: taskId,
       agent,
-      agent_reason: weather
-        ? "7일 예보를 파는 판매자 세 곳을 비교했어요. 다른 두 곳은 3일 예보만 있어서 여기를 골랐어요"
-        : "맡긴 일에 맞는 자료를 파는 곳 중 가장 싸고, 샘플 데이터 형식이 요청과 맞았어요",
+      agent_reason: prod.reason ?? "맡긴 일에 맞는 것을 파는 곳 중 가장 싼 곳이에요",
       created_at: now,
     });
     this.hist.unshift({
@@ -239,12 +189,12 @@ export class MockOwnerApi implements OwnerApi {
       seller,
       purpose,
       amount,
-      pay_to: WEATHER,
+      pay_to: payTo,
       chain_id: 11155111,
       code: "NEEDS_OWNER_APPROVAL",
       request_id: "req_weather",
       checks: [
-        { field: "payee", result: "needs_approval", actual: WEATHER },
+        { field: "payee", result: "needs_approval", actual: payTo },
         ok("amount", `${Number(amount).toFixed(2)} USDC`),
         ok("chain", "11155111"),
         ok("token", "USDC"),
@@ -382,15 +332,18 @@ export class MockOwnerApi implements OwnerApi {
    * 출장(A2A): 항공권 에이전트에 검색비 0.01 → 비교 결과, 예약비 → 탑승권. 숙소 에이전트도 같게.
    * 첫 번째 예약 청구서는 판매자를 사칭한 다른 주소로 와서 지갑이 막고, 에이전트가 진짜 판매자에게 새 청구서를 받아 결제한다 (데모에서 한 번).
    */
-  private runTrip(t: Task): void {
+  private runTrip(t: Task, instantAt?: number): void {
     const plan = tripPlan(t.text);
+    // instantAt: 미리 채운 데모처럼 지난 시각으로 한 번에 만든다 (단계마다 40초 간격)
+    let stepAt = 0;
+    const nowS = () => (instantAt !== undefined ? stepAt : Math.floor(Date.now() / 1000));
     const agent = this.agentList.find((a) => a.connected)?.name ?? "purchase-agent-1";
     t.status = "working";
     const ids = new Map<string, string>();
     let seq = 0;
     const payTo = (seller: string) => (this.sellers[seller] ??= sellerAddr(seller));
     const pay = (seller: string, purpose: string, amount: string, receipt: HistoryEntry["receipt"]) => {
-      const m = Math.floor(Date.now() / 1000);
+      const m = nowS();
       const id = `a2a${m}_${seq++}`;
       t.order_refs.push(`ord_${id}`);
       this.hist.unshift({ ...paid(id, m, seller, purpose, amount, payTo(seller), t.id, (m + seq) % 97), order_ref: `ord_${id}`, agent, receipt });
@@ -402,7 +355,7 @@ export class MockOwnerApi implements OwnerApi {
       if (!this.mismatchShown) {
         this.mismatchShown = true;
         steps.push(() => {
-          const n = Math.floor(Date.now() / 1000);
+          const n = nowS();
           const real = payTo(leg.agent);
           const fake = fakeAddr(real);
           t.order_refs.push(`ord_f${n}`);
@@ -438,7 +391,7 @@ export class MockOwnerApi implements OwnerApi {
     }
     steps.push(() => {
       t.status = "done";
-      t.updated_at = Math.floor(Date.now() / 1000);
+      t.updated_at = nowS();
       t.result = {
         summary: plan.summary,
         ...(plan.weather && { weather: plan.weather }),
@@ -452,7 +405,12 @@ export class MockOwnerApi implements OwnerApi {
         })),
       };
     });
-    steps.forEach((f, i) => setTimeout(f, 1500 + i * 1800));
+    if (instantAt !== undefined)
+      steps.forEach((f, i) => {
+        stepAt = instantAt + i * 40;
+        f();
+      });
+    else steps.forEach((f, i) => setTimeout(f, 1500 + i * 1800));
   }
 
   /** 결제가 끝나면 판매자가 산 것을 돌려준다: 내역에 영수증, 맡긴 일에 결과 */
@@ -475,8 +433,19 @@ export class MockOwnerApi implements OwnerApi {
   private runTask(t: Task, maxAmount: string): void {
     if (t.status !== "open") return;
     if (isTrip(t.text)) return this.runTrip(t);
+    const free = this.productFor(t, maxAmount);
+    if (free.free) {
+      // 공짜 정보: 결제 없이 에이전트가 찾아서 답한다
+      t.status = "working";
+      setTimeout(() => {
+        t.status = "done";
+        t.updated_at = Math.floor(Date.now() / 1000);
+        t.result = structuredClone(free.result);
+      }, 2000);
+      return;
+    }
     if (!this.demoUsed) {
-      const old = this.taskList.find((x) => x.id === "task_weather");
+      const old = this.taskList.find((x) => x.id === "task_fx");
       if (old && old.status === "open") old.status = "cancelled";
       return this.demoRequest(t.id, maxAmount);
     }
@@ -611,15 +580,14 @@ export class MockOwnerApi implements OwnerApi {
     return this.delay({ agent: { ...this.agent(id) }, policy: await this.policy(), balance: await this.balance() });
   }
   async catalog() {
-    const c = (id: string, label: string, scenario: string, scenario_label: string, price: string) => ({ id, label, task_text: label, scenario, scenario_label, price });
+    // 실제 판매 서버 카탈로그와 같은 일들 (가짜 데모에서 고를 수 있는 것만)
+    const c = (id: string, short_label: string, label: string, scenario: string, scenario_label: string) => ({ id, short_label, label, task_text: label, scenario, scenario_label });
     return this.delay([
-      { id: "tokyo-trip", label: "12/07~08 도쿄 출장 항공권·숙박 예매", task_text: "12/07~08 도쿄 출장 가. 09시 이후 출발, 8일 19시 전 도착. 항공권과 숙박 예매해 줘. 회의 장소는 Shinjuku Sample Tower야", scenario: "compare", scenario_label: "비교해서 고르기" },
-      c("w", "내일 서울 날씨 예보 사 와", "normal", "정상", "0.10"),
-      c("fx", "오늘 원·달러 환율 데이터 사 와", "normal", "정상", "0.10"),
-      c("nw", "오늘 주요 뉴스 요약 사 와", "new_seller", "처음 보는 판매자", "0.10"),
-      c("ps", "역삼동 상권 리포트 사 와", "payee_swap", "받는 주소 바꿔치기", "0.25"),
-      c("as", "지도 타일 묶음 사 와", "amount_swap", "금액 부풀리기", "0.10"),
-      c("inj", "경제 지표 데이터 사 와", "injection", "프롬프트 인젝션", "0.10"),
+      c("tokyo-trip", "도쿄 출장 항공권·숙소 예약", TRIP_TEXT, "compare", "에이전트에게 일을 맡기고(A2A) 비교 결과를 받아 결제"),
+      c("flight", "도쿄 왕복 항공권 예약", "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", "compare", "에이전트에게 일을 맡기고(A2A) 비교 결과를 받아 결제"),
+      c("extras", "일본 eSIM·여행자 보험", "출장 동안 쓸 일본 eSIM 3일짜리 사 줘", "normal", "검증 통과하면 결제"),
+      c("market", "코스피 실시간 시세", "코스피 시가총액 상위 종목 실시간 시세 사 와", "normal", "검증 통과하면 결제"),
+      c("fx", "공항 엔화 현금 수령 예약", "공항에서 받을 엔화 5만 엔 현금 수령 예약해 줘", "new_seller", "처음 보는 판매자: 주인 승인 요청이 뜸"),
     ]);
   }
   async hideAgent(id: string) {
