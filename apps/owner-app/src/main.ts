@@ -19,7 +19,7 @@ import { desktopSides } from "./desktop.js";
 /** 실제 창 높이를 --app-h로. 문서는 스크롤하지 않으니(#app 안에서만) 아이폰이 키보드 등으로 문서를 밀어 두었으면 맨 위로 되돌린다 */
 function fitHeight(): void {
   // 아이폰 홈 화면 앱은 창 높이(innerHeight, 바닥 고정 요소의 기준)를 실제 화면보다 짧게 잡을 때가 있다
-  // → 바닥 고정 탭 바·입력칸·시트가 그만큼 떠 보인다. 화면 전체 높이(100lvh)와의 차이를 --vp-gap으로 두고 그만큼 내린다
+  // → 그 아래는 그려지지 않는다. 화면 전체 높이(100lvh)와의 차이를 --vp-gap으로 두고, 바닥 여백(--safe-bottom)에서 뺀다
   const probe = document.createElement("div");
   probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none";
   document.body.append(probe);
