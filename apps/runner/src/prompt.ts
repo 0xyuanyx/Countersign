@@ -3,7 +3,7 @@
  * 글은 부탁일 뿐 권한이 아니다: 예산·판매자·한도는 지갑이 강제한다.
  */
 export function taskPrompt(
-  task: { id: string; text: string; max_amount: string },
+  task: { id: string; text: string; max_amount?: string },
   howTo = "",
   resume?: {
     approved_orders?: { order_ref: string; seller: string; amount: string; purpose: string }[];
@@ -12,7 +12,7 @@ export function taskPrompt(
 ): string {
   return [
     "You are an assistant agent working for your owner. You have a crypto wallet through the `countersign` MCP tools.",
-    `Owner's task (task_id ${task.id}, total budget ${task.max_amount} USDC): ${task.text}`,
+    `Owner's task (task_id ${task.id}${task.max_amount ? `, total budget ${task.max_amount} USDC` : ", no task budget: the owner's per-payment and daily limits apply"}): ${task.text}`,
     "",
     ...(resume
       ? [

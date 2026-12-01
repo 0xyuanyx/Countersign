@@ -1,4 +1,4 @@
-import { formatAmount, parseAmount, type Policy } from "@countersign/wallet-core";
+import { parseAmount, type Policy } from "@countersign/wallet-core";
 import { z } from "zod";
 
 /**
@@ -75,12 +75,8 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
   const chips = sellers.flatMap((s) =>
     s.items.map((i) => {
       let exceeds = false;
-      let suggested: string | undefined;
       try {
         exceeds = !!policy && parseAmount(i.price) > policy.perTxMax;
-        // 맡길 때 예산: 가스를 구매자가 내는 체인은 네트워크 수수료가 일 예산에 같이 잡힌다.
-        // 가격만 넣으면 수수료(0.00001 수준) 때문에 예산 초과로 거절되므로 이 에이전트의 수수료 상한만큼 더 둔다
-        if (policy && policy.maxNetworkFee > 0n) suggested = formatAmount(parseAmount(i.price) + policy.maxNetworkFee);
       } catch {
         // 가격 형식이 이상하면 표시만 생략
       }
@@ -99,8 +95,6 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
         scenario,
         scenario_label: scenario === "over_limit" ? "한도 초과 가격: 지갑이 거절 (OVER_LIMIT)" : s.scenario_label,
         ...(policy && { exceeds_per_tx: exceeds }),
-        /** 맡길 때 권하는 예산 (상품 가격 + 네트워크 수수료 상한). 정책이 없거나 수수료 상한이 0이면 없음 */
-        ...(suggested && { suggested_max_amount: suggested }),
         /** 맡기기(POST /api/tasks)의 text로 그대로 쓰면 되는 문장. 에이전트가 판매자 주소와 상품을 알 수 있게 붙인다 */
         task_text: `${i.example ?? i.name}. 판매자 ${s.url} 에서 상품 ${i.sku}(${i.price} USDC)를 사서 결과를 알려 줘.`,
       };
@@ -123,8 +117,6 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       scenario_label: "에이전트에게 일을 맡기고(A2A) 비교 결과를 받아 결제: 고른 것·안 고른 후보가 결과 카드에 남음",
       /** 데모 확인용: 조건에 맞는 정답 */
       expected: t.answer,
-      /** 맡길 때 권하는 일 전체 예산 (POST /api/tasks의 maxAmount) */
-      ...(t.max_amount && { suggested_max_amount: t.max_amount }),
       task_text: `${t.label}. 이용할 수 있는 에이전트·판매처: ${directory}. 각 주소의 GET / 에 고용·구매 방법이 있어.`,
     })),
   );

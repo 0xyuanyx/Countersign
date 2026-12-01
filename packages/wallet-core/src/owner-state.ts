@@ -238,9 +238,9 @@ export type TaskResult = z.infer<typeof TaskResultSchema>;
 export const TaskSchema = z.object({
   id: z.string(),
   text: z.string().max(2000),
-  /** 최소 단위 정수 문자열. 지갑이 이 일로 하는 결제의 상한으로 강제한다 */
-  max_amount_raw: z.string(),
-  max_amount: z.string(),
+  /** 최소 단위 정수 문자열. 있으면 지갑이 이 일로 하는 결제 합계의 상한으로 강제한다. 없으면 일 예산 없이 정책(건당·하루 한도)만 적용 */
+  max_amount_raw: z.string().optional(),
+  max_amount: z.string().optional(),
   created_at: z.number().int(),
   updated_at: z.number().int(),
   /** open: 대기 / working: 에이전트가 받아 감 / paid: 결제됨 / done·failed: 에이전트 보고 / paused: 주인이 멈춤 / cancelled: 주인이 그만둠 */
@@ -271,13 +271,12 @@ export class TaskStore {
   list() {
     return this.rec.list().sort((a, b) => b.created_at - a.created_at);
   }
-  create(text: string, maxAmount: bigint, now: number, agentId?: string): Task {
+  create(text: string, maxAmount: bigint | undefined, now: number, agentId?: string): Task {
     const t: Task = {
       ...(agentId && { agent_id: agentId }),
       id: newId("task"),
       text,
-      max_amount_raw: uintToString(maxAmount),
-      max_amount: formatAmount(maxAmount),
+      ...(maxAmount !== undefined && { max_amount_raw: uintToString(maxAmount), max_amount: formatAmount(maxAmount) }),
       created_at: now,
       updated_at: now,
       status: "open",
@@ -331,7 +330,7 @@ export class TaskStore {
     const t = this.rec.get(id);
     if (!t) return undefined;
     const mine = !t.agent_id || agentId === undefined || t.agent_id === agentId;
-    return { id: t.id, maxAmount: parseUint(t.max_amount_raw), active: mine && ACTIVE.includes(t.status), status: t.status };
+    return { id: t.id, ...(t.max_amount_raw !== undefined && { maxAmount: parseUint(t.max_amount_raw) }), active: mine && ACTIVE.includes(t.status), status: t.status };
   }
 }
 

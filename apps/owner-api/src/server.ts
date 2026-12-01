@@ -301,8 +301,8 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     }
     if (route === "POST /api/tasks") {
       const body = TaskBodySchema.safeParse(await readJson(req));
-      if (!body.success) return send(res, 400, { ok: false, error: '본문 형식: { text: string, maxAmount: "0.50" }' });
-      const max = parseAmount(body.data.maxAmount);
+      if (!body.success) return send(res, 400, { ok: false, error: '본문 형식: { text: string, maxAmount?: "0.50" } (maxAmount가 없으면 일 예산 없이 건당·하루 한도만)' });
+      const max = body.data.maxAmount === undefined ? undefined : parseAmount(body.data.maxAmount);
       if (max === 0n) return send(res, 400, { ok: false, error: "maxAmount는 0보다 커야 함" });
       if (body.data.agentId && !connections.get(body.data.agentId)) return send(res, 404, { ok: false, error: "없는 에이전트" });
       return send(res, 201, tasks.create(body.data.text, max, now(), body.data.agentId));
@@ -592,7 +592,7 @@ const RequestDecisionSchema = z.object({ remember: z.boolean().optional() }).str
 const TaskBodySchema = z
   .object({
     text: z.string().min(1).max(2000),
-    maxAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,6})?$/),
+    maxAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,6})?$/).optional(),
     /** 이 일을 맡길 에이전트 연결 id (없으면 아무 에이전트나) */
     agentId: z.string().regex(/^[a-z0-9_]{1,64}$/).optional(),
   })

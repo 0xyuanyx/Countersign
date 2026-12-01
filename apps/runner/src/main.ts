@@ -146,7 +146,7 @@ async function tick(w: Worker): Promise<void> {
   const next = await w.call("next_task");
   if (!next.task) return;
   w.busy = true;
-  const task = next.task as { id: string; text: string; max_amount: string };
+  const task = next.task as { id: string; text: string; max_amount?: string };
   try {
     console.log(`\n▶ ${w.agent.name} ${next.resume ? "이어서" : "시작"} ${task.id}: ${task.text.slice(0, 80)}`);
     const code = await runCli(w, taskPrompt(task, String(next.how_to ?? ""), next.resume));

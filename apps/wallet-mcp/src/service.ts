@@ -764,9 +764,11 @@ export interface Caller {
 /**
  * 맡긴 일을 받은 에이전트(어떤 에이전트든)에게 주는 일하는 법. 시나리오는 없다: 일반 규칙만.
  */
-const TASK_HOW_TO = (taskId: string, max: string) =>
+const TASK_HOW_TO = (taskId: string, max: string | undefined) =>
   [
-    `Budget: ${max} USDC in total for everything you buy for this task (the wallet enforces it). Pass intent.task_id="${taskId}" on every pay_order.`,
+    max
+      ? `Budget: ${max} USDC in total for everything you buy for this task (the wallet enforces it). Pass intent.task_id="${taskId}" on every pay_order.`
+      : `No task budget: the owner's per-payment and daily limits apply (see get_policy; the wallet enforces them). Buy only what the task needs. Pass intent.task_id="${taskId}" on every pay_order.`,
     "Free information (weather, public schedules, maps) — look it up yourself; only pay for things that cost money in real life (bookings, services).",
     "Agents and shops named in the task describe how to hire or buy at GET <their url>/. If an agent offers a paid search/comparison, use it and pay through the wallet.",
     "Put your comparison reason in intent.reason. If pay_order returns NEEDS_OWNER_APPROVAL, wait about a minute and retry a few times; if still pending, stop — call next_task later and you will get this task back to resume once the owner approves.",

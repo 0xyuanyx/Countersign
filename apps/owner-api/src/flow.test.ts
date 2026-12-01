@@ -411,12 +411,20 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     const first = (await owner("GET", "/api/agents", undefined, false)).json.agents.find((x: any) => x.account_index === 1);
     const scoped = (await owner("GET", `/api/catalog?agent=${first.id}`, undefined, false)).json.chips;
     expect(scoped.find((c: any) => c.sku === "big" && c.seller === "profile-seller")).toMatchObject({ scenario: "over_limit", exceeds_per_tx: true });
-    // 네트워크 수수료 상한이 0이면 권하는 예산 없음, 있으면 가격 + 상한 (가격만 넣으면 수수료 때문에 일 예산 초과로 거절됨)
-    expect(scoped.find((c: any) => c.sku === "item" && c.seller === "profile-seller").suggested_max_amount).toBeUndefined();
-    expect((await owner("PATCH", `/api/agents/${first.id}/policy`, { maxNetworkFee: "0.01" })).status).toBe(200);
-    const withFee = (await owner("GET", `/api/catalog?agent=${first.id}`, undefined, false)).json.chips;
-    expect(withFee.find((c: any) => c.sku === "item" && c.seller === "profile-seller").suggested_max_amount).toBe("0.11");
-    expect((await owner("PATCH", `/api/agents/${first.id}/policy`, { maxNetworkFee: null })).status).toBe(200);
+    // 일 예산은 없앴다: 추천 칩도 예산을 권하지 않는다 (건당·하루 한도만)
+    expect(scoped.some((c: any) => "suggested_max_amount" in c)).toBe(false);
+  });
+
+  it("일 예산 없이 맡기기: maxAmount 없이 만들 수 있고, 지갑이 넘겨주는 일에도 예산이 없다", async () => {
+    const ag = await connectAgent("no-budget");
+    const free = await owner("POST", "/api/tasks", { text: "예산 없는 일", agentId: ag.created.id });
+    expect(free.status).toBe(201);
+    expect(free.json.max_amount).toBeUndefined();
+    const next = await ag.call("next_task");
+    expect(next.task).toMatchObject({ id: free.json.id });
+    expect(next.task.max_amount).toBeUndefined();
+    expect(next.how_to).toContain("No task budget");
+    await owner("POST", `/api/tasks/${free.json.id}/cancel`, {});
   });
 
   it("맡긴 일 하나씩 멈춤·재개·취소: 멈춘 일은 next_task로 안 주고 결제·승인도 막힌다, 취소하면 대기 요청도 거절", async () => {

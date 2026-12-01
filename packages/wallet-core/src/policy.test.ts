@@ -78,6 +78,14 @@ describe("checkOrder", () => {
     expect(checkOrder(order({ amount: 50_000n }), i, policy, new MemorySpendLedger(), NOW, { task: { ...task, active: false } })).toMatchObject({ code: "INVALID_INPUT" });
     expect(checkOrder(order({ amount: 50_000n }), i, policy, new MemorySpendLedger(), NOW)).toMatchObject({ code: "INVALID_INPUT" });
   });
+  it("일 예산이 없는 일: 일 합계는 보지 않고 의도 상한·건당 한도만 (멈춘 일·끝난 일은 그대로 거절)", () => {
+    const task = { id: "t3", active: true, spent: 10_000_000n };
+    const i = { ...intent, task_id: "t3" };
+    expect(checkOrder(order({ amount: 200_000n }), i, policy, new MemorySpendLedger(), NOW, { task }).ok).toBe(true);
+    expect(checkOrder(order({ amount: 600_000n }), { ...i, max_amount: "1" }, policy, new MemorySpendLedger(), NOW, { task })).toMatchObject({ code: "OVER_LIMIT" });
+    expect(checkOrder(order({ amount: 1n }), i, policy, new MemorySpendLedger(), NOW, { task: { ...task, status: "paused", active: false } })).toMatchObject({ code: "TASK_PAUSED" });
+    expect(checkOrder(order({ amount: 1n }), i, policy, new MemorySpendLedger(), NOW, { task: { ...task, active: false } })).toMatchObject({ code: "INVALID_INPUT" });
+  });
   it("판매자 이름은 맞는데 주소가 다름", () => expect(run(order({ payTo: EVIL }))).toMatchObject({ code: "PAYEE_MISMATCH" }));
   it("의도 상한 초과", () => expect(run(order({ amount: 200_001n }))).toMatchObject({ code: "AMOUNT_OVER_INTENT" }));
   it("건당 상한 초과", () =>

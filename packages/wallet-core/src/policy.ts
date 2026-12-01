@@ -141,8 +141,8 @@ export interface CheckExtras {
   /** 주인이 앱에서 승인한 이 주문 (order_ref·받는 주소·금액·체인·토큰이 모두 같아야 효력) */
   approval?: { orderRef: string; payTo: string; amount: bigint; chainId: number; token: string };
   /** intent.task_id가 가리키는 맡긴 일. 없거나 끝난 일이면 undefined */
-  /** maxAmount = 이 일 전체 예산. spent = 이 일로 이미 나간(또는 확인 중인) 금액 */
-  task?: { id: string; maxAmount: bigint; active: boolean; status?: string; spent?: bigint };
+  /** maxAmount = 이 일 전체 예산 (없으면 일 예산 없음, 정책 한도만). spent = 이 일로 이미 나간(또는 확인 중인) 금액 */
+  task?: { id: string; maxAmount?: bigint; active: boolean; status?: string; spent?: bigint };
   /** 서명 대상(token_total_raw)이 주문 금액보다 큰 만큼 = 네트워크 수수료. 서명 대상을 받은 뒤에만 안다 */
   networkFee?: bigint;
 }
@@ -213,7 +213,7 @@ export function checkOrder(
       return reject("INVALID_INPUT", step, `맡긴 일 ${intent.task_id}이 없거나, 주인이 멈추거나 취소했거나, 이미 끝남`);
     }
     const spent = t.spent ?? 0n;
-    if (spent + charged > t.maxAmount) {
+    if (t.maxAmount !== undefined && spent + charged > t.maxAmount) {
       return reject(
         "AMOUNT_OVER_INTENT",
         step,
