@@ -237,11 +237,13 @@ details[open] > summary .chev { transform: rotate(180deg); }
 .conn-chip { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--card); font-size: 13px; color: var(--fg2); }
 
 /* ─── 스플래시 ─── */
-.splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0C0B0E; z-index: 100; } /* 로고 영상이 브라우저에서 그려지는 바탕색과 맞춤 (네모 테두리가 안 보이게) */
+/* 홈 화면 앱(아이폰)은 켜지는 동안 보이는 높이가 바뀐다 → 가운데 정렬이면 로고가 위아래로 움직인다.
+   높이가 바뀌지 않는 작은 뷰포트(svh) 기준으로 위에서부터 자리를 고정하고, 바탕은 큰 뷰포트(lvh)까지 덮는다 */
+.splash { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: calc(50vh - 88px); padding-top: calc(50svh - 88px); box-sizing: border-box; background: #0C0B0E; z-index: 100; overflow: hidden; overscroll-behavior: none; touch-action: none; } /* 로고 영상이 브라우저에서 그려지는 바탕색과 맞춤 (네모 테두리가 안 보이게) */
 .splash .word { margin-top: 20px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; opacity: 0; transform: translateY(6px); transition: opacity 320ms var(--ease), transform 320ms var(--ease); }
 .splash .word.on { opacity: 1; transform: none; }
 .splash.leaving { opacity: 0; transition: opacity 240ms var(--ease) 120ms; }
-.splash-logo { margin-top: -40px; view-transition-name: brand-logo; }
+.splash-logo { margin-top: -40px; width: 168px; height: 168px; flex: none; view-transition-name: brand-logo; } /* 영상이 늦게 붙어도 자리가 안 바뀌게 크기 고정 */
 .brand-logo { view-transition-name: brand-logo; }
 
 /* ─── 연결 ─── */

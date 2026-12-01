@@ -2,7 +2,7 @@
 
 import { mountIconAnimation } from "../icon-animation.js";
 import { ApiError, HttpOwnerApi } from "../api.js";
-import { checkPin, createPasskey, isIOS, isMobile, parsePairing, passkeySupported, setPin, store, verifyPasskey, type Pairing } from "../auth.js";
+import { checkPin, createPasskey, isIOS, isMobile, isStandalone, parsePairing, passkeySupported, setPin, store, verifyPasskey, type Pairing } from "../auth.js";
 import { esc, ic, reducedMotion, transition } from "../ui.js";
 import { readPhoto, startCamera } from "../qrscan.js";
 
@@ -24,6 +24,9 @@ export function splash(): Promise<void> {
     const el = document.createElement("div");
     el.className = "splash";
     el.innerHTML = `<div class="splash-logo"></div><span class="word">Countersign</span>`;
+    // 로고 자리는 처음 높이로 한 번만 정한다 (홈 화면 앱은 켜지는 동안 보이는 높이가 바뀌어 로고가 위아래로 움직였다)
+    const h = Math.max(window.innerHeight, document.documentElement.clientHeight, isStandalone() ? screen.height : 0);
+    el.style.paddingTop = `${Math.max(24, Math.round(h / 2 - 88))}px`;
     document.body.append(el);
     const box = el.querySelector<HTMLElement>(".splash-logo")!;
     const word = el.querySelector(".word")!;
