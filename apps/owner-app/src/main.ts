@@ -24,6 +24,27 @@ function fitHeight(): void {
     if (doc.scrollHeight <= window.innerHeight + 1 && window.scrollY !== 0) window.scrollTo(0, 0);
   };
   set();
+  // 화면은 아이폰 때문에 1px 이상 길게 두지만(styles.css .screen), 내용이 창 안에 다 들어가는 화면은 손으로 밀리지 않게 막는다.
+  // 안에서 스크롤되는 칸(시트·입력칸·추천 목록)은 그대로 둔다
+  let fits = false;
+  const measure = () => {
+    const screen = document.querySelector<HTMLElement>("#app > .screen");
+    const last = screen?.lastElementChild;
+    if (!screen || !last) return (fits = false);
+    const pad = parseFloat(getComputedStyle(screen).paddingBottom) || 0;
+    fits = last.getBoundingClientRect().bottom + window.scrollY + pad <= window.innerHeight + 1;
+    if (fits && window.scrollY !== 0) window.scrollTo(0, 0);
+    return fits;
+  };
+  const scrollsInside = (el: Element | null): boolean => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 1) return true;
+    }
+    return false;
+  };
+  document.addEventListener("touchstart", () => void measure(), { passive: true });
+  document.addEventListener("touchmove", (e) => { if (fits && !scrollsInside(e.target as Element)) e.preventDefault(); }, { passive: false });
   window.addEventListener("resize", set);
   window.addEventListener("orientationchange", () => setTimeout(set, 300));
   window.addEventListener("pageshow", set);
