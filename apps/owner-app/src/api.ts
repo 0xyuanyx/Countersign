@@ -115,8 +115,9 @@ export type TaskResult = {
 export type Task = {
   id: string;
   text: string;
-  max_amount: string;
-  max_amount_raw: string;
+  /** 일 예산 (선택). 없으면 정책의 건당·하루 한도만 */
+  max_amount?: string;
+  max_amount_raw?: string;
   status: "open" | "working" | "paused" | "paid" | "done" | "failed" | "cancelled";
   agent?: string;
   order_refs: string[];
@@ -209,7 +210,8 @@ export interface OwnerApi {
   approve(id: string, remember?: boolean): Promise<PurchaseRequest>;
   reject(id: string): Promise<PurchaseRequest>;
   tasks(): Promise<Task[]>;
-  createTask(text: string, maxAmount: string): Promise<Task>;
+  /** maxAmount를 빼면 일 예산 없이 맡긴다. fallback은 예전 서버(예산 필수)가 거절할 때만 다시 보낼 값 */
+  createTask(text: string, maxAmount?: string, fallback?: string): Promise<Task>;
   cancelTask(id: string): Promise<Task>;
   /** 이 일만 멈추기·다시 시작 (지갑 서버에 없으면 UNSUPPORTED) */
   pauseTask(id: string, paused: boolean): Promise<Task>;
@@ -344,7 +346,16 @@ export class HttpOwnerApi implements OwnerApi {
     this.call<PurchaseRequest>("POST", `/api/requests/${encodeURIComponent(id)}/approve`, remember ? { remember: true } : {});
   reject = (id: string) => this.call<PurchaseRequest>("POST", `/api/requests/${encodeURIComponent(id)}/reject`, {});
   tasks = async () => (await this.call<{ tasks: Task[] }>("GET", `/api/tasks${this.aQuery ? `?${this.aQuery}` : ""}`)).tasks;
-  createTask = (text: string, maxAmount: string) => this.call<Task>("POST", "/api/tasks", { text, maxAmount, ...(this.agentId && { agentId: this.agentId }) });
+  createTask = async (text: string, maxAmount?: string, fallback?: string): Promise<Task> => {
+    const body = (m?: string) => ({ text, ...(m && { maxAmount: m }), ...(this.agentId && { agentId: this.agentId }) });
+    try {
+      return await this.call<Task>("POST", "/api/tasks", body(maxAmount));
+    } catch (e) {
+      // 예산이 필수였던 예전 지갑 서버: 400이면 한 번만 하루 최대를 넣어 다시
+      if (!maxAmount && fallback && e instanceof ApiError && e.status === 400 && !e.code) return this.call<Task>("POST", "/api/tasks", body(fallback));
+      throw e;
+    }
+  };
   cancelTask = (id: string) => this.call<Task>("POST", `/api/tasks/${encodeURIComponent(id)}/cancel`, {});
   // 지갑 서버(b1414df~)의 connected는 "실제로 붙은 적 있음"이고 active가 "끊기지 않음"이다.
   // 앱은 connected = 끊기지 않음, 붙었는지는 attached()로 따로 본다

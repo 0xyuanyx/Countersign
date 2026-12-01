@@ -153,7 +153,7 @@ export function tripPlan(text: string): { legs: TripLeg[]; weather?: TaskResult[
       },
       others: [
         { name: "Sakura Air SK305", detail: "김포↔하네다", price: "0.55", facts: [{ label: "출발", value: "10:50" }, { label: "서울 도착", value: "18:10" }, { label: "수하물", value: "포함" }], reason: "조건은 맞지만 0.13 USDC 더 비싸요" },
-        { name: "Premium Sky PS011", detail: "비즈니스 좌석", price: "0.78", facts: [{ label: "출발", value: "11:00" }, { label: "서울 도착", value: "17:55" }, { label: "수하물", value: "포함" }], reason: "예산 0.50 USDC를 넘어요" },
+        { name: "Premium Sky PS011", detail: "비즈니스 좌석", price: "0.78", facts: [{ label: "출발", value: "11:00" }, { label: "서울 도착", value: "17:55" }, { label: "수하물", value: "포함" }], reason: "1회 최대 0.50 USDC를 넘어요" },
         { name: "Demo Jet DJ201", detail: "인천↔나리타 · 저가", price: "0.30", facts: [{ label: "출발", value: "08:10" }, { label: "서울 도착", value: "17:40" }, { label: "수하물", value: "없음" }], reason: "09시 전에 출발해요" },
       ],
       receipt: {
@@ -183,7 +183,7 @@ export function tripPlan(text: string): { legs: TripLeg[]; weather?: TaskResult[
       },
       others: [
         { name: "Shinjuku Station Hotel", detail: "역 바로 앞", price: "0.46", facts: [{ label: "거리", value: "600m" }, { label: "평점", value: "4.1" }, { label: "조식", value: "없음" }], reason: "더 멀고 평점이 낮아요" },
-        { name: "Shinjuku Grand", detail: "고급", price: "0.72", facts: [{ label: "거리", value: "300m" }, { label: "평점", value: "4.7" }, { label: "조식", value: "포함" }], reason: "예산 0.50 USDC를 넘어요" },
+        { name: "Shinjuku Grand", detail: "고급", price: "0.72", facts: [{ label: "거리", value: "300m" }, { label: "평점", value: "4.7" }, { label: "조식", value: "포함" }], reason: "1회 최대 0.50 USDC를 넘어요" },
         { name: "Nishi-Shinjuku Inn", detail: "도보 15분", price: "0.30", facts: [{ label: "거리", value: "1.2km" }, { label: "평점", value: "3.9" }, { label: "조식", value: "없음" }], reason: "회의 장소에서 1km 넘게 떨어져 있어요" },
       ],
       receipt: {

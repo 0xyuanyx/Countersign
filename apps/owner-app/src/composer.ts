@@ -12,8 +12,8 @@ export type ComposerState = {
   locked?: string;
   agent: string;
   perTx: string;
-  /** 오늘 남은 한도. 일 예산은 이걸 넘을 수 없다 */
-  dailyLeft?: string;
+  /** 하루 최대. 맡길 때 서버에 넘기는 상한(일마다 예산을 따로 두지 않음) */
+  dailyMax?: string;
   recent: string[];
 };
 
@@ -77,9 +77,6 @@ function loadCatalog(): void {
     .catch(() => {});
 }
 let el: HTMLElement | undefined;
-let max: string | undefined;
-/** 추천 칩이 준 일 전체 예산 (최대 금액 칩에 "추천"으로 더한다) */
-let suggestedMax: string | undefined;
 let state: ComposerState | undefined;
 
 function loadDraft(): string {
@@ -96,10 +93,6 @@ function saveDraft(v: string): void {
   } catch {
     /* 저장 못 해도 화면에는 남는다 */
   }
-}
-
-function chipsFor(perTx: string): string[] {
-  return ["0.10", "0.25", usdc(perTx)].filter((v, i, a) => a.indexOf(v) === i && Number(v) <= Number(perTx));
 }
 
 function build(): HTMLElement {
@@ -121,9 +114,7 @@ function build(): HTMLElement {
         <button type="button" class="send-ic off" data-act="send" aria-label="보내기">${ic.up()}</button>
       </div>
       <div class="composer-extra">
-        <div class="composer-max"><span class="t13 muted">이 일에 쓸 최대</span><div class="chips" data-chips></div></div>
-        <p class="dim t12" style="line-height:18px">이 금액을 넘으면 지갑이 서명하지 않아요 · 글로는 정책이 안 바뀌어요</p>
-        <p class="t12" style="line-height:18px;color:var(--ask)" data-split hidden></p>
+        <p class="dim t12" style="line-height:18px" data-limit></p>
         <p class="t12" style="line-height:18px;color:var(--ask)" data-hint hidden></p>
         <div data-suggest></div>
         <div data-recent></div>
@@ -190,7 +181,7 @@ function build(): HTMLElement {
   root.querySelector(".composer-scrim")!.addEventListener("click", () => ta.blur());
   // 칩·보내기를 눌러도 키보드가 내려가지 않게
   // pointerdown만 막으면 아이폰 Safari는 mousedown에서 포커스를 옮겨 키보드를 내린다 → 셋 다 막는다
-  const KEEP = "[data-max], [data-recent-text], [data-act='send'], summary";
+  const KEEP = "[data-recent-text], [data-act='send'], summary";
   for (const ev of ["pointerdown", "mousedown"] as const)
     root.querySelector(".composer-wrap")!.addEventListener(ev, (e) => {
       const t = e.target as HTMLElement;
@@ -212,13 +203,6 @@ function build(): HTMLElement {
   };
   root.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
-    const chip = t.closest<HTMLElement>("[data-max]");
-    if (chip) {
-      max = chip.dataset.max!;
-      paintExtra();
-      keepFocus();
-      return;
-    }
     if (t.closest("summary")) return void setTimeout(keepFocus, 0);
     const rec = t.closest<HTMLElement>("[data-recent-text]");
     if (rec) {
@@ -228,11 +212,6 @@ function build(): HTMLElement {
       hint.textContent = rec.dataset.expect ? `시험: ${rec.dataset.expect}` : "";
       hint.hidden = !rec.dataset.expect;
       hint.dataset.for = ta.value;
-      suggestedMax = rec.dataset.suggestMax ? usdc(rec.dataset.suggestMax) : undefined;
-      if (suggestedMax) {
-        max = suggestedMax;
-        paintExtra();
-      }
       sync();
       grow();
       ta.focus({ preventScroll: true });
@@ -248,11 +227,9 @@ function build(): HTMLElement {
       send.disabled = true;
       try {
         const text = ta.value.trim();
-        await busy(send, "", () => app.api.createTask(text, max ?? chipsFor(state?.perTx ?? "0.5")[0] ?? "0.10"));
+        await busy(send, "", () => app.api.createTask(text, undefined, taskCap()));
         ta.value = "";
         root.querySelector<HTMLElement>("[data-hint]")!.hidden = true;
-        suggestedMax = undefined;
-        max = undefined;
         sync();
         ta.blur();
         collapse();
@@ -282,25 +259,9 @@ function build(): HTMLElement {
 
 function paintExtra(): void {
   if (!el || !state) return;
-  const left = state.dailyLeft !== undefined ? Number(state.dailyLeft) : Infinity;
-  const base = chipsFor(state.perTx);
-  // 추천 예산이 오늘 남은 한도를 넘으면 그대로 두지 않고 남은 한도로 줄인다
-  const sug = suggestedMax && Number(suggestedMax) > left ? usdc(String(left)) : suggestedMax;
-  const chips = (sug && !base.includes(sug) ? [...base, sug] : base).filter((c) => Number(c) <= left || c === base[0]);
-  if (!max || !chips.includes(max)) max = sug && chips.includes(sug) ? sug : (chips[0] ?? "0.10");
-  el.querySelector("[data-chips]")!.innerHTML = chips
-    .map((c) => `<button type="button" class="pill" data-max="${c}" aria-pressed="${c === max}">${c}${c === sug ? " · 추천" : c === usdc(state!.perTx) ? " · 1회 한도" : ""}</button>`)
-    .join("");
-  const split = el.querySelector<HTMLElement>("[data-split]")!;
-  const over = Number(max) > Number(state.perTx);
-  const cut = !!suggestedMax && sug !== suggestedMax;
-  split.hidden = !over && !cut;
-  split.textContent = [
-    cut ? `추천 예산 ${suggestedMax}이 오늘 남은 한도 ${usdc(String(left))}를 넘어서 줄였어요` : "",
-    over ? `결제 한 번은 1회 최대 ${usdc(state.perTx)}까지예요 · 이 예산은 그 안의 결제 여러 번(예: 검색비·항공·숙소)으로 나눠 쓰고, 한 건이라도 넘으면 지갑이 막아요` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  // 일마다 예산을 따로 정하지 않는다. 지갑은 결제 한 건이 1회 최대를, 하루 합계가 하루 최대를 넘는지만 본다
+  el.querySelector<HTMLElement>("[data-limit]")!.textContent =
+    `결제 한 건이 1회 최대 ${usdc(state.perTx)} USDC를 넘으면 지갑이 서명하지 않아요${state.dailyMax ? ` · 하루 최대 ${usdc(state.dailyMax)}` : ""} · 글로는 정책이 안 바뀌어요`;
   const sg = el.querySelector<HTMLElement>("[data-suggest]")!;
   // 정상 칩 3개를 먼저, 공격 칩은 "공격 시험해 보기"에 시나리오마다 하나씩 접어 둔다 (데모용)
   // 비교해서 고르는 일(compare)을 앞에, 그다음 정상 구매. 둘 다 "맡겨 보세요"에 3개까지
@@ -313,7 +274,7 @@ function paintExtra(): void {
     const [head, ...tail] = (c.scenario_label ?? "").split(/:\s*/);
     const label = attack && head?.trim() ? head.trim() : chipLabel(c);
     const expect = attack ? tail.join(": ").trim() : "";
-    return `<button type="button" class="pill" title="${esc(c.task_text)}" data-recent-text="${esc(c.task_text)}"${c.suggested_max_amount ? ` data-suggest-max="${esc(c.suggested_max_amount)}"` : ""}${expect ? ` data-expect="${esc(expect)}"` : ""}><span class="ellipsis">${esc(label)}</span></button>`;
+    return `<button type="button" class="pill" title="${esc(c.task_text)}" data-recent-text="${esc(c.task_text)}"${expect ? ` data-expect="${esc(expect)}"` : ""}><span class="ellipsis">${esc(label)}</span></button>`;
   };
   sg.innerHTML = `<p class="t13 muted" style="margin-top:14px">이런 일을 맡겨 보세요</p><div class="chips" style="margin-top:8px;flex-wrap:wrap">${(normal.length ? normal : catalogChips.slice(0, 3)).map((c) => chip(c)).join("")}</div>${
     attacks.length
@@ -347,4 +308,9 @@ export function hideComposer(): void {
   el.querySelector("textarea")!.blur();
   el.classList.remove("open");
   el.hidden = true;
+}
+
+/** 서버의 맡기기는 상한(maxAmount)을 받는다. 일마다 예산을 고르지 않으니 하루 최대를 넘긴다 (결제 건마다 1회 최대는 지갑이 따로 본다) */
+function taskCap(): string {
+  return state?.dailyMax ?? state?.perTx ?? "0.5";
 }

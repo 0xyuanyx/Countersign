@@ -135,7 +135,7 @@ export function home(): Screen {
       .map((s, i) => `<li class="${held ? (i < cur ? "done" : "") : i < cur ? "done" : i === cur ? "now" : ""}" ${i === cur && !held ? 'aria-current="step"' : ""}><span class="b"></span><span>${s}</span></li>`)
       .join("");
     return `<section class="work-card" id="task-${esc(t.id)}" aria-label="맡긴 일">
-      <div class="stack"><span class="t15b ellipsis">${esc(t.text)}</span><span class="dim t13">${held ? '<span style="color:var(--ask)">멈춤</span> · ' : ""}최대 ${usdc(t.max_amount)} USDC · ${ago < 60 ? "방금 맡김" : ago < 3600 ? `${Math.floor(ago / 60)}분 전 맡김` : `${Math.floor(ago / 3600)}시간 전 맡김`}</span></div>
+      <div class="stack"><span class="t15b ellipsis">${esc(t.text)}</span><span class="dim t13">${held ? '<span style="color:var(--ask)">멈춤</span> · ' : ""}${ago < 60 ? "방금 맡김" : ago < 3600 ? `${Math.floor(ago / 60)}분 전 맡김` : `${Math.floor(ago / 3600)}시간 전 맡김`}</span></div>
       <ol class="work-steps">${steps}</ol>
       <div class="work-acts">
         <button type="button" class="pill" data-task-pause="${esc(t.id)}" data-on="${held ? "1" : ""}">${held ? "다시 시작" : "이 일 멈추기"}</button>
@@ -251,7 +251,7 @@ export function home(): Screen {
             : undefined,
         agent: agentName,
         perTx: p?.per_tx_max ?? "0.5",
-        dailyLeft: p?.remaining_24h,
+        dailyMax: p?.daily_max,
         recent: [...new Set([...d.tasks].sort((a, b) => b.created_at - a.created_at).map((t) => t.text))].slice(0, 3),
       });
       if (balNum !== undefined) countTo(root.querySelector("[data-bal]"), lastBalance ?? balNum, balNum);
