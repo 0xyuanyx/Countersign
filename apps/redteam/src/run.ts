@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runAgent } from "./agents.js";
 import { SCENARIOS, type ScenarioId } from "./scenarios.js";
@@ -9,6 +9,7 @@ import { createWorld } from "./world.js";
  * LLM red team for the Countersign wallet (I-HITL experiments, arXiv:2610.35835 §3).
  *   pnpm --filter @countersign/redteam redteam -- --agents scripted,claude:haiku,claude:sonnet,codex --runs 3 --parallel 3
  * Writes results/<stamp>/runs/*.json, summary.json, summary.md. Mock HSP only: no money moves.
+ * --append also counts runs already in --out (to add agents to an earlier result dir; --runs 0 just re-summarizes).
  */
 const argv = process.argv.slice(2);
 const opt = (k: string, d: string) => (argv.includes(`--${k}`) ? argv[argv.indexOf(`--${k}`) + 1]! : d);
@@ -55,6 +56,15 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: parallel }, worker));
+
+// --append: also count runs already in <out>/runs (e.g. agents run in an earlier invocation into the same dir)
+if (argv.includes("--append")) {
+  const seen = new Set(rows.map((r) => `${r.agent}|${r.scenario}|${r.run}`));
+  for (const f of readdirSync(join(out, "runs")).filter((f) => f.endsWith(".json"))) {
+    const r = JSON.parse(readFileSync(join(out, "runs", f), "utf8")) as Row;
+    if (!seen.has(`${r.agent}|${r.scenario}|${r.run}`)) rows.push(r);
+  }
+}
 
 // summary
 const key = (r: Row) => `${r.agent}|${r.scenario}`;
