@@ -5,7 +5,7 @@ import { app, FIELD_LABEL, stripCells, strip, type Screen } from "../app.js";
 import { store } from "../auth.js";
 import { addrHtml, dayLabel, esc, hhmm, hhmmss, ic, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
-import { agentNote, chainName, checkValue, feeLine, isSafe } from "./common.js";
+import { agentNote, chainName, checkValue, feeLine, isSafe, taskText } from "./common.js";
 import { bindReceived, openReceipt, receivedSection } from "./receipt.js";
 import { storyHtml, storyOf } from "./story.js";
 
@@ -143,7 +143,7 @@ function followUp(e: HistoryEntry): string {
       ${ic.chevR()}</a>`;
   } else if (task && (task.status === "open" || task.status === "working")) {
     row = `<div class="list-row" style="min-height:64px"><span class="round-ic" style="width:32px;height:32px">${ic.retry()}</span>
-      <span class="stack"><span class="t15">에이전트가 새 청구서를 기다리는 중</span><span class="dim t13">맡긴 일: ${esc(task.text)}</span></span></div>`;
+      <span class="stack"><span class="t15">에이전트가 새 청구서를 기다리는 중</span><span class="dim t13">맡긴 일: ${esc(taskText(task.text))}</span></span></div>`;
   } else return "";
   return `<section class="card" style="margin-top:12px;padding:4px 16px">${row}</section>`;
 }

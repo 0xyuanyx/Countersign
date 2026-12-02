@@ -572,3 +572,4 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
 .atk-verdict .t15b { display: inline-flex; align-items: center; gap: 6px; }
 .atk-verdict.bad .t15b { color: var(--bad-text); }
 .atk-verdict.ok .t15b { color: var(--ok); }
+.task-sellers { display: block; margin-top: 4px; }

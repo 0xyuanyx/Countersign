@@ -4,7 +4,7 @@
 
 import { ApiError, type HistoryEntry, type PurchaseRequest } from "../api.js";
 import { app, openSheet, refreshSoon, strip } from "../app.js";
-import { agentNote } from "./common.js";
+import { agentNote, taskText } from "./common.js";
 import { addrHtml, busy, esc, ic, toast, usdc } from "../ui.js";
 import { unlock } from "./gates.js";
 
@@ -47,7 +47,7 @@ export function openApproval(r: PurchaseRequest): void {
     `
     <span class="t13" style="color:var(--ask)" data-left>${fmtLeft(left(r))} · 답이 없으면 결제하지 않아요</span>
     <h1 class="title-md" style="margin-top:8px" id="ask-title">${r.reason === "every_payment" ? "결제해도 될까요?" : "처음 보는 판매자예요"}</h1>
-    ${task ? `<p class="muted" style="margin-top:6px;font-size:14px">맡긴 일: ${esc(task.text)}</p>` : ""}
+    ${task ? `<p class="muted" style="margin-top:6px;font-size:14px">맡긴 일: ${esc(taskText(task.text))}</p>` : ""}
     <div class="amount-big"><span class="num">${amt}</span><span class="muted" style="font-size:16px">USDC</span></div>
     ${priceNote(task, r.amount)}
     <div class="inner" style="margin-top:16px">
