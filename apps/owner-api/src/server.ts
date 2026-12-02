@@ -52,6 +52,12 @@ export interface OwnerApiDeps {
   paths: StatePaths;
   /** 주인 토큰. 함수로 주면 요청마다 다시 읽는다 (토큰을 바꿔도 재시작 없이 바로 반영) */
   ownerToken: string | (() => string);
+  /**
+   * 실행기 전용 토큰 (키 격리 모드). 주인 토큰과 달리 아래 RUNNER_ROUTES만 된다:
+   * 에이전트·일·구매 요청 목록 읽기와 실행기 주소 발급. 승인·거절·출금·정책 변경·재개는 안 된다.
+   * 실행기는 에이전트 CLI를 띄우는 쪽(에이전트와 같은 사용자)이라 주인 토큰을 줄 수 없다.
+   */
+  runnerToken?: string | (() => string);
   /** 에이전트 계정 주소 (signer에게 묻는다. 못 얻으면 undefined) */
   account?: () => Promise<string | undefined>;
   allowedOrigins?: string[];
@@ -95,6 +101,16 @@ export interface OwnerApiDeps {
   catalogSellers?: CatalogSource[];
   /** 새 에이전트 정책의 기본값 (2번 이상 계정). 없으면 1번 정책을 복사 */
   newAgentPolicy?: { perTxMax: string; dailyMax: string; chains: number[]; sellers: Record<string, string> };
+}
+
+/** 실행기 토큰으로 되는 경로 (경로만, 쿼리 제외) */
+export function isRunnerRoute(route: string): boolean {
+  return (
+    route === "GET /api/agents" ||
+    route === "GET /api/tasks" ||
+    route === "GET /api/requests" ||
+    /^POST \/api\/agents\/[a-z0-9_]+\/runner$/.test(route)
+  );
 }
 
 const PauseBodySchema = z.object({ reason: z.string().max(200).optional() }).strict();
@@ -251,7 +267,8 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
   /** 구매 요청·맡기기·에이전트 연결 (쓰기는 모두 주인 토큰) */
   async function routeOwnerState(req: IncomingMessage, res: ServerResponse, url: URL, route: string): Promise<void> {
     const needAuth = req.method === "POST";
-    if (needAuth && /^POST \/api\/(requests|tasks|agents)/.test(route) && !authorized(req, d.ownerToken)) {
+    const runnerOk = !!d.runnerToken && isRunnerRoute(route) && authorized(req, d.runnerToken);
+    if (needAuth && /^POST \/api\/(requests|tasks|agents)/.test(route) && !runnerOk && !authorized(req, d.ownerToken)) {
       return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
     }
     let m: RegExpExecArray | null;
@@ -550,10 +567,10 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
         return send(res, 502, { ok: false, error: "판매 서버에 닿지 않음" });
       }
     }
-    if (d.requireTokenAll && !authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
-
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const route = `${req.method} ${url.pathname}`;
+    const runnerOk = !!d.runnerToken && isRunnerRoute(route) && authorized(req, d.runnerToken);
+    if (d.requireTokenAll && !runnerOk && !authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
     const agentParam = url.searchParams.get("agent") ?? url.searchParams.get("agentId");
     switch (route) {
       case "GET /api/payment-status":

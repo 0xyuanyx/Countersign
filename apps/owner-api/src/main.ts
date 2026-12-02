@@ -24,6 +24,9 @@ const paths = statePaths();
 // 주인 토큰: 처음 한 번 만들고(있으면 그대로), 요청마다 파일을 다시 읽는다 → rotate-owner-token으로 바꾸면 바로 반영
 if (!process.env.COUNTERSIGN_OWNER_TOKEN) readOrCreateSharedSecret(paths.ownerToken, true);
 const ownerToken = () => process.env.COUNTERSIGN_OWNER_TOKEN || readOrCreateSharedSecret(paths.ownerToken, false) || "";
+// 실행기 전용 토큰 (키 격리 모드에서 실행기에 준다. 승인·출금·정책 변경은 안 되는 좁은 토큰)
+if (!process.env.COUNTERSIGN_RUNNER_TOKEN) readOrCreateSharedSecret(paths.runnerToken, true);
+const runnerToken = () => process.env.COUNTERSIGN_RUNNER_TOKEN || readOrCreateSharedSecret(paths.runnerToken, false) || "";
 const signer = new SignerClient(paths.signerSocket, 3000);
 const reader = rpcBalanceReader();
 const accountOf = async () => {
@@ -34,6 +37,7 @@ const server = createOwnerApi({
   policy: policyFile,
   paths,
   ownerToken,
+  runnerToken,
   account: accountOf,
   paymentStatus: createPaymentStatus(),
   agentOps: {

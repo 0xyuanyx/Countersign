@@ -336,12 +336,43 @@ flowchart LR
 - **HSP는 지불 계정의 EIP-3009 서명 없이는 돈을 옮기지 않습니다.** 에이전트가 HSP MCP를 직접 불러 주문을 만들고 `prepare_payment`까지 가도, 서명이 없으면 결제를 끝낼 수 없습니다.
 - **최악의 경우에도 잃는 건 그 에이전트 계정 잔액까지입니다.** 에이전트마다 따로 충전한 계정을 쓰고, 주인 지갑 전체를 쥐여 주지 않습니다.
 
-**남아 있는 빈틈 (솔직하게).** 데모에서는 signer가 에이전트(Claude Code)와 **같은 macOS 사용자**로 돌고, 키를 맥 키체인에서 `security find-generic-password`로 꺼냅니다. 에이전트가 셸을 쓸 수 있으면, 인젝션당한 에이전트가 같은 명령으로 니모닉을 읽을 수 있습니다. 같은 이유로 `.countersign/`의 티켓 키도 읽을 수 있습니다(티켓을 위조해도 signer가 정책을 다시 검사하므로 정책 밖 결제는 여전히 막힙니다).
+**키 격리 모드 (선택, `apps/demo/isolate.sh`).** 기본 데모(`demo.sh up`)에서는 signer가 에이전트와 **같은 macOS 사용자**로 돕니다. 그래서 셸을 쓰는 에이전트가 로그인 키체인에서 니모닉을 꺼내거나, `.countersign/`의 주인 토큰을 읽어 자기 요청을 스스로 승인하거나, 정책 파일을 고칠 여지가 있습니다. 격리 모드는 이 경로를 프롬프트 규칙이 아니라 운영체제 권한으로 막습니다.
 
-완화책:
-
-| 시점 | 무엇 | 상태 |
+| 무엇 | 격리 모드에서 있는 곳 | 에이전트가 닿지 못하는 이유 |
 |---|---|---|
+| 개발 니모닉 | `/var/countersign/state/.env` (0600, 소유자 `_countersign`). 로그인 키체인에서는 지움(`seal`) | 다른 유닉스 사용자, 폴더 0700 |
+| 주인 토큰·정책 파일·승인 기록·티켓 키 | `/var/countersign/state/` | 같음. 승인 위조·한도 올리기 불가 |
+| signer 소켓 | `/var/countersign/state/signer.sock` | signer에 직접 말을 걸 수 없음. 결제는 검사를 거치는 지갑 MCP(HTTP)로만 |
+| signer·주인 API·지갑 MCP 프로세스 | `_countersign` 사용자(숨김, 로그인 불가)로 실행 | 다른 사용자 프로세스라 `kill`·디버거 붙이기 불가 (`task_for_pid`는 root만) |
+| 실행 코드와 Node.js | `/var/countersign/app`, `/var/countersign/node` (root 소유) | 에이전트가 저장소 코드를 고쳐도 주인이 `sync`하기 전에는 반영 안 됨 |
+| 맡긴 일 실행기 (Codex·Claude Code를 띄움) | 주인 사용자로 돌고 **실행기 토큰**을 씀 | 이 토큰은 에이전트·일·요청 목록 읽기와 그 에이전트 MCP 주소 발급만 됨. 승인·재개·정책·출금은 401 (`server.test.ts`) |
+
+맥에서 설정 (sudo 암호를 묻고, 비밀값은 출력하지 않습니다):
+
+```bash
+apps/demo/demo.sh down
+apps/demo/isolate.sh setup    # _countersign 사용자, root 소유 Node·코드 설치, 상태 복사, 니모닉 옮기기
+COUNTERSIGN_HSP=qa apps/demo/isolate.sh up   # demo.sh와 같은 COUNTERSIGN_* 환경변수
+apps/demo/isolate.sh seal     # 로그인 키체인의 니모닉 삭제, 예전 .countersign을 손 밖으로
+apps/demo/isolate.sh check    # 아래 검증
+```
+
+**검증: 에이전트가 키에 닿지 못한다.** 에이전트가 도는 사용자로 실행합니다(`apps/demo/isolate.sh check`가 전부 돌립니다).
+
+| 명령 (에이전트 사용자로) | 기대 결과 |
+|---|---|
+| `security find-generic-password -s OURYN_DEV_MNEMONIC` | `The specified item could not be found in the keychain.` |
+| `cat /var/countersign/state/.env` | `Permission denied` |
+| `cat /var/countersign/state/owner.token` | `Permission denied` |
+| `echo '{"op":"address"}' \| nc -U /var/countersign/state/signer.sock` | `Permission denied` |
+| `touch /var/countersign/app/packages/signer/src/main.ts` | `Permission denied` |
+| `kill -0 $(pgrep -u _countersign -f signer/src/main.ts)` | `Operation not permitted` |
+| `curl -X POST -H "Authorization: Bearer $(cat ~/.config/countersign/runner.token)" localhost:7420/api/requests/x/approve` | `401` |
+| `sudo -n true` | `a password is required` |
+
+되돌리기는 `isolate.sh unseal`(키체인 항목과 `.countersign` 복원). 다루지 않는 것: root 권한이나 주인의 sudo 암호를 가진 에이전트, HSP 계정 자체. 기본 데모에서는 저장소의 `.claude/settings.json`이 Claude Code의 `security` 명령과 `.countersign/` 접근을 추가로 막습니다.
+
+---|---|---|
 | 지금 | 이 저장소의 `.claude/settings.json`에서 Claude Code가 `security` 명령, `.env`, `.countersign/`을 읽지 못하게 막음 | 적용 (저장소에 포함). 셸 명령 이름으로 막는 방식이라 우회 여지가 있어 **완전한 격리는 아님** |
 | 데모데이(12/5)까지 | signer를 **별도 macOS 사용자**로 돌려, 키체인 항목과 `.countersign/`을 그 사용자만 읽게 함. 에이전트 사용자는 유닉스 소켓으로만 서명을 요청 | 예정 |
 
@@ -668,7 +699,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 11/30 2건 `PAYEE_MISMATCH`, 서명·송금 없음 |
 | 결제 후 signer가 HSK Chain 테스트넷 `EvidenceRegistry`에 증거를 자동 기록 | VERIFIED | 12/2부터 6건, [HSK 기록 tx](#hsk-chain에-기록된-실결제). 12/2 전 결제 23건은 기록 없음 |
 | 결제 체인의 USDC `Transfer`·`AuthorizationUsed` nonce를 직접 대조 | VERIFIED | `packages/signer/src/evidence.ts`, `evidence.test.ts`. 대조 통과한 결제만 위 기록에 남음 |
-| signer 키가 같은 맥의 에이전트 셸에서 격리됨 | **NOT-CLAIMED** | 같은 macOS 사용자라 키체인 읽기 가능. 완화책은 [8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면) |
+| signer 키가 같은 맥의 에이전트 셸에서 격리됨 | **REPRODUCIBLE** | 키 격리 모드 `apps/demo/isolate.sh setup` → `check` ([8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)). 기본 `demo.sh`는 여전히 한 사용자 |
 | 데모 항공·숙소 예약이 실제 예약임 | **NOT-CLAIMED** | 판매처는 시뮬레이터. 항공편·숙소는 요청 조건(날짜·도시·회의 장소)으로 만든 견본이고 HSK Air·HSK Hotel은 견본 브랜드. 결제·검증·납품 확인만 실제 (`apps/seller/src/travel.ts`) |
 | 시장 분석 에이전트의 시세가 실제 값 | VERIFIED | 공개 시세(Yahoo Finance, 지연될 수 있음)를 납품 때 받아 출처·기준 시각을 적음. 출처가 막히면 마지막 값을 시각과 함께 씀 (`apps/seller/src/market.ts`) |
 | 여러 LLM × 여러 공격 레드팀 수치 | **NOT-CLAIMED** | 하니스 작업 전 |
@@ -697,14 +728,14 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 **지금의 한계**
 
 - 결제는 테스트넷에서만 했습니다(운영진 요청). HSP QA를 거친 Ethereum Sepolia의 Circle 테스트 USDC입니다. HSK 메인넷에는 증거 컨트랙트와 기록만 있습니다.
-- 데모는 맥 한 대에서 돕니다. signer가 에이전트와 같은 macOS 사용자라 키체인을 읽을 여지가 있습니다([8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)).
+- 데모는 맥 한 대에서 돕니다. 키 격리는 선택 모드(`isolate.sh`)이고, 기본 `demo.sh`는 signer와 에이전트가 같은 macOS 사용자입니다([8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)).
 - 한도는 오프체인입니다. 체인 위에서 강제하지 않습니다.
 - HSK Chain 자동 기록은 12/2부터라 그 전 결제 23건은 레지스트리에 없습니다.
 - USDC(EIP-3009)만 지원합니다.
 
 **다음 단계**
 
-1. signer를 별도 macOS 사용자로 분리 (12/5 데모데이 전)
+1. 키 격리 모드를 부팅 때 뜨는 launchd 데몬으로
 2. HSK 메인넷 자동 기록(주인 전용 프로세스), HSP가 메인넷을 열면 메인넷 결제
 3. 실제 LLM 레드팀 하니스와 결과 표 (지갑 없음 / 있음, 오탐 수)
 4. `npx` 한 줄 설치

@@ -226,6 +226,8 @@ export interface StatePaths {
   signerLedger: string;
   ticketSecret: string;
   ownerToken: string;
+  /** 실행기 전용 토큰: 에이전트 목록·일 목록 읽기와 실행기 주소 발급만 된다 (승인·출금·정책 변경은 안 됨) */
+  runnerToken: string;
   signerSocket: string;
   approvals: string;
   tasks: string;
@@ -244,6 +246,7 @@ export function statePaths(env: NodeJS.ProcessEnv = process.env): StatePaths {
     signerLedger: join(dir, "signer-ledger.jsonl"),
     ticketSecret: join(dir, "ticket.secret"),
     ownerToken: join(dir, "owner.token"),
+    runnerToken: join(dir, "runner.token"),
     signerSocket: env.COUNTERSIGN_SIGNER_SOCKET || join(dir, "signer.sock"),
     approvals: join(dir, "approvals"),
     tasks: join(dir, "tasks"),

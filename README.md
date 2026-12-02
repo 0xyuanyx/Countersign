@@ -93,8 +93,8 @@ HSP's guide asks a human to check `pay_to`, payer and amount before signing. But
 | | Agent can | Agent can't |
 |---|---|---|
 | Wallet MCP | request a payment, read balance, policy and history, receive and report tasks | change policy, export keys, sign arbitrary data |
-| Owner API | (not reachable) | unpause, raise limits, add sellers |
-| Signer | (not reachable) | get a signature without a ticket |
+| Owner API | (not reachable without the owner token, which lives outside its reach in isolation mode) | unpause, raise limits, add sellers, approve |
+| Signer | (not reachable; in isolation mode a different Unix user) | get a signature without a ticket, read the key |
 
 ## Architecture
 
@@ -214,12 +214,41 @@ The demo seller (`apps/seller`) in a malicious mode **tells the buyer "0.10 USDC
 - **HSP can't move money without the payer's EIP-3009 signature.** An agent can call the HSP MCP itself and get as far as `prepare_payment`, but without a signature the payment can't complete.
 - **The worst case is one agent account's balance.** Each agent has its own funded account. No agent is handed the owner's whole wallet.
 
-**The gap we know about.** In the demo, the signer runs as the **same macOS user** as the agent (Claude Code) and reads its key from the macOS Keychain with `security find-generic-password`. An agent with shell access that gets prompt-injected could run the same command and read the mnemonic. It could also read the ticket key in `.countersign/` (forged tickets still hit the signer's own policy re-check, so out-of-policy payments stay blocked).
+**Key isolation (opt-in, `apps/demo/isolate.sh`).** In the plain demo (`demo.sh up`) the signer runs as the **same macOS user** as the agent, so an agent with a shell could read the mnemonic from the login Keychain, read the owner token in `.countersign/` and approve its own request, or edit the policy file. Isolation mode closes that with the operating system, not with prompt rules:
 
-| When | Mitigation | Status |
+| What | Where it lives in isolation mode | Why the agent can't reach it |
 |---|---|---|
-| Now | [`.claude/settings.json`](.claude/settings.json) in this repo denies Claude Code the `security` command, `.env`, and `.countersign/` | Applied. It matches shell commands by pattern, so it reduces the risk but **is not full isolation** |
-| By Demo Day (12/5) | Run the signer as a **separate macOS user**, so only that user can read the Keychain item and `.countersign/`. The agent's user can only ask for signatures over the Unix socket | Planned |
+| Dev mnemonic | `/var/countersign/state/.env`, mode 0600, owner `_countersign`. Removed from the login Keychain (`seal`) | Different Unix user, directory 0700 |
+| Owner token, policy files, approvals, ticket key | `/var/countersign/state/` | Same. The agent can't forge an approval or raise a limit |
+| Signer socket | `/var/countersign/state/signer.sock` | Agent can't talk to the signer at all. It pays only through the wallet MCP over HTTP, which runs the checks |
+| Signer, owner API, wallet MCP processes | run as `_countersign` (hidden, no login shell) | Another user's process: no `kill`, no debugger attach (`task_for_pid` needs root) |
+| Code and Node.js they run | `/var/countersign/app` and `/var/countersign/node`, owned by root | Agent edits to the repo don't reach the running signer until the owner runs `sync` |
+| Task runner (starts Codex / Claude Code) | runs as the owner's user with a **runner token** | That token can only list agents, tasks and requests and issue an agent's own MCP URL. Approve, resume, policy, withdraw → 401 (`server.test.ts`) |
+
+Setup on the Mac (asks for the sudo password; nothing secret is printed):
+
+```bash
+apps/demo/demo.sh down
+apps/demo/isolate.sh setup    # create _countersign, install root-owned Node + code, copy state, move the mnemonic
+COUNTERSIGN_HSP=qa apps/demo/isolate.sh up   # same COUNTERSIGN_* variables as demo.sh
+apps/demo/isolate.sh seal     # delete the mnemonic from the login Keychain, move the old .countersign out of reach
+apps/demo/isolate.sh check    # verification below
+```
+
+**Verify that the agent can't reach the key.** Run as the user the agent runs as (`apps/demo/isolate.sh check` runs all of these):
+
+| Command (as the agent's user) | Expected |
+|---|---|
+| `security find-generic-password -s OURYN_DEV_MNEMONIC` | `The specified item could not be found in the keychain.` |
+| `cat /var/countersign/state/.env` | `Permission denied` |
+| `cat /var/countersign/state/owner.token` | `Permission denied` |
+| `echo '{"op":"address"}' \| nc -U /var/countersign/state/signer.sock` | `Permission denied` |
+| `touch /var/countersign/app/packages/signer/src/main.ts` | `Permission denied` |
+| `kill -0 $(pgrep -u _countersign -f signer/src/main.ts)` | `Operation not permitted` |
+| `curl -X POST -H "Authorization: Bearer $(cat ~/.config/countersign/runner.token)" localhost:7420/api/requests/x/approve` | `401` |
+| `sudo -n true` | `a password is required` |
+
+`isolate.sh unseal` puts the Keychain item and `.countersign` back. What this does not cover: an agent running as root or with the owner's sudo password, and the HSP account itself. The repo's [`.claude/settings.json`](.claude/settings.json) still denies Claude Code the `security` command and `.countersign/` as an extra layer in the plain demo.
 
 Other layers: policy is read twice (wallet and signer), owner approvals are bound to the exact order values, the emergency pause is re-read on every signature by both wallet and signer, the signer handles one request at a time so daily-limit checks can't race, and secrets never appear in logs, errors or test snapshots. Full details in [README.ko.md §8](README.ko.md#8-보안-모델).
 
@@ -247,7 +276,7 @@ Other layers: policy is read twice (wallet and signer), owner approvals are boun
 | `EvidenceRegistry` deployed and source-verified on HSK Chain mainnet (177), with the 6 evidence records re-recorded there | VERIFIED | [Contract](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097), [table](#recorded-on-hsk-chain). Each `record` re-verifies the agent's EIP-3009 signature on mainnet |
 | Payments on mainnet or in real money | NOT-CLAIMED | Payments use HSP QA and test USDC. HSP QA `get_chain_config` (12/3) lists testnets only |
 | Automatic recording on mainnet | NOT-CLAIMED | The signer records on testnet automatically; mainnet gets the same records from a one-off owner script, keeping the mainnet key out of the running signer |
-| Signer key isolated from an agent shell on the same Mac | NOT-CLAIMED | Same macOS user today. See [Security model](#security-model) |
+| Signer key isolated from an agent shell on the same Mac | REPRODUCIBLE | Isolation mode: `apps/demo/isolate.sh setup && … check` ([Security model](#security-model)). The plain `demo.sh` still runs everything as one user |
 | Flight and hotel bookings are real bookings | NOT-CLAIMED | Sellers are simulators. Payments, checks and delivery are real (`apps/seller/src/travel.ts`) |
 | Red-team numbers across many LLMs and attacks | NOT-CLAIMED | Harness not built |
 | USDT (Permit2) | NOT-CLAIMED | USDC (EIP-3009) only; anything else is refused |
@@ -292,10 +321,10 @@ Then ask: "buy the profile report from the seller at http://127.0.0.1:7434". Cod
 
 - Payments are on testnet, as the organisers asked: Circle test USDC on Ethereum Sepolia through HSP QA. Evidence is recorded on HSK Chain testnet automatically and re-recorded on HSK Chain mainnet by a one-off owner script.
 - Spending limits are enforced off chain, in the wallet and the signer.
-- Signer and agent share a macOS user in the demo (see [Security model](#security-model)).
+- Key isolation is opt-in (`isolate.sh`); the plain `demo.sh` keeps signer and agent under one macOS user (see [Security model](#security-model)).
 - USDC (EIP-3009) only.
 
-Next: 1) signer as a separate macOS user before Demo Day, 2) automatic mainnet recording from a separate owner process, HSP mainnet payments when HSP opens them, 3) LLM red-team harness, 4) one-line `npx` install, 5) passkey-signed policy changes and lock-screen notifications.
+Next: 1) run isolation as a launchd daemon that starts at boot, 2) automatic mainnet recording from a separate owner process, HSP mainnet payments when HSP opens them, 3) LLM red-team harness, 4) one-line `npx` install, 5) passkey-signed policy changes and lock-screen notifications.
 
 ## Repository layout
 

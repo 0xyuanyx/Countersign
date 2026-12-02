@@ -201,3 +201,39 @@ describe("작업을 접수할 때의 HSP 상태", () => {
     expect(await response.json()).toMatchObject({ text });
   });
 });
+
+describe("실행기 토큰 (키 격리 모드)", () => {
+  const rPaths = statePaths({ COUNTERSIGN_HOME: mkdtempSync(join(tmpdir(), "countersign-owner-runner-")) });
+  const RUNNER = "c".repeat(64);
+  let srv: Server;
+  let rBase: string;
+  beforeAll(async () => {
+    srv = createOwnerApi({ policy, paths: rPaths, ownerToken: TOKEN, runnerToken: RUNNER, requireTokenAll: true, now: () => NOW });
+    rBase = await listenOwnerApi(srv, 0);
+  });
+  afterAll(() => void srv.close());
+  const auth = { Authorization: `Bearer ${RUNNER}`, "Content-Type": "application/json" };
+  const call = (path: string, init: RequestInit = {}) => fetch(`${rBase}${path}`, { ...init, headers: auth });
+
+  it("목록 읽기와 실행기 주소 발급 경로만 열린다", async () => {
+    expect((await call("/api/agents")).status).toBe(200);
+    expect((await call("/api/tasks")).status).toBe(200);
+    expect((await call("/api/requests?status=pending")).status).toBe(200);
+    // 없는 연결이라 404지만 토큰은 통과 (401이 아님)
+    expect((await call("/api/agents/nope/runner", { method: "POST", body: "{}" })).status).toBe(404);
+  });
+
+  it("승인·재개·정책 변경·출금·정책 읽기는 실행기 토큰으로 안 된다", async () => {
+    expect((await call("/api/requests/r1/approve", { method: "POST", body: "{}" })).status).toBe(401);
+    expect((await call("/api/resume", { method: "POST", body: "{}" })).status).toBe(401);
+    expect((await call("/api/policy", { method: "PATCH", body: JSON.stringify({ perTxMax: "999" }) })).status).toBe(401);
+    expect((await call("/api/policy")).status).toBe(401);
+    expect((await call("/api/agents/a1/withdraw", { method: "POST", body: "{}" })).status).toBe(401);
+    expect((await call("/api/agents/a1/disconnect", { method: "POST", body: "{}" })).status).toBe(401);
+    expect((await call("/api/tasks", { method: "POST", body: JSON.stringify({ text: "x" }) })).status).toBe(401);
+  });
+
+  it("주인 토큰은 그대로 모든 경로에 쓸 수 있다", async () => {
+    expect((await fetch(`${rBase}/api/policy`, { headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(200);
+  });
+});
