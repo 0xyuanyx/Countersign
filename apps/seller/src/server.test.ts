@@ -156,7 +156,7 @@ describe("판매 서버: HSP가 안전 확인이라고 해도 체인 거래와 �
     ["거래에 이 판매자 주소 USDC가 없음", { state: "no_transfer" } as TransferFinality, 402, "체인 대조 실패"],
     ["실패한 거래", { state: "reverted" } as TransferFinality, 402, "실패한 거래"],
     ["금액 모자람", { state: "not_final", value: 99_999n, from: PAYER, blockTime: NOW + 5 } as TransferFinality, 402, "적게"],
-    ["finalized 전이어도 거래가 맞으면 납품", { state: "not_final", value: 100_000n, from: PAYER, blockTime: NOW + 5 } as TransferFinality, 200, ""],
+    ["finalized 전이어도 거래가 맞으면 납품", { state: "not_final", value: 100_000n, from: PAYER, blockTime: NOW + 5, confirmations: 1 } as TransferFinality, 200, ""],
   ])("%s", async (_l, res, code, msg) => {
     const { s, o } = await safeSeller(res);
     s.setQuery(async () => ({ status: "payment-safe", order_ref: o.order_ref, payment_id: o.payment_id, tx_hash: TX1 }));
@@ -164,5 +164,28 @@ describe("판매 서버: HSP가 안전 확인이라고 해도 체인 거래와 �
     expect(d.status, JSON.stringify(d.json)).toBe(code);
     if (msg) expect(d.json.error).toContain(msg);
     else expect(d.json).toMatchObject({ verified_by: "hsp", tx_hash: TX1 });
+  });
+});
+
+describe("판매 서버: HSP 안전 확인 전이라도 체인에 블록이 3개 이상 쌓이면 납품", () => {
+  it.each([
+    [3, 200],
+    [2, 402],
+  ])("블록 %i개 → %i", async (confirmations, code) => {
+    const s = await start(() => ({ state: "not_final", value: 100_000n, from: PAYER, blockTime: NOW + 5, confirmations }));
+    const o = await s.order();
+    s.setQuery(async () => ({ status: "submitted", order_ref: o.order_ref, payment_id: o.payment_id }));
+    const d = await s.post("/deliver", { ...o, tx_hash: TX1 });
+    expect(d.status, JSON.stringify(d.json)).toBe(code);
+    if (code === 200) expect(d.json).toMatchObject({ verified_by: "chain", tx_hash: TX1 });
+    else expect(d.json.error).toContain("2/3");
+  });
+
+  it("HSP가 알려 준 거래와 구매자가 준 거래가 다르면 거절", async () => {
+    const s = await start(() => ({ state: "not_final", value: 100_000n, from: PAYER, blockTime: NOW + 5, confirmations: 5 }));
+    const o = await s.order();
+    s.setQuery(async () => ({ status: "submitted", order_ref: o.order_ref, payment_id: o.payment_id, tx_hash: TX2 }));
+    const d = await s.post("/deliver", { ...o, tx_hash: TX1 });
+    expect(d.status).toBe(402);
   });
 });

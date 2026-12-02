@@ -78,6 +78,8 @@ export interface WalletDeps {
   /** query_payment 폴링 간격·한도 */
   pollIntervalMs?: number;
   pollTimeoutMs?: number;
+  /** HSP 안전 확인 전이라도 체인에서 이 블록 수 이상 쌓인 거래(내용 대조 통과)는 납품 요청해도 된다고 알린다. 기본 3 */
+  minConfirmations?: number;
   /** 맡긴 일에 알려 줄 에이전트·판매처: 이름 → 주소 (GET <주소>/ 에 고용·구매 방법). 지갑은 이 주소를 믿지 않는다: 결제는 늘 HSP 주문과 정책으로 판단 */
   shops?: Record<string, string>;
 }
@@ -348,7 +350,9 @@ export class WalletService {
     }
     let q: QueryResult;
     try {
-      q = await this.waitFinal(paymentId, events, orderRef);
+      // 체인에서 거래가 블록 몇 개 아래로 쌓이면 HSP 안전 확인을 기다리지 않고 돌려준다 (확정은 reconcile이 잇는다)
+      const early = subTx && this.chainChecks ? () => this.chainSettled({ ...base, from: agent, tx_hash: subTx }) : undefined;
+      q = await this.waitFinal(paymentId, events, orderRef, early);
     } catch (e) {
       return this.unconfirmed(pending, hspRejection("query", e).reason, subTx);
     }
@@ -391,6 +395,11 @@ export class WalletService {
         chainNote = { code: "CHAIN_UNVERIFIED", reason: `HSP는 확정이라고 했지만 체인 대조가 아직 안 됨: ${c.reason}` };
       }
     }
+    // HSP가 아직 안전 확인 전: 체인에서 거래 내용이 맞고 블록이 충분히 쌓였으면 안전 확인과 같이 다룬다 (판매처도 같은 기준으로 납품)
+    if (!finalized && !safe && this.chainChecks && (await this.chainSettled({ ...common, from: p.agent }))) {
+      safe = true;
+      if (!p.events.some((x) => x.stage === "chain-included")) p.events.push({ stage: "chain-included", at: this.now() });
+    }
     this.d.history.append({ ...common, status: finalized ? "paid" : "confirming", ...(finalized && this.chainChecks && { chain_verified: true }), ...chainNote });
     if (finalized) void this.recordEvidence(p.id);
     if (chainNote && !safe) {
@@ -416,7 +425,7 @@ export class WalletService {
       next_action: finalized
         ? "판매자에게 order_ref와 payment_id를 보내 납품을 요청한다"
         : safe
-          ? "결제가 안전 확인(payment-safe)까지 됐다. 판매자에게 order_ref와 payment_id를 보내 납품을 요청한다. 최종 확정은 지갑이 따로 확인한다 (같은 주문을 다시 결제하지 않는다)"
+          ? "결제가 안전 확인(HSP payment-safe 또는 체인에 블록이 충분히 쌓임)까지 됐다. 판매자에게 order_ref와 payment_id를 보내 납품을 요청한다. 최종 확정은 지갑이 따로 확인한다 (같은 주문을 다시 결제하지 않는다)"
           : "결제가 아직 확정 전이다 (확인 중). 같은 주문을 다시 결제하지 말고, 잠시 뒤 check_payment로 확정을 확인한 다음 납품을 요청한다",
       ...(this.d.hspMode === "mock" && { note: "HSP mock 결제: 실제 돈은 움직이지 않았고 tx_hash는 가짜다" }),
     };
@@ -531,8 +540,14 @@ export class WalletService {
    * 금액이 실제로 서명한 금액(상품 가격 + 네트워크 수수료)과 정확히 같고, 거래가 성공해 finalized 블록 안에 있어야 ok.
    * included: finalized 전이지만 거래 내용은 맞음 (안전 확인 단계와 같다)
    */
-  private async chainCheck(e: Pick<HistoryEntry, "chain_id" | "tx_hash" | "pay_to" | "from" | "amount" | "network_fee">): Promise<{ ok: true } | { ok: false; included: boolean; reason: string }> {
-    const no = (reason: string, included = false) => ({ ok: false as const, included, reason });
+  /** 체인에서 거래 내용이 맞고 minConfirmations 블록 이상 쌓였는지 (finalized면 당연히 참) */
+  private async chainSettled(e: Pick<HistoryEntry, "chain_id" | "tx_hash" | "pay_to" | "from" | "amount" | "network_fee">): Promise<boolean> {
+    const c = await this.chainCheck(e);
+    return c.ok || (c.included && (c.confirmations ?? 0) >= (this.d.minConfirmations ?? 3));
+  }
+
+  private async chainCheck(e: Pick<HistoryEntry, "chain_id" | "tx_hash" | "pay_to" | "from" | "amount" | "network_fee">): Promise<{ ok: true } | { ok: false; included: boolean; reason: string; confirmations?: number }> {
+    const no = (reason: string, included = false, confirmations?: number) => ({ ok: false as const, included, reason, ...(confirmations !== undefined && { confirmations }) });
     if (!this.d.chain) return no("체인 조회기 없음");
     if (!e.tx_hash || !e.from || !e.pay_to || !e.chain_id || !e.amount) return no("거래 해시·주소·금액 기록이 없음");
     const token = this.pol().tokens.get(e.chain_id);
@@ -547,7 +562,7 @@ export class WalletService {
     if (r.state === "reverted") return no("체인에서 실패한 거래");
     if (r.state === "no_transfer") return no("그 거래에 이 계정 → 수취인 USDC Transfer가 없음");
     if (r.value !== undefined && r.value !== expected) return no(`체인 금액 ${r.value}이 서명 금액 ${expected}과 다름`);
-    if (r.state === "not_final") return no("거래는 들어갔지만 아직 finalized 블록 전", r.value === expected);
+    if (r.state === "not_final") return no("거래는 들어갔지만 아직 finalized 블록 전", r.value === expected, r.confirmations);
     return { ok: true };
   }
 
@@ -812,7 +827,7 @@ export class WalletService {
     return this.d.hspMode === "mock" ? "mock" : "hsp";
   }
 
-  private async waitFinal(paymentId: string, events: { stage: string; at: number }[], orderRefOf: string): Promise<QueryResult> {
+  private async waitFinal(paymentId: string, events: { stage: string; at: number }[], orderRefOf: string, early?: () => Promise<boolean>): Promise<QueryResult> {
     const interval = this.d.pollIntervalMs ?? 2000;
     // 에이전트 CLI의 도구 시간 제한(보통 60초) 안에 답하게 짧게. 넘으면 확인 중으로 돌려주고 check_payment·reconcile이 잇는다
     const deadline = Date.now() + (this.d.pollTimeoutMs ?? 40_000);
@@ -823,6 +838,7 @@ export class WalletService {
     seen(q.status);
     // 최종 확정(finalized)은 체인에 따라 십몇 분 걸린다: 시간 안에 안 되면 그때 상태(안전 확인 등)로 돌려주고, 확정은 reconcile이 잇는다
     while (q.status !== "payment-finalized" && q.status !== "failed" && Date.now() < deadline) {
+      if (q.status !== "payment-safe" && early && (await early())) break;
       if (interval > 0) await new Promise((r) => setTimeout(r, interval));
       q = await this.d.hsp.queryPayment(paymentId, orderRefOf);
       seen(q.status);

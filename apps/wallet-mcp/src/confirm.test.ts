@@ -238,3 +238,20 @@ describe("HSP가 확정이라고 해도 체인과 대조한 뒤에만 paid, 그 
     expect(n).toBe(1);
   });
 });
+
+describe("HSP 안전 확인 전이라도 체인에 블록이 쌓이면 납품 요청 가능", () => {
+  it.each([
+    [3, true],
+    [2, false],
+  ])("블록 %i개 → 납품 요청 안내 %s", async (confirmations, ok) => {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    const chain: ChainTransferReader = { transferFinality: async () => ({ state: "not_final", value: 100_000n, from: agent.address, blockTime: 1, confirmations }) };
+    const { w, history } = setup(hsp, 100_000_000n, { hspMode: "mcp", chain });
+    const o = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    const r = await w.payOrder({ order_ref: o.order_ref, intent });
+    expect(r).toMatchObject({ ok: true, hsp_status: "submitted" });
+    expect((r as { next_action: string }).next_action.includes("체인에 블록이 충분히")).toBe(ok);
+    expect(history.list(1)[0]!.status).toBe("confirming");
+    expect(history.list(1)[0]!.events?.some((e) => e.stage === "chain-included")).toBe(ok);
+  });
+});

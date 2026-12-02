@@ -13,11 +13,13 @@ export interface TransferSeen {
   from: Address;
   blockTime: number;
   nonces?: Hex[];
+  /** 거래가 든 블록부터 지금 최신 블록까지 블록 수 (1 = 방금 들어감) */
+  confirmations?: number;
 }
 export type TransferFinality =
   | ({ state: "finalized" } & TransferSeen)
   | ({ state: "not_final" } & Partial<TransferSeen>)
-  | { state: "reverted" | "no_transfer"; value?: undefined; from?: undefined; blockTime?: undefined; nonces?: undefined };
+  | { state: "reverted" | "no_transfer"; value?: undefined; from?: undefined; blockTime?: undefined; nonces?: undefined; confirmations?: undefined };
 
 export interface ChainTransferReader {
   transferFinality(chainId: number, txHash: Hex, token: Address, to: Address, from?: Address): Promise<TransferFinality>;
@@ -41,8 +43,14 @@ export function rpcTransferReader(env: NodeJS.ProcessEnv = process.env): ChainTr
       const nonces = parseEventLogs({ abi: AUTH_USED_ABI, eventName: "AuthorizationUsed", logs: receipt.logs, strict: false })
         .filter((l) => same(l.address, token) && !!l.args.authorizer && same(l.args.authorizer, hit.args.from) && !!l.args.nonce)
         .map((l) => l.args.nonce as Hex);
-      const block = await c.getBlock({ blockNumber: receipt.blockNumber });
-      const seen: TransferSeen = { value: hit.args.value, from: hit.args.from, blockTime: Number(block.timestamp), nonces };
+      const [block, latest] = await Promise.all([c.getBlock({ blockNumber: receipt.blockNumber }), c.getBlockNumber()]);
+      const seen: TransferSeen = {
+        value: hit.args.value,
+        from: hit.args.from,
+        blockTime: Number(block.timestamp),
+        nonces,
+        confirmations: Number(latest - receipt.blockNumber) + 1,
+      };
       const fin = await c.getBlock({ blockTag: "finalized" });
       if (receipt.blockNumber > fin.number) return { state: "not_final", ...seen };
       return { state: "finalized", ...seen };

@@ -102,10 +102,7 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
     }),
   );
   // 조건형 부탁 칩: 조건만 주고 에이전트가 알아서 에이전트·판매처를 고르고 고용한다. 앱에는 시나리오가 없다
-  const directory = sellers
-    .filter((s) => s.reachable && s.scenario === "normal")
-    .map((s) => `${s.name}${s.role ? `(${s.role})` : ""} ${s.url}`)
-    .join(", ");
+  // 판매처 목록은 부탁 문장에 붙이지 않는다: 지갑 next_task의 how_to가 에이전트에게 따로 알려 준다 (내역에는 주인이 쓴 문장만)
   const compareChips = sellers.flatMap((s) =>
     s.tasks.map((t) => ({
       id: `${s.url.split(":").pop()}-task-${t.id}`,
@@ -118,7 +115,7 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
       scenario_label: "에이전트에게 일을 맡기고(A2A) 비교 결과를 받아 결제: 고른 것·안 고른 후보가 결과 카드에 남음",
       /** 데모 확인용: 조건에 맞는 정답 */
       expected: t.answer,
-      task_text: `${t.label}. 이용할 수 있는 에이전트·판매처: ${directory}. 각 주소의 GET / 에 고용·구매 방법이 있어.`,
+      task_text: t.label,
     })),
   );
   return { sellers, chips: [...compareChips, ...chips] };

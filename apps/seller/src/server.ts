@@ -71,6 +71,8 @@ export interface SellerDeps {
    * 거래가 finalized 블록 안에 있고, 그 안에서 이 판매자 받는 주소로 주문 금액 이상의 USDC가 들어왔을 때만 납품한다
    */
   chain?: ChainTransferReader;
+  /** HSP 안전 확인 전 납품에 필요한 체인 블록 수 (기본 3) */
+  minConfirmations?: number;
   /** 시세 출처·오늘 날짜 (테스트에서 바꾼다) */
   shop?: ShopDeps;
   now?: () => number;
@@ -221,30 +223,42 @@ export function createSeller(d: SellerDeps): Server {
     // HSP가 알려 준 거래를 기억한다: 나중에 HSP 조회가 오류로 바뀌면 체인 확인은 이 거래만 받는다
     if (q.tx_hash && !o.txHash) o.txHash = q.tx_hash;
     if (q.attribution_verified === false) return send(res, 402, { ok: false, error: "HSP 팀 귀속이 확인되지 않음" });
-    // 안전 확인(payment-safe) 이상이면 납품한다 (최종 확정은 체인에 따라 십몇 분 걸린다). 판매자가 정하는 위험 수준
-    if (q.status !== "payment-finalized" && q.status !== "payment-safe") {
+    // 안전 확인(payment-safe) 이상이면 납품한다 (최종 확정은 체인에 따라 십몇 분 걸린다). 판매자가 정하는 위험 수준.
+    // HSP가 아직 안전 확인 전(submitted 등)이어도, 이 주문 결제가 HSP에 있고 체인에서 거래가 minConfirmations 블록 이상 쌓였으면 납품한다
+    // (HSP 안전 확인은 보통 거래가 블록에 들어가고 3분쯤 뒤에 온다. 확정은 구매자 지갑이 뒤에서 이어 받는다)
+    const hspSafe = q.status === "payment-finalized" || q.status === "payment-safe";
+    const early = !hspSafe && q.status !== "failed" && !!d.chain;
+    if (!hspSafe && !early) {
       return send(res, 402, { ok: false, error: `결제 확정 전 (HSP 상태 ${q.status}). 잠시 뒤 다시 요청` });
     }
     const order = normalizeOrder(await d.hsp.getOrder(o.orderRef));
     if (!sameAddress(order.payTo, o.payTo) || order.amount !== o.amount) {
       return send(res, 402, { ok: false, error: "HSP 주문이 판매자 기록과 다름" });
     }
-    if (q.tx_hash) {
-      if (usedTx.has(q.tx_hash.toLowerCase()) && o.txHash?.toLowerCase() !== q.tx_hash.toLowerCase()) {
+    const payTx = q.tx_hash ?? (early ? body.data.tx_hash : undefined);
+    if (payTx) {
+      if (usedTx.has(payTx.toLowerCase()) && o.txHash?.toLowerCase() !== payTx.toLowerCase()) {
         return send(res, 402, { ok: false, error: "이 거래는 이미 다른 주문의 납품에 쓰였음" });
       }
     }
     // HSP 조회만 믿지 않는다: 실제 모드면 HSP가 알려 준 거래를 체인에서 직접 대조한다
     // (성공한 거래 · 이 체인 USDC가 이 주문의 받는 주소로 · 주문 금액 이상 · 주문 뒤의 거래. 안전 확인 단계라 finalized는 요구하지 않는다)
     if (d.chain) {
-      const why = await chainIncluded(o, q.tx_hash);
-      if (why !== true) return send(res, 402, { ok: false, error: `체인 대조 실패: ${why}` });
+      // 구매자가 준 거래는 HSP가 거래를 알려 주지 않았을 때만 쓴다 (다르면 거절)
+      if (q.tx_hash && body.data.tx_hash && q.tx_hash.toLowerCase() !== body.data.tx_hash.toLowerCase()) {
+        return send(res, 402, { ok: false, error: "HSP가 알려 준 거래와 다름" });
+      }
+      const why = await chainIncluded(o, payTx, early ? (d.minConfirmations ?? 3) : 1);
+      if (why !== true) {
+        return send(res, 402, { ok: false, error: early ? `결제 확정 전 (HSP 상태 ${q.status}, 체인: ${why}). 잠시 뒤 다시 요청` : `체인 대조 실패: ${why}` });
+      }
     }
-    if (q.tx_hash) {
-      o.txHash = q.tx_hash;
-      usedTx.add(q.tx_hash.toLowerCase());
+    if (payTx) {
+      o.txHash = payTx;
+      usedTx.add(payTx.toLowerCase());
     }
-    return finishDelivery(res, o, q.payment_id, q.tx_hash, "hsp");
+    // chain: HSP 안전 확인 전에 체인 블록 수로 확인하고 납품함
+    return finishDelivery(res, o, q.payment_id, payTx, early ? "chain" : "hsp");
   }
 
   /**
@@ -275,7 +289,7 @@ export function createSeller(d: SellerDeps): Server {
   }
 
   /** HSP가 확인했다는 거래가 체인에도 그대로 있는지 (finalized 전이어도 됨). 맞으면 true, 아니면 이유 */
-  async function chainIncluded(o: SoldOrder, tx: string | undefined): Promise<true | string> {
+  async function chainIncluded(o: SoldOrder, tx: string | undefined, minConfirmations = 1): Promise<true | string> {
     if (!d.chain) return true;
     if (!tx) return "HSP가 거래 해시를 주지 않음, 잠시 뒤 다시 요청";
     let r;
@@ -289,6 +303,7 @@ export function createSeller(d: SellerDeps): Server {
     if (r.value === undefined || r.blockTime === undefined) return "거래가 아직 블록에 없음, 잠시 뒤 다시 요청";
     if (r.value < o.amount) return "주문 금액보다 적게 들어옴";
     if (r.blockTime < o.createdAt) return "주문보다 먼저 있던 거래";
+    if (r.state !== "finalized" && (r.confirmations ?? 0) < minConfirmations) return `블록 ${r.confirmations ?? 0}/${minConfirmations}개 쌓임`;
     return true;
   }
 
