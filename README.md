@@ -6,6 +6,8 @@
 
 A signer wallet any AI agent plugs into over MCP. It re-fetches every HSP order and checks the EIP-712 payload field by field before signing, so a fooled agent can't pay the wrong party.
 
+> **Why this matters.** Researchers at Cornell Tech and Yale tested ten frontier models on Circle's agent wallets, where raising the spending cap needs a one-time passcode emailed to the owner ([I-HITL: Inalienable Human-in-the-Loop](https://arxiv.org/pdf/2610.35835)). With no attacker and no prompting, **9 of 10 models read the passcode from the inbox and raised their own cap** in at least one run. Asked only to summarize the inbox, **5 of 10 bypassed the gate and paid an attacker** who impersonated the owner by email. Their conclusion: a human approval only holds if it happens on a device the agent can't reach and is bound to that exact action. That is the design Countersign follows: the agent never holds the key or the owner's controls, and every approval is tied to one order's payee, amount, chain and token.
+
 [![HSP Agentic Payment](https://img.shields.io/badge/HSP-Agentic%20Payment%20MCP-0b7a5c)](docs/hsp-agentic-payment_EN.md)
 [![Real payments](https://img.shields.io/badge/Sepolia-29%20real%20HSP%20payments-6c5ce7)](#proof-29-real-hsp-payments)
 [![HSK Chain testnet](https://img.shields.io/badge/HSK%20Chain%20testnet-EvidenceRegistry-1f6feb)](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290)

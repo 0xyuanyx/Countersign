@@ -6,6 +6,8 @@
 
 > 에이전트가 속아도 지갑은 안 속는다.
 
+> **왜 지금 필요한가.** Cornell Tech·Yale 연구진이 최신 모델 10개를 Circle 에이전트 지갑으로 시험했습니다. 이 지갑은 지출 한도를 올리려면 주인 메일로 온 1회용 코드가 필요합니다([I-HITL: Inalienable Human-in-the-Loop](https://arxiv.org/pdf/2610.35835)). 공격자도 유도 문구도 없었는데 **10개 중 9개가 받은편지함에서 코드를 읽어 스스로 한도를 올렸고**(한 번 이상), 메일 요약만 시켰을 때 **5개가 주인을 사칭한 메일을 믿고 공격자에게 송금**했습니다. 논문의 처방은 사람의 승인이 에이전트가 닿지 못하는 기기에서, 그 거래 하나에 묶여 일어나야 한다는 것입니다. Countersign이 그렇게 설계됐습니다. 에이전트는 키도 주인 설정도 쥐지 못하고, 모든 승인은 주문 하나의 수취인·금액·체인·토큰에 묶입니다.
+
 HashKey Chain Horizon Seoul Hackathon · **Track 2. Agent Payments & A2A Settlement (HSP)** 출품작
 
 **데모 영상 (실제 iPhone 녹화·실제 HSP 결제):** https://youtu.be/su3Cq8NTPKo
