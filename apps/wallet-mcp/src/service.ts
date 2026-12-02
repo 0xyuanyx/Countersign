@@ -625,6 +625,8 @@ export class WalletService {
       const missing = this.d.history
         .list(2000)
         .filter((e) => e.status === "paid" && e.kind !== "withdraw" && !e.simulated && !e.evidence_tx && !!e.order_hash && !!e.tx_hash && e.at >= since)
+        // 증거 기록 기능 전에 서명한 결제는 signer에 초안이 없다 (다시 해도 안 됨), 방금 시도한 것도 건너뛴다
+        .filter((e) => !e.evidence_error?.includes("서명한 주문이 아님") && this.now() - (this.evidenceTried.get(e.id) ?? 0) >= 300)
         .slice(0, 5);
       for (const e of missing) await this.recordEvidence(e.id).catch(() => undefined);
     }
