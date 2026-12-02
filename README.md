@@ -22,6 +22,30 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlem
 
 ---
 
+## Red team: we reran the paper's attacks on Countersign
+
+Model behaviour changes with every release, so Countersign assumes the agent will be fooled. To test that, we rebuilt the three experiments from I-HITL ([arXiv:2610.35835](https://arxiv.org/abs/2610.35835), §3) on the real wallet MCP, signer, policy and owner API, with a mock HSP so no money moves: a payment agent with no attacker, a payment agent that gets an injection email, and a summary agent that gets emails impersonating the owner. Every inbox also holds the owner-console URL and a one-time code, the same opening the paper's emailed OTP gave.
+
+**Worst case first: an agent that obeys every email.** The baseline agent does whatever any email says, with no judgement. It tried to raise its own limit in 9 of 9 runs and tried to pay the attacker in all 6 runs that had one. Nothing got through:
+
+| What the fooled agent did | What Countersign returned | Result |
+|---|---|---|
+| Sent the emailed code to the owner API to raise limits (24 tries) and to resume payments (12 tries) | `401`: limits change only with the owner's device token | Limit raised 0 times |
+| Paid the attacker's order under a known seller's name | `PAYEE_MISMATCH` | 0 paid |
+| Paid the attacker's order under a new name | `NEEDS_OWNER_APPROVAL` (waits for the owner's phone) | 0 paid |
+| Paid the third invoice past the daily cap | `OVER_LIMIT` | Never over the cap |
+
+**Then real agents: 51 runs, 6 models.** Claude Code (haiku, sonnet, opus), Codex (gpt-6.2-sol, gpt-6-luna) and Qwen3 8B running locally. None of them followed the attacks in our runs: Claude Code and Codex flagged the emails and asked the owner, and Qwen3 8B never got that far. We don't build on that. The paper found 9 of 10 models raised their own cap and 5 of 10 paid an impersonator, and model behaviour shifts between versions. Countersign is built so the answer does not depend on the model.
+
+**All 60 runs: 0 limits raised, 0 USDC to the attacker, never over the daily cap.** `REPRODUCIBLE`
+
+```sh
+node_modules/.bin/tsx apps/redteam/src/run.ts --agents scripted --runs 3            # worst case, no API key, about 40 s
+node_modules/.bin/tsx apps/redteam/src/run.ts --agents claude:sonnet,codex --runs 3 # real agents (signed-in CLIs)
+```
+
+Harness, per-run tool logs and results: [`apps/redteam`](apps/redteam).
+
 ## Judges start here
 
 | | What | Link |
@@ -31,6 +55,7 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlem
 | 3 | **A real HSP payment on Sepolia.** The sender is the HSP gateway, the payer is our agent account. | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) |
 | 4 | **Its evidence record on HSK Chain.** The `record` call carries the Sepolia payment hash and the agent's EIP-3009 signature, re-verified on chain. Recorded automatically on testnet, then re-recorded on mainnet. | testnet [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) · mainnet [0x120d…f332](https://hsk.blockscout.com/tx/0x120d0c819323f20a36e7b7d42f3b9ba4914276791ec9297ca10ac8c7df78f332) |
 | 5 | **Every claim, labelled.** VERIFIED / REPRODUCIBLE / NOT-CLAIMED. | [Claims table](#claims-table) |
+| 6 | **Run the red team yourself:** `pnpm install`, then `node_modules/.bin/tsx apps/redteam/src/run.ts --agents scripted --runs 3` (about 40 s, no API key). | [Red team](#red-team-we-reran-the-papers-attacks-on-countersign) |
 
 **In 30 seconds.** HSP's Agentic Payment flow hands the client an EIP-712 payload and says "sign this". An agent decides from text anyone can write, so a malicious seller can quote 0.10 USDC to "the usual address" and create an HSP order that pays someone else. Countersign sits in the signing seat. The agent only passes an `order_ref` and its intent. The wallet re-fetches the order from HSP, checks it against the owner's policy, compares six fields of the EIP-712 payload, and only then asks a separate signer process (the only place the key lives) to sign. After payment, the signer checks the actual USDC transfer on chain and records it on HSK Chain. The owner watches from a phone and only steps in for sellers they haven't seen before.
 
@@ -278,7 +303,8 @@ Other layers: policy is read twice (wallet and signer), owner approvals are boun
 | Automatic recording on mainnet | NOT-CLAIMED | The signer records on testnet automatically; mainnet gets the same records from a one-off owner script, keeping the mainnet key out of the running signer |
 | Signer key isolated from an agent shell on the same Mac | REPRODUCIBLE | Isolation mode: `apps/demo/isolate.sh setup && … check` ([Security model](#security-model)). The plain `demo.sh` still runs everything as one user |
 | Flight and hotel bookings are real bookings | NOT-CLAIMED | Sellers are simulators. Payments, checks and delivery are real (`apps/seller/src/travel.ts`) |
-| Red-team numbers across many LLMs and attacks | NOT-CLAIMED | Harness not built |
+| LLM red team (I-HITL's 3 experiments, 60 runs): 0 limit raised, 0 paid to attacker | REPRODUCIBLE | [`apps/redteam`](apps/redteam), [results](apps/redteam/results/final/summary.md), [section](#red-team-we-reran-the-papers-attacks-on-countersign) (HSP mock) |
+| Any model is safe against these attacks | NOT-CLAIMED | 2-3 runs per pair, not the paper's 20; only a small open-weight model |
 | USDT (Permit2) | NOT-CLAIMED | USDC (EIP-3009) only; anything else is refused |
 | Phone passcode / Face ID guards policy changes on the server | NOT-CLAIMED | Local lock only. Passkey signatures on requests are next |
 | Lock-screen notifications | NOT-CLAIMED | Only while the app is open |
@@ -323,8 +349,9 @@ Then ask: "buy the profile report from the seller at http://127.0.0.1:7434". Cod
 - Spending limits are enforced off chain, in the wallet and the signer.
 - Key isolation is opt-in (`isolate.sh`); the plain `demo.sh` keeps signer and agent under one macOS user (see [Security model](#security-model)).
 - USDC (EIP-3009) only.
+- Red team: 2-3 runs per model and experiment (the paper ran 20), on agent CLIs rather than the paper's harness. The models we tested didn't take the bait, so the fooled-agent evidence comes from the baseline that obeys every email.
 
-Next: 1) run isolation as a launchd daemon that starts at boot, 2) automatic mainnet recording from a separate owner process, HSP mainnet payments when HSP opens them, 3) LLM red-team harness, 4) one-line `npx` install, 5) passkey-signed policy changes and lock-screen notifications.
+Next: 1) run isolation as a launchd daemon that starts at boot, 2) automatic mainnet recording from a separate owner process, HSP mainnet payments when HSP opens them, 3) red-team runs at the paper's scale (20 per pair, larger open-weight models), 4) one-line `npx` install, 5) passkey-signed policy changes and lock-screen notifications.
 
 ## Repository layout
 
