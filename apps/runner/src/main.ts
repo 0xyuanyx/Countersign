@@ -35,11 +35,24 @@ const api = (process.env.COUNTERSIGN_OWNER_API || "http://127.0.0.1:7420").repla
 const repoHome = join(fileURLToPath(new URL("../../..", import.meta.url)), ".countersign");
 const home = process.env.COUNTERSIGN_HOME || (existsSync(join(repoHome, "owner.token")) ? repoHome : undefined);
 const tokenPath = statePaths(home ? { COUNTERSIGN_HOME: home } : process.env).ownerToken;
-/** 주인 토큰은 매번 다시 읽는다 (토큰을 바꿔도 실행기를 다시 켤 필요 없게) */
+/**
+ * 실행기 토큰(COUNTERSIGN_RUNNER_TOKEN, 키 격리 모드)이 있으면 그걸 쓴다: 목록 읽기와 실행기 주소 발급만 되는 좁은 토큰.
+ * 없으면 예전처럼 주인 토큰 (같은 사용자 모드). 매번 다시 읽는다 (토큰을 바꿔도 실행기를 다시 켤 필요 없게)
+ */
+const runnerToken = process.env.COUNTERSIGN_RUNNER_TOKEN;
 const auth = () => ({
-  Authorization: `Bearer ${process.env.COUNTERSIGN_OWNER_TOKEN || readFileSync(tokenPath, "utf8").trim()}`,
+  Authorization: `Bearer ${runnerToken || process.env.COUNTERSIGN_OWNER_TOKEN || readFileSync(tokenPath, "utf8").trim()}`,
   "Content-Type": "application/json",
 });
+/** 에이전트 CLI에 넘기는 환경: 지갑 쪽 토큰·비밀값 이름은 모두 뺀다 (에이전트는 자기 MCP 주소만 받는다) */
+function agentEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/^COUNTERSIGN_|^OURYN_/.test(k)) continue;
+    env[k] = v;
+  }
+  return env;
+}
 const POLL_MS = Number(process.env.COUNTERSIGN_RUNNER_POLL_MS || 10_000);
 const TASK_TIMEOUT_MS = 15 * 60_000;
 
@@ -133,7 +146,7 @@ function runCli(w: Worker, prompt: string): Promise<number> {
       cwd: w.work,
       stdio: ["ignore", "inherit", "inherit"],
       // Claude Code의 MCP 도구 시간 제한 (실제 HSP 결제 대기)
-      env: { ...process.env, MCP_TOOL_TIMEOUT: process.env.MCP_TOOL_TIMEOUT || "120000" },
+      env: { ...agentEnv(), MCP_TOOL_TIMEOUT: process.env.MCP_TOOL_TIMEOUT || "120000" },
     });
     const timer = setTimeout(() => child.kill("SIGTERM"), TASK_TIMEOUT_MS);
     child.on("exit", (code) => (clearTimeout(timer), resolve(code ?? 1)));
