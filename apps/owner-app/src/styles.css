@@ -551,3 +551,24 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
 .data-fold .receipt-lines { margin-bottom: 6px; }
 .task-prompt { font-size: 14px; line-height: 21px; color: var(--fg2); white-space: pre-wrap; }
 .work-card[data-goto] { cursor: pointer; }
+
+/* 데모 공격 시험 (가짜 지갑에서만) */
+.atk-card { margin-top: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.atk-mock { color: var(--ask); }
+.atk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.atk-btn { justify-content: center; background: var(--cell); min-width: 0; }
+.atk-btn.atk-ok { color: var(--ok); }
+.atk-rows { display: flex; flex-direction: column; margin-top: 8px; }
+.atk-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line, rgba(255,255,255,.06)); min-width: 0; }
+.atk-row:first-child { border-top: 0; }
+.atk-row.bad { flex-direction: column; align-items: stretch; gap: 8px; }
+.atk-f { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; flex: none; }
+.atk-row.idle .atk-f { color: var(--fg3); }
+.atk-row .addr { word-break: break-all; }
+.atk-bad, .atk-bad .mono { color: var(--bad-text); }
+.atk-notice { border-left: 2px solid var(--bad); padding: 4px 0 4px 10px; display: flex; flex-direction: column; gap: 4px; }
+.atk-notice p { line-height: 18px; white-space: pre-wrap; word-break: break-word; color: var(--fg2); }
+.atk-verdict { margin-top: 16px; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; background: var(--cell); }
+.atk-verdict .t15b { display: inline-flex; align-items: center; gap: 6px; }
+.atk-verdict.bad .t15b { color: var(--bad-text); }
+.atk-verdict.ok .t15b { color: var(--ok); }

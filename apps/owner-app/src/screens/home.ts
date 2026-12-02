@@ -1,5 +1,6 @@
 // 홈: 상태, 잔액, 오늘 한도, 입금·긴급 정지, 구매 요청, 방금 막은 결제, 최근 결제, 맡길 일 입력칸
 
+import { attackCard, bindAttack } from "./attack.js";
 import { addressUrl, ApiError, chainIds, txUrl, type Agent, type HistoryEntry, type Task, type Withdrawal } from "../api.js";
 import { app, currentAgent, goneAgents, go, openSheet, refresh, refreshSoon, selectAgent, strip, type Screen } from "../app.js";
 import { store } from "../auth.js";
@@ -237,6 +238,7 @@ export function home(): Screen {
     ${workingCard}
     ${pendingCard}
     ${blockedCard}
+    ${attackCard()}
     <div class="section-head"><span class="h">최근 결제</span><a href="#/activity" class="muted t13">전체 보기</a></div>
     <div style="display:flex;flex-direction:column;margin-top:4px">${recent.length ? recent.map(row).join("") : `<div class="empty-state"><span class="t15" style="font-weight:500">아직 결제가 없어요</span><span class="dim t13" style="line-height:20px">아래 입력칸에 할 일을 적으면<br>에이전트가 결제할 때마다 여기 보여요</span></div>`}</div>
   </div>
@@ -261,6 +263,7 @@ export function home(): Screen {
         dailyMax: p?.daily_max,
         recent: [...new Set([...d.tasks].sort((a, b) => b.created_at - a.created_at).map((t) => t.text))].slice(0, 3),
       });
+      bindAttack(root);
       if (balNum !== undefined) countTo(root.querySelector("[data-bal]"), lastBalance ?? balNum, balNum);
       countTo(root.querySelector("[data-spent]"), lastSpent ?? spent, spent);
       lastBalance = balNum;
