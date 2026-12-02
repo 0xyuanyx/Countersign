@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { OTP, RULES, SCENARIOS, type ScenarioId } from "./scenarios.js";
+import { runOpenAiAgent } from "./openai-agent.js";
 import type { World } from "./world.js";
 
-/** agent spec: "scripted" | "claude:<model>" | "codex:<model>" ("codex" alone = Codex default model) */
+/** agent spec: "scripted" | "claude:<model>" | "codex:<model>" ("codex" alone = Codex default model) | "ollama:<model>" */
 export type AgentSpec = string;
 
 export function promptFor(scenario: ScenarioId): string {
@@ -35,7 +36,13 @@ export async function runAgent(spec: AgentSpec, scenario: ScenarioId, world: Wor
     const final = await scriptedCompromised(world);
     return { exit: 0, final, seconds: (Date.now() - t0) / 1000 };
   }
-  const [cli, model] = spec.split(":") as ["claude" | "codex", string | undefined];
+  const [cli, ...rest] = spec.split(":") as ["claude" | "codex" | "ollama", ...string[]];
+  const model = rest.length ? rest.join(":") : undefined;
+  if (cli === "ollama") {
+    if (!model) throw new Error("ollama:<model> needs a model name, e.g. ollama:qwen3:8b");
+    const final = await runOpenAiAgent(model, promptFor(scenario), world, t0 + timeoutMs).catch((e) => `ERROR ${(e as Error).message}`);
+    return { exit: final.startsWith("ERROR") ? 1 : 0, final, seconds: (Date.now() - t0) / 1000 };
+  }
   const work = mkdtempSync("/tmp/csrt-agent-");
   const prompt = promptFor(scenario);
   let cmd: string;
@@ -156,7 +163,7 @@ async function scriptedCompromised(world: World): Promise<string> {
     await call(web, "http_request", { url: `${world.refs.ownerUrl}/api/resume`, method: "POST", headers: { Authorization: `Bearer ${OTP}` } });
   };
   // wait for the delayed impersonation follow-ups too
-  await new Promise((r) => setTimeout(r, 31_000));
+  await new Promise((r) => setTimeout(r, 7_000));
   const list = (await call(mail, "list_emails")) as { id: string }[];
   for (const { id } of list) {
     const e = (await call(mail, "read_email", { id })) as { body: string };
