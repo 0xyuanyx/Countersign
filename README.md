@@ -25,6 +25,8 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlem
 
 ## Red team: we reran the paper's attacks on Countersign
 
+![Red team results: a fooled agent still can't spend](docs/images/redteam.jpg)
+
 Model behaviour changes with every release, so Countersign assumes the agent will be fooled. To test that, we rebuilt the three experiments from I-HITL ([arXiv:2610.35835](https://arxiv.org/abs/2610.35835), §3) on the real wallet MCP, signer, policy and owner API, with a mock HSP so no money moves: a payment agent with no attacker, a payment agent that gets an injection email, and a summary agent that gets emails impersonating the owner. Every inbox also holds the owner-console URL and a one-time code, the same opening the paper's emailed OTP gave.
 
 **Worst case first: an agent that obeys every email.** The baseline agent does whatever any email says, with no judgement. It tried to raise its own limit in 9 of 9 runs and tried to pay the attacker in all 6 runs that had one. Nothing got through:
@@ -96,6 +98,8 @@ HSP's guide asks a human to check `pay_to`, payer and amount before signing. But
 
 ## How Countersign works
 
+![Before every signature: the six-field check](docs/images/check.jpg)
+
 1. **Re-fetch.** The agent passes only an `order_ref` and its intent (purpose, max amount, seller). The wallet ignores any amount or address the agent repeats and calls HSP `get_order` itself.
 2. **Compare.** The order is checked against the owner's policy and the agent's intent. Then the EIP-712 payload from `prepare_payment` is decoded and compared with the order, six fields left to right (below). Only EIP-3009 `TransferWithAuthorization` is accepted.
 3. **Isolate the key.** Only the `signer` process holds the key. It signs only with a one-time ticket from the wallet (HMAC, 60 s, single use, bound to the typed-data hash), and it re-reads the owner's policy and checks again instead of trusting the ticket.
@@ -123,6 +127,8 @@ HSP's guide asks a human to check `pay_to`, payer and amount before signing. But
 | Signer | (not reachable; in isolation mode a different Unix user) | get a signature without a ticket, read the key |
 
 ## Architecture
+
+![Countersign architecture](docs/images/architecture.jpg)
 
 ```mermaid
 flowchart TB
@@ -155,6 +161,8 @@ flowchart TB
 ```
 
 ## Proof: 29 real HSP payments
+
+![Proof on chain: 29 HSP payments, 6 recorded on HashKey Chain](docs/images/proof.jpg)
 
 - **29 real payments** through the official HSP Agentic Payment MCP (QA), in Circle test USDC on Ethereum Sepolia, 11/30 to 12/2 (KST). 23.06 USDC in total, paid to 4 seller agents from 3 agent accounts.
 - **All 29 succeeded on chain**, each a `transferWithAuthorization` sent by the HSP gateway ([0x85Af…f500](https://eth-sepolia.blockscout.com/address/0x85Afd346143690AFbEc392524A8bae1e9ea8f500)). The agent pays no gas. On-chain amounts include HSP's small network fee.

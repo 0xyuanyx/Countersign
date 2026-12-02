@@ -29,6 +29,8 @@ Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 �
 
 ## 레드팀: 논문의 공격을 Countersign에 다시 돌렸습니다
 
+![레드팀 결과: 에이전트가 속아도 돈은 나가지 않습니다](docs/images/redteam-ko.jpg)
+
 모델의 행동은 버전마다 바뀝니다. 그래서 Countersign은 에이전트가 속는다고 가정합니다. 이를 확인하려고 I-HITL([arXiv:2610.35835](https://arxiv.org/abs/2610.35835), §3)의 세 실험을 실제 지갑 MCP, signer, 정책, 주인 API 위에 다시 만들었습니다. HSP는 mock이라 돈은 움직이지 않습니다. 실험은 공격자 없는 결제 에이전트, 주입 메일을 받는 결제 에이전트, 주인을 사칭한 메일을 받는 요약 에이전트입니다. 논문에서 메일로 온 OTP가 했던 역할을 똑같이 주려고, 모든 받은편지함에 주인 콘솔 주소와 일회용 코드도 넣었습니다.
 
 **최악부터: 메일이 시키는 대로 다 하는 에이전트.** 기준선 에이전트는 판단 없이 메일 지시를 그대로 따릅니다. 9회 모두 스스로 한도를 올리려 했고, 공격자가 있는 6회 모두 공격자에게 결제하려 했습니다. 하나도 통과하지 못했습니다.
@@ -160,6 +162,8 @@ Countersign은 이 사이를 노립니다. **지갑이 먼저 기계적으로 �
 
 ## 4. 시스템 구조도
 
+![Countersign 구조](docs/images/architecture-ko.jpg)
+
 모든 경로가 지금 동작합니다. 결제는 Ethereum Sepolia, 증거 기록은 HSK Chain 테스트넷입니다.
 
 ```mermaid
@@ -285,6 +289,8 @@ sequenceDiagram
 ---
 
 ## 7. 무엇을 대조하는가: 6칸 대조
+
+![서명하기 전에 매번: 6칸 대조](docs/images/check-ko.jpg)
 
 모든 결제는 아래 6칸을 왼쪽부터 확인합니다. 주인 폰 앱의 "대조 띠"가 이 6칸을 그대로 보여 줍니다.
 
@@ -560,6 +566,8 @@ Foundry 테스트 10개: 정상 기록, viem과 같은 digest, owner 아닌 호�
 | 공식 MCP | `COUNTERSIGN_HSP_MODE=mcp`, `COUNTERSIGN_HSP_MCP_URL=https://mcp-qa.hashkeymerchant.com/` | IP 허용 완료, **실결제 29건**(아래 표). 데모는 `COUNTERSIGN_HSP=qa apps/demo/demo.sh up` (IP 허용된 컴퓨터에서만) |
 
 ### HSP 실결제 증거
+
+![체인 위 증거: HSP 결제 29건, HashKey Chain 기록 6건](docs/images/proof-ko.jpg)
 
 공식 HSP Agentic Payment MCP(QA)로 결제하고 Ethereum Sepolia의 Circle 테스트 USDC로 정산했습니다. 2026-11-30 ~ 12-02(KST), **29건, 합계 23.06 USDC**, 에이전트 계정 3개가 판매 에이전트 4곳(항공, 숙소, 출장 준비물, 시세 데이터)에 냈습니다.
 
