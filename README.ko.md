@@ -8,7 +8,7 @@
 
 HashKey Chain Horizon Seoul Hackathon · **Track 2. Agent Payments & A2A Settlement (HSP)** 출품작
 
-**데모 영상 (2분 35초, 실제 iPhone 녹화·실제 HSP 결제):** https://youtu.be/T0trjMlYIYA
+**데모 영상 (실제 iPhone 녹화·실제 HSP 결제):** https://youtu.be/su3Cq8NTPKo
 
 Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 결제 지갑입니다. 에이전트가 "이 주문 결제해 줘"라고 하면, 지갑은 에이전트가 한 말을 믿지 않습니다. HSP에서 주문을 직접 다시 가져오고, 주인이 정해 둔 정책과 대조하고, HSP가 서명하라고 내준 EIP-712 데이터를 한 필드씩 맞춰 본 뒤에만 서명합니다. 서명 키는 에이전트가 닿지 않는 별도 프로세스에 있고, 주인은 폰 앱에서 지켜보다가 처음 보는 판매자만 승인합니다.
 
@@ -661,7 +661,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 정책 변경·정지 해제·구매 승인은 주인 토큰이 있어야 함 | VERIFIED | `apps/owner-api/src/server.test.ts`, `flow.test.ts` |
 | 구매 → 지갑 검증 → 서명 → HSP 제출 → 납품이 끝에서 끝까지 동작 | REPRODUCIBLE | `apps/wallet-mcp/src/e2e.test.ts`, `apps/demo/demo.sh` (HSP mock) |
 | 악성 판매자 4종을 각각의 거부 코드로 막음 | REPRODUCIBLE | `apps/demo/src/scripted-buyer.ts` (HSP mock) |
-| 실제 LLM(Claude Code)이 지갑으로 결제하고, 인젝션 판매자는 지갑이 막음 | REPRODUCIBLE | 2026-11-24 각 1회 확인(HSP mock). 실제 HSP로 돌린 장면은 [데모 영상](https://youtu.be/T0trjMlYIYA) |
+| 실제 LLM(Claude Code)이 지갑으로 결제하고, 인젝션 판매자는 지갑이 막음 | REPRODUCIBLE | 2026-11-24 각 1회 확인(HSP mock). 실제 HSP로 돌린 장면은 [데모 영상](https://youtu.be/su3Cq8NTPKo) |
 | HSP 공식 Agentic Payment MCP로 실결제 29건 (23.06 USDC) | VERIFIED | [HSP 실결제 증거](#hsp-실결제-증거)의 Sepolia tx 29건 |
 | 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 11/30 2건 `PAYEE_MISMATCH`, 서명·송금 없음 |
 | 결제 후 signer가 HSK Chain 테스트넷 `EvidenceRegistry`에 증거를 자동 기록 | VERIFIED | 12/2부터 6건, [HSK 기록 tx](#hsk-chain에-기록된-실결제). 12/2 전 결제 23건은 기록 없음 |

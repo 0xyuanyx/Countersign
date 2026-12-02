@@ -16,7 +16,7 @@ A signer wallet any AI agent plugs into over MCP. It re-fetches every HSP order 
 
 HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlement (HSP)** · solo entry
 
-[![Countersign demo video](docs/images/countersign-hero.png)](https://youtu.be/T0trjMlYIYA)
+[![Countersign demo video](docs/images/countersign-hero.png)](https://youtu.be/su3Cq8NTPKo)
 
 ---
 
@@ -24,7 +24,7 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlem
 
 | | What | Link |
 |---|---|---|
-| 1 | **Demo video** (2:35, real HSP, recorded on an iPhone). A Hong Kong trip is paid to flight and hotel agents, a business-class seat over the limit is refused (`OVER_LIMIT`), a seller impersonating a known one is refused (`PAYEE_MISMATCH`), and payments are recorded on HSK Chain. | https://youtu.be/T0trjMlYIYA |
+| 1 | **Demo video** (real HSP, recorded on an iPhone). A Hong Kong trip is paid to flight and hotel agents, a business-class seat over the limit is refused (`OVER_LIMIT`), a seller impersonating a known one is refused (`PAYEE_MISMATCH`), and payments are recorded on HSK Chain. | https://youtu.be/su3Cq8NTPKo |
 | 2 | **Owner app, no install.** Open it and tap "설치 없이 데모 바로 보기" (demo with sample payments). Try the attack cards on the home screen. | https://countersign.0xyuanyx.com |
 | 3 | **A real HSP payment on Sepolia.** The sender is the HSP gateway, the payer is our agent account. | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) |
 | 4 | **Its evidence record on HSK Chain.** The `record` call carries the Sepolia payment hash and the agent's EIP-3009 signature, re-verified on chain. Recorded automatically on testnet, then re-recorded on mainnet. | testnet [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) · mainnet [0x120d…f332](https://hsk.blockscout.com/tx/0x120d0c819323f20a36e7b7d42f3b9ba4914276791ec9297ca10ac8c7df78f332) |
@@ -241,7 +241,7 @@ Other layers: policy is read twice (wallet and signer), owner approvals are boun
 | Market-data agent delivers real public quotes | VERIFIED | Yahoo Finance (may be delayed), source and time stated (`apps/seller/src/market.ts`) |
 | End to end: buy → wallet checks → sign → HSP submit → delivery | REPRODUCIBLE | `apps/wallet-mcp/src/e2e.test.ts`, `apps/demo/demo.sh` (HSP mock) |
 | 4 malicious seller modes refused with their codes | REPRODUCIBLE | `apps/demo/src/scripted-buyer.ts` (HSP mock) |
-| A real LLM (Claude Code) pays through the wallet; the injection seller is refused | REPRODUCIBLE | Checked once each on 11/24 (HSP mock). The live-HSP run is in the [demo video](https://youtu.be/T0trjMlYIYA) |
+| A real LLM (Claude Code) pays through the wallet; the injection seller is refused | REPRODUCIBLE | Checked once each on 11/24 (HSP mock). The live-HSP run is in the [demo video](https://youtu.be/su3Cq8NTPKo) |
 | `EvidenceRegistry` deployed and source-verified on HSK Chain mainnet (177), with the 6 evidence records re-recorded there | VERIFIED | [Contract](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097), [table](#recorded-on-hsk-chain). Each `record` re-verifies the agent's EIP-3009 signature on mainnet |
 | Payments on mainnet or in real money | NOT-CLAIMED | Payments use HSP QA and test USDC. HSP QA `get_chain_config` (12/3) lists testnets only |
 | Automatic recording on mainnet | NOT-CLAIMED | The signer records on testnet automatically; mainnet gets the same records from a one-off owner script, keeping the mainnet key out of the running signer |
