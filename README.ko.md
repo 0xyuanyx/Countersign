@@ -2,6 +2,8 @@
 
 [English](README.md) · **한국어**
 
+[![Countersign 데모 영상](docs/images/countersign-hero-ko.png)](https://youtu.be/su3Cq8NTPKo)
+
 **HSP 에이전트 결제를 서명 직전에 다시 맞춰 보는 에이전트 전용 지갑**
 
 > 에이전트가 속아도 지갑은 안 속는다.
