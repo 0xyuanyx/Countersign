@@ -15,6 +15,7 @@ import {
 } from "@countersign/wallet-core";
 import type { Address, Hex, LocalAccount } from "viem";
 import { z } from "zod";
+import type { EvidenceDrafts, EvidenceResult } from "./evidence.js";
 
 /**
  * 서명 프로세스의 핵심 (PROJECT.md §5, 차별점 D3).
@@ -40,6 +41,14 @@ export const SignerRequestSchema = z.discriminatedUnion("op", [
       requestId: z.string().regex(/^[a-z0-9_-]{8,64}$/).optional(),
     })
     .strict(),
+  // 확정된 결제의 증거 기록: 기록 내용은 signer 자기 초안(서명한 승인)에서 나온다. 요청은 주문 해시와 결제 거래 해시만
+  z
+    .object({
+      op: z.literal("record_evidence"),
+      orderHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+      payTxHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    })
+    .strict(),
 ]);
 export type SignerRequest = z.infer<typeof SignerRequestSchema>;
 
@@ -61,6 +70,7 @@ export type SignerResponse =
   | { ok: true; op: "address"; address: Address; account_index: number }
   | { ok: true; op: "sign_payment"; signature: Hex; typedDataHash: Hex }
   | WithdrawResult
+  | EvidenceResult
   | Rejection;
 
 /** 에이전트 하나의 서명 재료 */
@@ -92,6 +102,11 @@ export interface SignerDeps {
     checkOwnerToken: (token: string) => boolean;
     run: (agent: SignerAgent, amount: bigint | undefined, requestId: string, agentId: string) => Promise<WithdrawResult | Rejection>;
   };
+  /** 증거 기록. drafts가 있으면 서명할 때마다 초안을 남기고, record가 있으면 record_evidence를 처리한다 */
+  evidence?: {
+    drafts: EvidenceDrafts;
+    record?: (orderHash: Hex, payTxHash: Hex) => Promise<EvidenceResult | Rejection>;
+  };
 }
 
 export interface Signer {
@@ -112,6 +127,7 @@ export function createSigner(deps: SignerDeps): Signer {
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
   const usedTickets = new Set<string>();
   let busy: Promise<unknown> = Promise.resolve();
+  let evidenceBusy: Promise<unknown> = Promise.resolve();
 
   function agentFor(id: string | undefined): SignerAgent | Rejection {
     if (!id || id === "local") return defaultAgent;
@@ -171,6 +187,11 @@ export function createSigner(deps: SignerDeps): Signer {
     const self = await checkSignature(v.td, signature, agent.account.address);
     if (!self.ok) return self;
     agent.ledger.record(ticket.order.orderRef, v.charged, t);
+    try {
+      deps.evidence?.drafts.saveSigned({ orderHash: v.orderHash, agentId: agentId ?? "local", typedDataHash: v.typedDataHash, signature, td: v.td, policy });
+    } catch {
+      // 증거 초안을 못 남겨도 결제 서명은 돌려준다 (증거 기록만 빠진다)
+    }
     return { ok: true, op: "sign_payment", signature, typedDataHash: v.typedDataHash };
   }
 
@@ -215,6 +236,17 @@ export function createSigner(deps: SignerDeps): Signer {
         return { ok: true, op: "address", address: a.account.address, account_index: a.accountIndex };
       }
       if (req.op === "sign_payment") return serial(() => signPayment(req.agent, req.ticket, req.typedData));
+      if (req.op === "record_evidence") {
+        const record = deps.evidence?.record;
+        if (!record) return reject("EVIDENCE_FAILED", "evidence", "이 signer는 증거 기록이 꺼져 있음");
+        // 증거 거래는 한 번에 하나씩 (주인 계정 nonce), 결제 서명 줄과는 따로
+        const run = evidenceBusy.then(() => record(req.orderHash as Hex, req.payTxHash as Hex));
+        evidenceBusy = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      }
       // 출금은 결제 서명 줄과 따로 (영수증을 기다리는 동안 결제를 막지 않게). 같은 에이전트 동시 출금은 withdraw.run이 막는다
       return withdraw(req.agent, req.amount, req.ownerToken, req.requestId);
     },

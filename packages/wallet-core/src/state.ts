@@ -145,6 +145,13 @@ export const HistoryEntrySchema = z.object({
   hsp_status: z.string().optional(),
   /** paid의 근거. 없으면 HSP payment-finalized, "chain"이면 HSP 확정 응답 없이 체인 finalized 블록에서 거래·수취인·금액을 직접 확인함 */
   finality: z.enum(["hsp", "chain"]).optional(),
+  /** true면 지갑이 체인의 USDC Transfer(보낸 계정·수취인·토큰·서명 금액)와 finalized 블록을 직접 대조함 (HSP 응답만 믿지 않음) */
+  chain_verified: z.boolean().optional(),
+  /** 증거 레지스트리(EvidenceRegistry) 기록 거래·체인·탐색기 링크. 기록 실패 이유는 evidence_error */
+  evidence_tx: z.string().optional(),
+  evidence_chain_id: z.number().int().optional(),
+  evidence_url: z.string().optional(),
+  evidence_error: z.string().max(300).optional(),
   tx_hash: z.string().optional(),
   order_hash: z.string().optional(),
   typed_data_hash: z.string().optional(),

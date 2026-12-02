@@ -38,6 +38,11 @@ export class SignerClient {
     );
   }
 
+  /** 확정된 결제를 증거 레지스트리에 기록 (signer가 자기 초안·체인으로 다시 대조) */
+  recordEvidence(orderHash: string, payTxHash: string): Promise<SignerResponse> {
+    return this.request({ op: "record_evidence", orderHash, payTxHash }, 200_000);
+  }
+
   private who() {
     return this.agent ? { agent: this.agent } : {};
   }

@@ -48,6 +48,8 @@ import { z } from "zod";
 export interface SignerPort {
   address(): Promise<SignerResponse>;
   signPayment(ticket: Ticket, typedData: unknown): Promise<SignerResponse>;
+  /** 확정된 결제를 증거 레지스트리에 기록 (signer가 자기가 서명한 승인과 체인 거래를 다시 대조한 뒤 주인 계정으로 보낸다) */
+  recordEvidence?(orderHash: Hex, payTxHash: Hex): Promise<SignerResponse>;
 }
 
 export interface BalanceReader {
@@ -354,7 +356,7 @@ export class WalletService {
   }
 
   /** HSP 조회 결과로 내역·맡긴 일을 정리한다 (처음 결제와 check_payment 둘 다) */
-  private settle(p: PendingPayment, q: QueryResult, subTx?: string): PayResult {
+  private async settle(p: PendingPayment, q: QueryResult, subTx?: string): Promise<PayResult> {
     const txHash = q.tx_hash ?? subTx;
     const common = {
       id: p.id,
@@ -375,10 +377,25 @@ export class WalletService {
       this.d.history.append({ ...common, status: "failed", code: r.code, step: r.step, reason: r.reason, next_action });
       return { ...r, next_action };
     }
-    const finalized = q.status === "payment-finalized";
+    let finalized = q.status === "payment-finalized";
     // payment-safe: 안전 확인 블록 수까지 들어감 (판매자는 이때 납품해도 된다). 내역은 최종 확정(finalized) 때 paid
-    const safe = q.status === "payment-safe";
-    this.d.history.append({ ...common, status: finalized ? "paid" : "confirming" });
+    let safe = q.status === "payment-safe";
+    // HSP가 확정이라고 해도 그대로 믿지 않는다: 체인의 USDC Transfer(보낸 계정·수취인·토큰·금액)와 finalized 블록을 직접 대조한다
+    let chainNote: { code: string; reason: string } | undefined;
+    if (finalized && this.chainChecks) {
+      const c = await this.chainCheck({ ...common, from: p.agent });
+      if (!c.ok) {
+        finalized = false;
+        // 거래는 체인에 들어갔는데 finalized 전이면 안전 확인과 같다 (납품 요청 가능). 거래가 안 맞으면 확인 중으로 두고 알린다
+        safe = c.included;
+        chainNote = { code: "CHAIN_UNVERIFIED", reason: `HSP는 확정이라고 했지만 체인 대조가 아직 안 됨: ${c.reason}` };
+      }
+    }
+    this.d.history.append({ ...common, status: finalized ? "paid" : "confirming", ...(finalized && this.chainChecks && { chain_verified: true }), ...chainNote });
+    if (finalized) void this.recordEvidence(p.id);
+    if (chainNote && !safe) {
+      return reject("PAYMENT_UNCONFIRMED", "chain", chainNote.reason);
+    }
     // 진행 중인 일만 paid로 (나중에 확정된 결제가 주인이 멈추거나 취소한 일, 이미 끝난 일을 되살리지 않게)
     if (finalized && p.base.task_id) {
       const t = this.d.tasks?.get(p.base.task_id);
@@ -477,19 +494,13 @@ export class WalletService {
    * finality: "chain"을 적는다 (HSP 확정이라고 말하지 않는다). 거래·수취인·토큰·금액이 기록과 맞을 때만 paid.
    */
   private async chainFinalized(entry: HistoryEntry, _c: Caller): Promise<PaySuccess | undefined> {
-    if (this.d.hspMode === "mock" || !this.d.chain || !entry.tx_hash || !entry.from || !entry.pay_to || !entry.chain_id || !entry.amount) return undefined;
-    const token = this.pol().tokens.get(entry.chain_id);
-    if (!token) return undefined;
-    let r: Awaited<ReturnType<ChainTransferReader["transferFinality"]>>;
-    try {
-      r = await this.d.chain.transferFinality(entry.chain_id, entry.tx_hash as Hex, token, entry.pay_to as Address, entry.from as Address);
-    } catch {
-      return undefined;
-    }
-    if (r.state !== "finalized" || r.value < parseAmount(entry.amount)) return undefined;
+    if (!this.chainChecks) return undefined;
+    const c = await this.chainCheck(entry);
+    if (!c.ok) return undefined;
     const events = [...(entry.events ?? []), { stage: "chain-finalized", at: this.now() }];
     const { at: _at, status: _st, code: _code, reason: _reason, next_action: _next, step: _step, ...rest } = entry;
-    this.d.history.append({ ...rest, at: this.now(), status: "paid", finality: "chain", events });
+    this.d.history.append({ ...rest, at: this.now(), status: "paid", finality: "chain", chain_verified: true, events });
+    void this.recordEvidence(entry.id);
     if (entry.task_id) {
       const t = this.d.tasks?.get(entry.task_id);
       if (t && (t.status === "open" || t.status === "working")) this.d.tasks!.update(t.id, { status: "paid" }, this.now());
@@ -500,14 +511,84 @@ export class WalletService {
       payment_id: entry.payment_id!,
       hsp_status: (entry.hsp_status ?? "payment-safe") as QueryResult["status"],
       tx_hash: entry.tx_hash,
-      amount: entry.amount,
+      amount: entry.amount!,
       token: "USDC",
-      pay_to: entry.pay_to,
+      pay_to: entry.pay_to!,
       seller: entry.seller ?? "",
-      chain_id: entry.chain_id,
+      chain_id: entry.chain_id!,
       evidence: { order_hash: (entry.order_hash ?? "0x") as Hex, typed_data_hash: (entry.typed_data_hash ?? "0x") as Hex },
       next_action: "체인에서 최종 확정됐다 (HSP 확정 응답은 오지 않음). 판매자에게 order_ref와 payment_id를 보내 납품을 요청한다",
     };
+  }
+
+  /** 실제 HSP 모드이고 체인 조회기가 있으면 결제를 체인과 대조한다 (mock의 tx_hash는 가짜라 보지 않는다) */
+  private get chainChecks(): boolean {
+    return this.d.hspMode !== "mock" && !!this.d.chain;
+  }
+
+  /**
+   * 결제 기록 ↔ 체인 대조. 이 체인 USDC(정책의 토큰)의 Transfer가 보낸 계정(from) → 수취인(pay_to)이고,
+   * 금액이 실제로 서명한 금액(상품 가격 + 네트워크 수수료)과 정확히 같고, 거래가 성공해 finalized 블록 안에 있어야 ok.
+   * included: finalized 전이지만 거래 내용은 맞음 (안전 확인 단계와 같다)
+   */
+  private async chainCheck(e: Pick<HistoryEntry, "chain_id" | "tx_hash" | "pay_to" | "from" | "amount" | "network_fee">): Promise<{ ok: true } | { ok: false; included: boolean; reason: string }> {
+    const no = (reason: string, included = false) => ({ ok: false as const, included, reason });
+    if (!this.d.chain) return no("체인 조회기 없음");
+    if (!e.tx_hash || !e.from || !e.pay_to || !e.chain_id || !e.amount) return no("거래 해시·주소·금액 기록이 없음");
+    const token = this.pol().tokens.get(e.chain_id);
+    if (!token) return no("정책에 이 체인 토큰이 없음");
+    const expected = parseAmount(e.amount) + (e.network_fee ? parseAmount(e.network_fee) : 0n);
+    let r: Awaited<ReturnType<ChainTransferReader["transferFinality"]>>;
+    try {
+      r = await this.d.chain.transferFinality(e.chain_id, e.tx_hash as Hex, token, e.pay_to as Address, e.from as Address);
+    } catch {
+      return no("체인 조회 실패");
+    }
+    if (r.state === "reverted") return no("체인에서 실패한 거래");
+    if (r.state === "no_transfer") return no("그 거래에 이 계정 → 수취인 USDC Transfer가 없음");
+    if (r.value !== undefined && r.value !== expected) return no(`체인 금액 ${r.value}이 서명 금액 ${expected}과 다름`);
+    if (r.state === "not_final") return no("거래는 들어갔지만 아직 finalized 블록 전", r.value === expected);
+    return { ok: true };
+  }
+
+  /** 증거 기록을 다시 시도하지 않을 간격 (실패한 기록, 초) */
+  private readonly evidenceTried = new Map<string, number>();
+
+  /**
+   * 확정(paid)된 결제를 HSK 테스트넷 EvidenceRegistry에 기록한다. 기다리지 않는다 (에이전트 응답을 막지 않음).
+   * signer가 자기가 서명한 승인과 체인 거래를 다시 대조한 뒤에만 보낸다. 이미 기록됐으면 그 거래를 돌려받는다.
+   */
+  async recordEvidence(historyId: string): Promise<void> {
+    if (!this.chainChecks || !this.d.signer.recordEvidence) return;
+    const find = () => this.d.history.list(2000).find((x) => x.id === historyId);
+    const e = find();
+    if (!e || e.status !== "paid" || e.evidence_tx || !e.order_hash || !e.tx_hash || e.simulated) return;
+    const t = this.now();
+    const last = this.evidenceTried.get(historyId);
+    if (last !== undefined && t - last < 300) return;
+    this.evidenceTried.set(historyId, t);
+    let r: SignerResponse;
+    try {
+      r = await this.d.signer.recordEvidence(e.order_hash as Hex, e.tx_hash as Hex);
+    } catch {
+      return;
+    }
+    const now = find();
+    if (!now) return;
+    if (!r.ok || r.op !== "record_evidence") {
+      const why = !r.ok ? r.reason : "signer가 증거 기록 결과를 주지 않음";
+      if (now.evidence_error !== why) this.d.history.append({ ...now, evidence_error: why.slice(0, 300) });
+      return;
+    }
+    if (r.status !== "done") return; // 보냈는데 영수증 전: 다음 확인 때 같은 거래를 다시 확인한다
+    const { evidence_error: _drop, ...rest } = now;
+    this.d.history.append({
+      ...rest,
+      evidence_tx: r.tx_hash,
+      evidence_chain_id: r.chain_id,
+      ...(explorerUrl(r.chain_id, "tx", r.tx_hash) && { evidence_url: explorerUrl(r.chain_id, "tx", r.tx_hash) }),
+    });
+    this.evidenceTried.delete(historyId);
   }
 
   /**
@@ -537,6 +618,15 @@ export class WalletService {
     for (const e of confirming) {
       const r = await this.checkPayment(e.order_ref, { name: e.agent ?? "local", ...(e.agent_id && { id: e.agent_id }) }).catch(() => undefined);
       if (r) n++;
+    }
+    // 확정됐는데 증거 기록이 아직 없는 결제 (signer가 꺼져 있었거나 HSK 테스트넷 거래가 늦은 경우): 최근 이틀 것만, 한 번에 5건
+    if (this.chainChecks) {
+      const since = this.now() - 2 * 86_400;
+      const missing = this.d.history
+        .list(2000)
+        .filter((e) => e.status === "paid" && e.kind !== "withdraw" && !e.simulated && !e.evidence_tx && !!e.order_hash && !!e.tx_hash && e.at >= since)
+        .slice(0, 5);
+      for (const e of missing) await this.recordEvidence(e.id).catch(() => undefined);
     }
     return n;
   }

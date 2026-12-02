@@ -20,6 +20,7 @@ import { listen } from "./server.js";
 import { createSigner } from "./signer.js";
 import { makeWithdraw } from "./withdraw.js";
 import { registryAgents } from "./agents.js";
+import { EvidenceDrafts, makeRecordEvidence, rpcRegistry } from "./evidence.js";
 
 /**
  * signer 실행: COUNTERSIGN_POLICY=정책.json pnpm --filter @countersign/signer start
@@ -55,6 +56,20 @@ async function main() {
   const approvals = new ApprovalStore(paths.approvals);
   const tasks = new TaskStore(paths.tasks);
   const history = new HistoryStore(paths.history);
+  // 증거 기록: COUNTERSIGN_EVIDENCE_REGISTRY(레지스트리 주소)가 있을 때만 켠다. 체인은 COUNTERSIGN_EVIDENCE_CHAIN_ID(기본 HSK 테스트넷 133)
+  const drafts = new EvidenceDrafts(join(paths.dir, "evidence"));
+  const registryAddress = process.env.COUNTERSIGN_EVIDENCE_REGISTRY;
+  const evidenceChainId = Number(process.env.COUNTERSIGN_EVIDENCE_CHAIN_ID || 133);
+  if (evidenceChainId === 177) throw new Error("증거 기록을 메인넷(177)으로 보내지 않는다: 테스트넷에서만");
+  const record =
+    registryAddress && /^0x[0-9a-fA-F]{40}$/.test(registryAddress)
+      ? makeRecordEvidence({
+          drafts,
+          registry: rpcRegistry(owner, registryAddress as `0x${string}`, evidenceChainId),
+          registryAddress: registryAddress as `0x${string}`,
+          chainId: evidenceChainId,
+        })
+      : undefined;
   const signer = createSigner({
     account,
     policy: () => policyFile.get(),
@@ -69,6 +84,7 @@ async function main() {
       run: makeWithdraw(owner, { dir: join(paths.dir, "withdrawals") }),
     },
     pause: () => readPause(paths.pause),
+    evidence: { drafts, ...(record && { record }) },
     extras: (orderRef, intent, agentId) => ({
       approval: approvals.approvalFor(orderRef, agentId),
       task: (() => {
@@ -81,6 +97,7 @@ async function main() {
   // 주소와 소켓 경로만 출력한다 (공개값)
   console.log(`countersign-signer: 첫 에이전트 계정 #1 ${account.address}, 주인 #0 ${owner.address}`);
   console.log(`countersign-signer: ${socketPath} 에서 대기`);
+  console.log(`countersign-signer: 증거 기록 ${record ? `켬 (체인 ${evidenceChainId}, ${registryAddress})` : "꺼짐"}`);
   const stop = () => server.close(() => process.exit(0));
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);

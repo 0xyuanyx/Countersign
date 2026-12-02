@@ -48,7 +48,10 @@ async function start(chainResult: (tx: string) => TransferFinality, withChain = 
     const raw = await hsp.getOrder(o.order_ref);
     return { order_ref: o.order_ref as string, payment_id: raw.payment_request_id! };
   };
-  return { post, order, calls };
+  const setQuery = (fn: MockHsp["queryPayment"]) => {
+    hsp.queryPayment = fn;
+  };
+  return { post, order, calls, setQuery };
 }
 
 const ok = (over: Partial<Extract<TransferFinality, { state: "finalized" }>> = {}): TransferFinality => ({
@@ -140,5 +143,26 @@ describe("취급 범위 밖 조건은 주문 전에 거절 (HSP 주문도 수수
     const book = await post({ sku: "fl-HK701-20261214-20261215" });
     expect(book.json).toMatchObject({ price: "4.2" });
     expect(created).toBe(2);
+  });
+});
+
+describe("판매 서버: HSP가 안전 확인이라고 해도 체인 거래와 대조한 뒤 납품", () => {
+  async function safeSeller(res: TransferFinality, txHash: string | undefined = TX1) {
+    const s = await start(() => res);
+    const o = await s.order();
+    return { s, o, txHash };
+  }
+  it.each([
+    ["거래에 이 판매자 주소 USDC가 없음", { state: "no_transfer" } as TransferFinality, 402, "체인 대조 실패"],
+    ["실패한 거래", { state: "reverted" } as TransferFinality, 402, "실패한 거래"],
+    ["금액 모자람", { state: "not_final", value: 99_999n, from: PAYER, blockTime: NOW + 5 } as TransferFinality, 402, "적게"],
+    ["finalized 전이어도 거래가 맞으면 납품", { state: "not_final", value: 100_000n, from: PAYER, blockTime: NOW + 5 } as TransferFinality, 200, ""],
+  ])("%s", async (_l, res, code, msg) => {
+    const { s, o } = await safeSeller(res);
+    s.setQuery(async () => ({ status: "payment-safe", order_ref: o.order_ref, payment_id: o.payment_id, tx_hash: TX1 }));
+    const d = await s.post("/deliver", o);
+    expect(d.status, JSON.stringify(d.json)).toBe(code);
+    if (msg) expect(d.json.error).toContain(msg);
+    else expect(d.json).toMatchObject({ verified_by: "hsp", tx_hash: TX1 });
   });
 });

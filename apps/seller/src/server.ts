@@ -233,6 +233,14 @@ export function createSeller(d: SellerDeps): Server {
       if (usedTx.has(q.tx_hash.toLowerCase()) && o.txHash?.toLowerCase() !== q.tx_hash.toLowerCase()) {
         return send(res, 402, { ok: false, error: "이 거래는 이미 다른 주문의 납품에 쓰였음" });
       }
+    }
+    // HSP 조회만 믿지 않는다: 실제 모드면 HSP가 알려 준 거래를 체인에서 직접 대조한다
+    // (성공한 거래 · 이 체인 USDC가 이 주문의 받는 주소로 · 주문 금액 이상 · 주문 뒤의 거래. 안전 확인 단계라 finalized는 요구하지 않는다)
+    if (d.chain) {
+      const why = await chainIncluded(o, q.tx_hash);
+      if (why !== true) return send(res, 402, { ok: false, error: `체인 대조 실패: ${why}` });
+    }
+    if (q.tx_hash) {
       o.txHash = q.tx_hash;
       usedTx.add(q.tx_hash.toLowerCase());
     }
@@ -263,6 +271,24 @@ export function createSeller(d: SellerDeps): Server {
     if (r.blockTime < o.createdAt) return "주문보다 먼저 있던 거래";
     o.txHash = tx;
     usedTx.add(tx.toLowerCase());
+    return true;
+  }
+
+  /** HSP가 확인했다는 거래가 체인에도 그대로 있는지 (finalized 전이어도 됨). 맞으면 true, 아니면 이유 */
+  async function chainIncluded(o: SoldOrder, tx: string | undefined): Promise<true | string> {
+    if (!d.chain) return true;
+    if (!tx) return "HSP가 거래 해시를 주지 않음, 잠시 뒤 다시 요청";
+    let r;
+    try {
+      r = await d.chain.transferFinality(d.chainId, tx as Hex, d.token, o.payTo);
+    } catch {
+      return "체인 조회 실패, 잠시 뒤 다시 요청";
+    }
+    if (r.state === "reverted") return "실패한 거래";
+    if (r.state === "no_transfer") return "이 판매자 받는 주소로 간 USDC가 없음";
+    if (r.value === undefined || r.blockTime === undefined) return "거래가 아직 블록에 없음, 잠시 뒤 다시 요청";
+    if (r.value < o.amount) return "주문 금액보다 적게 들어옴";
+    if (r.blockTime < o.createdAt) return "주문보다 먼저 있던 거래";
     return true;
   }
 

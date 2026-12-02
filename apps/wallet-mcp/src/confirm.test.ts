@@ -13,7 +13,7 @@ import { WalletService, type SignerPort } from "./service.js";
 const USDC = KNOWN_USDC[133]!;
 const intent = { purpose: "p", max_amount: "0.10", seller: "profile-seller" };
 
-function setup(hsp: MockHsp, balance = 100_000_000n, opts: { hspMode?: "mock" | "mcp"; chain?: ChainTransferReader } = {}) {
+function setup(hsp: MockHsp, balance = 100_000_000n, opts: { hspMode?: "mock" | "mcp"; chain?: ChainTransferReader; evidence?: SignerPort["recordEvidence"] } = {}) {
   const secret = randomBytes(32);
   const dir = mkdtempSync(join(tmpdir(), "cs-confirm-"));
   const tasks = new TaskStore(join(dir, "tasks"));
@@ -23,7 +23,7 @@ function setup(hsp: MockHsp, balance = 100_000_000n, opts: { hspMode?: "mock" | 
     ticketSecret: secret,
     extras: (_o, i, agentId) => ({ task: tasks.extraFor((i as { task_id?: string }).task_id, agentId) }),
   });
-  const port: SignerPort = { address: () => signer.handle({ op: "address" }), signPayment: (t, td) => signer.handle({ op: "sign_payment", ticket: t, typedData: td }) };
+  const port: SignerPort = { address: () => signer.handle({ op: "address" }), signPayment: (t, td) => signer.handle({ op: "sign_payment", ticket: t, typedData: td }), ...(opts.evidence && { recordEvidence: opts.evidence }) };
   const history = new HistoryStore(join(dir, "h.jsonl"));
   const w = new WalletService({
     hsp,
@@ -178,5 +178,63 @@ describe("HSP 확정이 오지 않을 때 체인 finalized로 확인", () => {
     const { r, calls } = await safeThenHspError({ state: "finalized", value: 100_000n, from: agent.address, blockTime: 1 }, "mock");
     expect(r).toMatchObject({ ok: false, code: "PAYMENT_UNCONFIRMED" });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("HSP가 확정이라고 해도 체인과 대조한 뒤에만 paid, 그 뒤 증거 기록", () => {
+  type R = Awaited<ReturnType<ChainTransferReader["transferFinality"]>>;
+  async function hspFinalized(chainResult: R, evidence?: SignerPort["recordEvidence"]) {
+    const hsp = new MockHsp({ chainId: 133, token: USDC });
+    const calls: unknown[][] = [];
+    const chain: ChainTransferReader = { transferFinality: async (...a) => (calls.push(a), chainResult) };
+    const s = setup(hsp, 100_000_000n, { hspMode: "mcp", chain, ...(evidence && { evidence }) });
+    const o = await hsp.createOrder({ pay_to: SELLER, amount: "100000", chain_id: 133, token: USDC });
+    await s.w.payOrder({ order_ref: o.order_ref, intent });
+    await s.w.checkPayment(o.order_ref); // payment-safe
+    const r = await s.w.checkPayment(o.order_ref); // HSP payment-finalized
+    return { ...s, r, calls, o };
+  }
+  const good: R = { state: "finalized", value: 100_000n, from: agent.address, blockTime: 1, nonces: [] };
+
+  it("체인 Transfer가 맞으면 paid + chain_verified, 증거 기록 거래를 내역에 붙인다", async () => {
+    const asked: unknown[][] = [];
+    const evidence: SignerPort["recordEvidence"] = async (...a) => (asked.push(a), { ok: true, op: "record_evidence", status: "done", tx_hash: `0x${"ab".repeat(32)}`, chain_id: 133, registry: SELLER });
+    const { r, history } = await hspFinalized(good, evidence);
+    // 안전 확인 단계에서 체인이 이미 finalized면 그때 paid가 된다 (어느 쪽이든 체인 대조를 거친다)
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
+    await new Promise((res) => setTimeout(res, 10));
+    const e = history.list(1)[0]!;
+    expect(e).toMatchObject({ status: "paid", chain_verified: true, evidence_tx: `0x${"ab".repeat(32)}`, evidence_chain_id: 133 });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]![0]).toBe(e.order_hash);
+    expect(asked[0]![1]).toBe(e.tx_hash);
+  });
+
+  it.each([
+    ["거래에 이 수취인 Transfer가 없음", { state: "no_transfer" } as R],
+    ["거래 실패", { state: "reverted" } as R],
+    ["금액이 서명 금액과 다름", { ...good, value: 100_001n } as R],
+  ])("%s → HSP 확정이어도 paid가 아니고 증거도 남기지 않는다", async (_l, res) => {
+    const asked: unknown[] = [];
+    const { r, history } = await hspFinalized(res, async (...a) => (asked.push(a), { ok: false, code: "EVIDENCE_FAILED", step: "evidence", reason: "x", next_action: "x" }));
+    expect(r).toMatchObject({ ok: false, code: "PAYMENT_UNCONFIRMED", step: "chain" });
+    expect(history.list(1)[0]).toMatchObject({ status: "confirming", code: "CHAIN_UNVERIFIED" });
+    expect(asked).toHaveLength(0);
+  });
+
+  it("거래는 맞는데 finalized 전 → 확인 중(안전 확인과 같음), 납품 요청은 가능", async () => {
+    const { r, history } = await hspFinalized({ state: "not_final", value: 100_000n, from: agent.address, blockTime: 1 });
+    expect(r).toMatchObject({ ok: true, hsp_status: "payment-finalized" });
+    expect((r as { next_action: string }).next_action).toContain("납품을 요청한다");
+    expect(history.list(1)[0]).toMatchObject({ status: "confirming", code: "CHAIN_UNVERIFIED" });
+  });
+
+  it("증거 기록이 실패하면 이유만 적고 결제는 paid 그대로, reconcile이 다시 시도한다", async () => {
+    let n = 0;
+    const { history, w } = await hspFinalized(good, async () => (n++, { ok: false, code: "EVIDENCE_FAILED", step: "evidence", reason: "가스 부족", next_action: "x" }));
+    await new Promise((res) => setTimeout(res, 10));
+    expect(history.list(1)[0]).toMatchObject({ status: "paid", evidence_error: "가스 부족" });
+    await w.reconcile(); // 5분 안에는 다시 보내지 않는다
+    expect(n).toBe(1);
   });
 });

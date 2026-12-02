@@ -20,7 +20,10 @@ export COUNTERSIGN_POLICY="${COUNTERSIGN_POLICY:-$default_policy}"
 # COUNTERSIGN_HSP=qa 면 실제 HSP QA (IP 허용 목록에 있는 컴퓨터에서만, 테스트넷 토큰이 실제로 움직인다). 기본은 mock
 case "${COUNTERSIGN_HSP:-mock}" in
   mock) export COUNTERSIGN_HSP_MODE=mock; export COUNTERSIGN_HSP_MCP_URL="http://127.0.0.1:7410/mcp" ;;
-  qa)   export COUNTERSIGN_HSP_MODE=mcp;  export COUNTERSIGN_HSP_MCP_URL="https://mcp-qa.hashkeymerchant.com/" ;;
+  qa)   export COUNTERSIGN_HSP_MODE=mcp;  export COUNTERSIGN_HSP_MCP_URL="https://mcp-qa.hashkeymerchant.com/"
+        # 확정된 실결제는 HSK 테스트넷 EvidenceRegistry에 증거로 남긴다 (주인 0번 계정이 HSK 테스트넷 가스를 낸다)
+        export COUNTERSIGN_EVIDENCE_REGISTRY="${COUNTERSIGN_EVIDENCE_REGISTRY:-0xb811f8bD9C6D6987009f56bc4796fE794a744290}"
+        export COUNTERSIGN_EVIDENCE_CHAIN_ID="${COUNTERSIGN_EVIDENCE_CHAIN_ID:-133}" ;;
   *) echo "COUNTERSIGN_HSP는 mock 또는 qa" >&2; exit 1 ;;
 esac
 # HSP 팀 집계용 이름 (가이드 §6). 실서버에서도 같은 값을 쓴다

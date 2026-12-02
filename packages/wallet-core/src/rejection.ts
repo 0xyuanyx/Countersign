@@ -30,10 +30,12 @@ export const REJECTION_CODES = {
   BALANCE_UNAVAILABLE: "잔액을 확인할 수 없어 결제하지 않았다. 잠시 뒤 다시 시도한다 (입금 요청은 하지 않는다)",
   INSUFFICIENT_FUNDS: "이 에이전트 계정의 USDC가 모자란다. 결제하지 말고 주인에게 입금을 요청한다",
   POLICY_INVALID: "정책 파일을 읽을 수 없다. 결제하지 말고 사람(주인)에게 알린다",
+  // 12/02 증거 기록 (지갑 내부용, 에이전트 결제와 무관)
+  EVIDENCE_FAILED: "결제는 끝났고 증거 기록만 안 됐다. 지갑이 잠시 뒤 다시 시도한다",
 } as const;
 
 export type RejectionCode = keyof typeof REJECTION_CODES;
-export type Step = "input" | "pause" | "policy" | "hsp" | "typed_data" | "ticket" | "signature" | "withdraw";
+export type Step = "input" | "pause" | "policy" | "hsp" | "typed_data" | "ticket" | "signature" | "withdraw" | "chain" | "evidence";
 
 export interface Rejection {
   ok: false;

@@ -233,7 +233,21 @@ function paidBody(e: HistoryEntry, animate: boolean): string {
       <p class="muted" style="margin-top:16px;font-size:14px">${signedLine(e)}</p>
     </section>
     ${receivedSection(e, taskOf(e))}
-    ${real || e.tx_hash ? txRow(e, "결제 거래") : ""}`;
+    ${real || e.tx_hash ? txRow(e, "결제 거래") : ""}
+    ${evidenceRow(e)}`;
+}
+
+/** 증거 기록 줄: 체인 대조 뒤 HSK 테스트넷 증거 레지스트리에 남긴 거래 */
+function evidenceRow(e: HistoryEntry): string {
+  if (e.simulated) return "";
+  if (e.evidence_url)
+    return `<section class="card" style="margin-top:12px;padding:4px 16px">
+      <a class="list-row" href="${esc(e.evidence_url)}" target="_blank" rel="noopener noreferrer">
+        <span class="stack"><span class="t15">증거 기록 · HSK 테스트넷에서 보기</span><span class="dim t12">체인의 USDC 이동과 서명을 맞춰 본 뒤 남겼어요</span></span>${ic.chevR()}
+      </a>
+    </section>`;
+  if (e.chain_verified) return `<p class="dim t13" style="margin-top:12px">체인의 USDC 이동과 맞춰 봤어요 · 증거 기록은 ${e.evidence_error ? "다시 시도 중이에요" : "곧 남겨요"}</p>`;
+  return "";
 }
 
 function pendingBody(e: HistoryEntry): string {
