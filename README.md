@@ -6,6 +6,8 @@
 
 HashKey Chain Horizon Seoul Hackathon · **Track 2. Agent Payments & A2A Settlement (HSP)** 출품작
 
+**데모 영상 (2분 35초, 실제 iPhone 녹화·실제 HSP 결제):** https://youtu.be/T0trjMlYIYA
+
 Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 결제 지갑입니다. 에이전트가 "이 주문 결제해 줘"라고 하면, 지갑은 에이전트가 한 말을 믿지 않습니다. HSP에서 주문을 직접 다시 가져오고, 주인이 정해 둔 정책과 대조하고, HSP가 서명하라고 내준 EIP-712 데이터를 한 필드씩 맞춰 본 뒤에만 서명합니다. 서명 키는 에이전트가 닿지 않는 별도 프로세스에 있고, 주인은 폰 앱에서 지켜보다가 처음 보는 판매자만 승인합니다.
 
 | 지금 상태 (2026-11-30) | |
