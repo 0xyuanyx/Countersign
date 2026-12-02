@@ -9,6 +9,7 @@ A signer wallet any AI agent plugs into over MCP. It re-fetches every HSP order 
 [![HSP Agentic Payment](https://img.shields.io/badge/HSP-Agentic%20Payment%20MCP-0b7a5c)](docs/hsp-agentic-payment_EN.md)
 [![Real payments](https://img.shields.io/badge/Sepolia-29%20real%20HSP%20payments-6c5ce7)](#proof-29-real-hsp-payments)
 [![HSK Chain testnet](https://img.shields.io/badge/HSK%20Chain%20testnet-EvidenceRegistry-1f6feb)](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290)
+[![HSK Chain mainnet](https://img.shields.io/badge/HSK%20Chain%20mainnet-EvidenceRegistry-0b3d91)](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)
 [![Tests](https://img.shields.io/badge/tests-229%20TS%20%2B%2010%20Foundry-2ea043)](#run-it)
 [![CI](https://github.com/0xyuanyx/Countersign/actions/workflows/ci.yml/badge.svg)](https://github.com/0xyuanyx/Countersign/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -26,7 +27,7 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlem
 | 1 | **Demo video** (2:35, real HSP, recorded on an iPhone). A Hong Kong trip is paid to flight and hotel agents, a business-class seat over the limit is refused (`OVER_LIMIT`), a seller impersonating a known one is refused (`PAYEE_MISMATCH`), and payments are recorded on HSK Chain. | https://youtu.be/T0trjMlYIYA |
 | 2 | **Owner app, no install.** Open it and tap "설치 없이 데모 바로 보기" (demo with sample payments). Try the attack cards on the home screen. | https://countersign.0xyuanyx.com |
 | 3 | **A real HSP payment on Sepolia.** The sender is the HSP gateway, the payer is our agent account. | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) |
-| 4 | **Its evidence record on HSK Chain testnet.** The `record` call carries the Sepolia payment hash and the agent's EIP-3009 signature, re-verified on chain. | [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) |
+| 4 | **Its evidence record on HSK Chain.** The `record` call carries the Sepolia payment hash and the agent's EIP-3009 signature, re-verified on chain. Recorded automatically on testnet, then re-recorded on mainnet. | testnet [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) · mainnet [0x120d…f332](https://hsk.blockscout.com/tx/0x120d0c819323f20a36e7b7d42f3b9ba4914276791ec9297ca10ac8c7df78f332) |
 | 5 | **Every claim, labelled.** VERIFIED / REPRODUCIBLE / NOT-CLAIMED. | [Claims table](#claims-table) |
 
 **In 30 seconds.** HSP's Agentic Payment flow hands the client an EIP-712 payload and says "sign this". An agent decides from text anyone can write, so a malicious seller can quote 0.10 USDC to "the usual address" and create an HSP order that pays someone else. Countersign sits in the signing seat. The agent only passes an `order_ref` and its intent. The wallet re-fetches the order from HSP, checks it against the owner's policy, compares six fields of the EIP-712 payload, and only then asks a separate signer process (the only place the key lives) to sign. After payment, the signer checks the actual USDC transfer on chain and records it on HSK Chain. The owner watches from a phone and only steps in for sellers they haven't seen before.
@@ -40,8 +41,8 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2: Agent Payments & A2A Settlem
 | Uses HSP for payments | ✅ | Every payment goes through the official HSP Agentic Payment MCP (`get_chain_config` → `create_order` → `get_order` → `prepare_payment` → sign → `finalize_payment` → `submit_payment` → `query_payment`). No direct USDC `transfer`. [`packages/hsp/src/mcp-client.ts`](packages/hsp/src/mcp-client.ts) |
 | Real agent payments, not a mock | ✅ | **29 payments, 23.06 USDC**, 11/30 to 12/2 KST, 4 seller agents, 3 agent accounts, all succeeded on chain. [Full list](#proof-29-real-hsp-payments) |
 | Agent-to-agent settlement | ✅ | An assistant agent hires flight, hotel, trip-extras and market-data agents. Each seller creates its own HSP order and delivers only after the payment is confirmed. [`apps/seller`](apps/seller) |
-| Built on HSK Chain | ✅ | `EvidenceRegistry` deployed and source-verified on HSK Chain testnet (133). Payments since 12/2 are recorded there automatically. [Contract](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |
-| Mainnet deployment | ⏳ | Organisers advised (11/26) that a testnet deployment is enough for submission and that winners deploy to HSK Chain mainnet (177) after selection. The deploy script is ready ([`contracts/script/Deploy.s.sol`](contracts/script/Deploy.s.sol)). |
+| Built on HSK Chain | ✅ | `EvidenceRegistry` deployed and source-verified on HSK Chain testnet (133) and mainnet (177). Payments since 12/2 are recorded on testnet automatically and re-recorded on mainnet. [Testnet](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) · [Mainnet](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097) |
+| Mainnet deployment | ✅ | `EvidenceRegistry` on HSK Chain mainnet (177), source-verified, deployed 12/3 ([0x32FB…1097](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)). The 6 testnet evidence records were re-sent with the same calldata, and the contract re-verified each agent signature on mainnet ([table](#recorded-on-hsk-chain)). Payments themselves stay on HSP QA in Sepolia test USDC: HSP QA offers no mainnet network. |
 | Official recommended products | ✅ | HSP Agentic Payment MCP is the core path, followed as written in the official guide ([`docs/hsp-agentic-payment_EN.md`](docs/hsp-agentic-payment_EN.md)). |
 | Safety of agent payments | ✅ | Refused before signing: swapped payee, inflated amount, wrong chain/token, prompt injection, replay, long-lived signatures. 2 swapped-payee orders on live HSP refused (`PAYEE_MISMATCH`). [Attack table](#attacks-and-results) |
 | Works with any agent | ✅ | Plain MCP server (stdio and Streamable HTTP). Run with Claude Code and Codex CLI. [Run it](#run-it) |
@@ -110,7 +111,7 @@ flowchart TB
 
     hsp["HSP Agentic Payment MCP / Gateway"]
     chain["Ethereum Sepolia<br/>Circle test USDC"]
-    registry["EvidenceRegistry · HSK Chain testnet (133)<br/>HSK mainnet after selection"]
+    registry["EvidenceRegistry · HSK Chain testnet (133)<br/>re-recorded on HSK mainnet (177)"]
 
     seller -- "quote · order_ref" --> agent
     seller <-- "create order · check payment before delivery" --> hsp
@@ -129,20 +130,20 @@ flowchart TB
 
 - **29 real payments** through the official HSP Agentic Payment MCP (QA), in Circle test USDC on Ethereum Sepolia, 11/30 to 12/2 (KST). 23.06 USDC in total, paid to 4 seller agents from 3 agent accounts.
 - **All 29 succeeded on chain**, each a `transferWithAuthorization` sent by the HSP gateway ([0x85Af…f500](https://eth-sepolia.blockscout.com/address/0x85Afd346143690AFbEc392524A8bae1e9ea8f500)). The agent pays no gas. On-chain amounts include HSP's small network fee.
-- **Checked on chain and recorded on HSK Chain automatically** since 12/2 (6 payments below).
+- **Checked on chain and recorded on HSK Chain testnet automatically** since 12/2 (6 payments below). The same 6 records were re-sent to HSK Chain mainnet on 12/3 by a one-off owner script ([`contracts/script/mirror-mainnet.sh`](contracts/script/mirror-mainnet.sh)), so the mainnet key never sits in the running signer.
 - **2 swapped-payee orders on live HSP were refused before signing** (`PAYEE_MISMATCH`, 11/30). No transaction exists because nothing was signed.
 - HSP status is reported as HSP gives it (`payment-safe` / `payment-finalized`), never upgraded by us.
 
-### Recorded on HSK Chain testnet (133)
+### Recorded on HSK Chain
 
-| KST | Seller | USDC | Sepolia payment | HSK record |
-|---|---|---|---|---|
-| 12/02 21:26 | market-data agent | 0.50 | [0x5c00…1b98](https://eth-sepolia.blockscout.com/tx/0x5c00b87250a0ab466689503fcc55c4df0d72d6d981fdf70831992baed13d1b98) | [0x006d…b251](https://testnet-explorer.hskchain.net/tx/0x006dad3149de4c38dc9c2df1da769185592b0dde33449fd88e55d64525acb251) |
-| 12/02 21:07 | hotel agent | 4.80 | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) | [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) |
-| 12/02 21:06 | flight agent | 4.80 | [0x8067…a510](https://eth-sepolia.blockscout.com/tx/0x8067a34779c83a17c2c4b96d1dfbe740697568817a8582f1a2d746a47b68a510) | [0x4810…16a0](https://testnet-explorer.hskchain.net/tx/0x481077fb04218570911848b8d078d3e54ef97176e54dce66ee988612bd9916a0) |
-| 12/02 21:05 | hotel agent | 0.10 | [0x87f2…de82](https://eth-sepolia.blockscout.com/tx/0x87f28c799f6dd172a14b3fcc95a218cfd857b6ac821330eefe6bc0eaee4fde82) | [0x2877…77ab](https://testnet-explorer.hskchain.net/tx/0x2877c69ca1a24c008175087bc1be6c1f007315da52b43924bbc972fc546877ab) |
-| 12/02 21:04 | flight agent | 0.10 | [0x8a38…6030](https://eth-sepolia.blockscout.com/tx/0x8a38d5a87cefca4f0071efe76fb9d9a10c0da4746a10d8fb39c070e3d9f56030) | [0xc547…c441](https://testnet-explorer.hskchain.net/tx/0xc54735c0b44eec0a5efab3ac925ce1b5f484989f1def1f49141aa474cc81c441) |
-| 12/02 20:39 | market-data agent | 0.50 | [0xbe54…731a](https://eth-sepolia.blockscout.com/tx/0xbe54f654570ac74b3ca1f39de7cb0b901f1774a01f88d9f168ca309ebeaa731a) | [0xe003…88e5](https://testnet-explorer.hskchain.net/tx/0xe003a5ee101eab67ef494486db44e1693d998aa56889b551b20233ddbf5188e5) |
+| KST | Seller | USDC | Sepolia payment | HSK testnet record | HSK mainnet record |
+|---|---|---|---|---|---|
+| 12/02 21:26 | market-data agent | 0.50 | [0x5c00…1b98](https://eth-sepolia.blockscout.com/tx/0x5c00b87250a0ab466689503fcc55c4df0d72d6d981fdf70831992baed13d1b98) | [0x006d…b251](https://testnet-explorer.hskchain.net/tx/0x006dad3149de4c38dc9c2df1da769185592b0dde33449fd88e55d64525acb251) | [0x60aa…37f2](https://hsk.blockscout.com/tx/0x60aae5c5f10cf822a23b593f66c171232aa8c921deba902b54ee5e488eda37f2) |
+| 12/02 21:07 | hotel agent | 4.80 | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) | [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) | [0x120d…f332](https://hsk.blockscout.com/tx/0x120d0c819323f20a36e7b7d42f3b9ba4914276791ec9297ca10ac8c7df78f332) |
+| 12/02 21:06 | flight agent | 4.80 | [0x8067…a510](https://eth-sepolia.blockscout.com/tx/0x8067a34779c83a17c2c4b96d1dfbe740697568817a8582f1a2d746a47b68a510) | [0x4810…16a0](https://testnet-explorer.hskchain.net/tx/0x481077fb04218570911848b8d078d3e54ef97176e54dce66ee988612bd9916a0) | [0x5cf2…440f](https://hsk.blockscout.com/tx/0x5cf260654e94cc852dcbee9a21d33365ea71fc583cc210ab725046bcfd38440f) |
+| 12/02 21:05 | hotel agent | 0.10 | [0x87f2…de82](https://eth-sepolia.blockscout.com/tx/0x87f28c799f6dd172a14b3fcc95a218cfd857b6ac821330eefe6bc0eaee4fde82) | [0x2877…77ab](https://testnet-explorer.hskchain.net/tx/0x2877c69ca1a24c008175087bc1be6c1f007315da52b43924bbc972fc546877ab) | [0xb686…2f9e](https://hsk.blockscout.com/tx/0xb686b2ae3e9bbbebdb74b89c3246e5ed081c5b127f860ee9ca818b6e7fc82f9e) |
+| 12/02 21:04 | flight agent | 0.10 | [0x8a38…6030](https://eth-sepolia.blockscout.com/tx/0x8a38d5a87cefca4f0071efe76fb9d9a10c0da4746a10d8fb39c070e3d9f56030) | [0xc547…c441](https://testnet-explorer.hskchain.net/tx/0xc54735c0b44eec0a5efab3ac925ce1b5f484989f1def1f49141aa474cc81c441) | [0x976b…1b18](https://hsk.blockscout.com/tx/0x976bd3cb71ee4b1bfedae27d06e6d3b69a4ddb5e88545d96a9b3a34db93d1b18) |
+| 12/02 20:39 | market-data agent | 0.50 | [0xbe54…731a](https://eth-sepolia.blockscout.com/tx/0xbe54f654570ac74b3ca1f39de7cb0b901f1774a01f88d9f168ca309ebeaa731a) | [0xe003…88e5](https://testnet-explorer.hskchain.net/tx/0xe003a5ee101eab67ef494486db44e1693d998aa56889b551b20233ddbf5188e5) | [0x6f0c…8281](https://hsk.blockscout.com/tx/0x6f0cff0ed7cdd718bf4de10951bb5f73618b045b2d6403422cf1d6e9c7078281) |
 
 ### `EvidenceRegistry` (source-verified)
 
@@ -150,7 +151,7 @@ flowchart TB
 |---|---|
 | HSK Chain testnet (133) | [0xb811f8bD9C6D6987009f56bc4796fE794a744290](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |
 | Ethereum Sepolia (11155111) | [0xb811f8bD9C6D6987009f56bc4796fE794a744290](https://eth-sepolia.blockscout.com/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |
-| HSK Chain mainnet (177) | after selection, as the organisers advised |
+| HSK Chain mainnet (177) | [0x32FBAD79912e4B0e7465bD63E06A536F1f841097](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097) · [deploy tx](https://hsk.blockscout.com/tx/0x2568097146f7e8a8c495ca9df50d8051517b8911504e3ab28617713344bbd8df) |
 
 <details>
 <summary><b>All 29 payments</b> (KST · seller · USDC · Sepolia tx)</summary>
@@ -231,7 +232,7 @@ Other layers: policy is read twice (wallet and signer), owner approvals are boun
 | 29 real payments through the official HSP Agentic Payment MCP (23.06 USDC) | VERIFIED | [Sepolia tx list](#proof-29-real-hsp-payments) |
 | Swapped-payee orders on live HSP refused before signing | VERIFIED | 2 orders on 11/30, `PAYEE_MISMATCH`, no signature, no transfer |
 | After payment, the signer checks the USDC `Transfer` and `AuthorizationUsed` nonce on chain | VERIFIED | [`packages/signer/src/evidence.ts`](packages/signer/src/evidence.ts), `evidence.test.ts` |
-| Payments are recorded on HSK Chain `EvidenceRegistry` automatically | VERIFIED | 6 records since 12/2 ([table](#recorded-on-hsk-chain-testnet-133)). The 23 payments before 12/2 are not recorded |
+| Payments are recorded on the HSK Chain testnet `EvidenceRegistry` automatically | VERIFIED | 6 records since 12/2 ([table](#recorded-on-hsk-chain)). The 23 payments before 12/2 are not recorded |
 | `EvidenceRegistry` deployed and source-verified on HSK Chain testnet and Sepolia | VERIFIED | [HSK](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290), [Sepolia](https://eth-sepolia.blockscout.com/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |
 | The contract only records EIP-3009 signatures of registered agents | VERIFIED | [`contracts/test/EvidenceRegistry.t.sol`](contracts/test/EvidenceRegistry.t.sol) (10 tests incl. fuzz) |
 | Tampered payee, amount, chain, token, expiry or signer refused before signing | VERIFIED | [`packages/wallet-core/src/evidence.test.ts`](packages/wallet-core/src/evidence.test.ts), `policy.test.ts` |
@@ -241,7 +242,9 @@ Other layers: policy is read twice (wallet and signer), owner approvals are boun
 | End to end: buy → wallet checks → sign → HSP submit → delivery | REPRODUCIBLE | `apps/wallet-mcp/src/e2e.test.ts`, `apps/demo/demo.sh` (HSP mock) |
 | 4 malicious seller modes refused with their codes | REPRODUCIBLE | `apps/demo/src/scripted-buyer.ts` (HSP mock) |
 | A real LLM (Claude Code) pays through the wallet; the injection seller is refused | REPRODUCIBLE | Checked once each on 11/24 (HSP mock). The live-HSP run is in the [demo video](https://youtu.be/T0trjMlYIYA) |
-| `EvidenceRegistry` on HSK Chain mainnet (177) | NOT-CLAIMED | After selection, as the organisers advised |
+| `EvidenceRegistry` deployed and source-verified on HSK Chain mainnet (177), with the 6 evidence records re-recorded there | VERIFIED | [Contract](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097), [table](#recorded-on-hsk-chain). Each `record` re-verifies the agent's EIP-3009 signature on mainnet |
+| Payments on mainnet or in real money | NOT-CLAIMED | Payments use HSP QA and test USDC. HSP QA `get_chain_config` (12/3) lists testnets only |
+| Automatic recording on mainnet | NOT-CLAIMED | The signer records on testnet automatically; mainnet gets the same records from a one-off owner script, keeping the mainnet key out of the running signer |
 | Signer key isolated from an agent shell on the same Mac | NOT-CLAIMED | Same macOS user today. See [Security model](#security-model) |
 | Flight and hotel bookings are real bookings | NOT-CLAIMED | Sellers are simulators. Payments, checks and delivery are real (`apps/seller/src/travel.ts`) |
 | Red-team numbers across many LLMs and attacks | NOT-CLAIMED | Harness not built |
@@ -285,12 +288,12 @@ Then ask: "buy the profile report from the seller at http://127.0.0.1:7434". Cod
 
 ## Limits and next steps
 
-- Testnet only, as the organisers asked. Payments use Circle test USDC on Ethereum Sepolia; evidence goes to HSK Chain testnet.
+- Payments are on testnet, as the organisers asked: Circle test USDC on Ethereum Sepolia through HSP QA. Evidence is recorded on HSK Chain testnet automatically and re-recorded on HSK Chain mainnet by a one-off owner script.
 - Spending limits are enforced off chain, in the wallet and the signer.
 - Signer and agent share a macOS user in the demo (see [Security model](#security-model)).
 - USDC (EIP-3009) only.
 
-Next: 1) signer as a separate macOS user before Demo Day, 2) `EvidenceRegistry` on HSK Chain mainnet after selection, 3) LLM red-team harness, 4) one-line `npx` install, 5) passkey-signed policy changes and lock-screen notifications.
+Next: 1) signer as a separate macOS user before Demo Day, 2) automatic mainnet recording from a separate owner process, HSP mainnet payments when HSP opens them, 3) LLM red-team harness, 4) one-line `npx` install, 5) passkey-signed policy changes and lock-screen notifications.
 
 ## Repository layout
 

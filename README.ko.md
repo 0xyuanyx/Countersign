@@ -16,9 +16,9 @@ Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 �
 |---|---|
 | 지갑 코어·서명 프로세스·지갑 MCP·주인 API·주인 폰 앱 | 구현됨, 실제 HSP QA와 로컬 mock 양쪽에서 끝에서 끝까지 동작 |
 | HSP 공식 Agentic Payment MCP 실연동 | **실결제 29건, 합계 23.06 USDC** (11/30~12/2 KST, Ethereum Sepolia 테스트 USDC, 판매 에이전트 4곳, 에이전트 계정 3개). 29건 모두 체인에서 성공. [증거](#hsp-실결제-증거) |
-| 결제 뒤 체인 대조·자동 기록 | 12/2부터 결제마다 signer가 Sepolia USDC `Transfer`와 `AuthorizationUsed` nonce를 직접 대조한 뒤 **HSK Chain 테스트넷 `EvidenceRegistry`에 자동 기록** (6건) |
+| 결제 뒤 체인 대조·자동 기록 | 12/2부터 결제마다 signer가 Sepolia USDC `Transfer`와 `AuthorizationUsed` nonce를 직접 대조한 뒤 **HSK Chain 테스트넷 `EvidenceRegistry`에 자동 기록** (6건). 같은 6건을 12/3 **HSK 메인넷**에도 다시 기록 |
 | 결제 체인 | **Ethereum Sepolia(11155111)**, Circle 공식 테스트 USDC. 해커톤 운영진 안내(11/26)에 따름. HSK 테스트넷(133)은 설정으로 전환 가능 |
-| `EvidenceRegistry` 컨트랙트 | HSK **테스트넷(133)** 배포·검증 완료, **Ethereum Sepolia 배포·검증 완료**(11/26). 운영진 답(11/26): 제출은 테스트넷 배포로 충분하고 HSK 메인넷(177) 배포는 수상작 선정 뒤 |
+| `EvidenceRegistry` 컨트랙트 | HSK **테스트넷(133)**·**Ethereum Sepolia** 배포·검증(11/26), **HSK 메인넷(177)** 배포·검증(12/3, [0x32FB…1097](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)). 결제 자체는 HSP QA의 테스트 USDC이고, HSP QA에는 메인넷 네트워크가 없음 |
 | 테스트 | TypeScript 229개(vitest) + Foundry 10개(퍼즈 포함), GitHub Actions CI |
 
 모든 주장의 근거와 확인 수준은 [주장 구분표](#16-주장-구분표)에 정리했습니다.
@@ -149,7 +149,7 @@ flowchart TB
 
     hsp["HSP 공식 MCP / Gateway<br/>현장 재현은 로컬 Mock"]
     chain["HSP가 지원하는 결제 체인<br/>Gateway가 결제 전송"]
-    registry["EvidenceRegistry · HSK Chain 테스트넷<br/>수상 후 HSK 메인넷<br/>등록 에이전트의 결제 승인 서명 검증"]
+    registry["EvidenceRegistry · HSK Chain 테스트넷<br/>HSK 메인넷에 다시 기록<br/>등록 에이전트의 결제 승인 서명 검증"]
 
     seller -- "견적 · 주문 참조" --> agent
     seller <-- "주문 생성 · 납품 전 상태 조회" --> hsp
@@ -169,7 +169,7 @@ flowchart TB
 - **에이전트가 닿는 곳은 지갑 MCP 하나뿐입니다.** 주인 API와 signer는 에이전트에게 열려 있지 않습니다.
 - **주인 정책은 두 번 읽힙니다.** 지갑 MCP가 검사하고, signer가 서명 직전에 같은 파일을 다시 읽어 다시 검사합니다.
 - **판매 서버는 AI가 아닙니다.** HSP에 주문을 만들고, 결제가 `payment-finalized`이고 주문과 맞을 때만 납품합니다. 악성 모드 4가지로 공격을 재현합니다.
-- **증거는 HSK Chain에 모읍니다.** 결제는 HSP가 연 체인(Sepolia)에서 일어나고, signer가 그 거래를 체인에서 직접 대조한 뒤 HSK Chain 테스트넷 `EvidenceRegistry`에 자동으로 기록합니다. 수상 후에는 HSK 메인넷으로 옮깁니다([12장](#12-hsk-chain-컨트랙트-evidenceregistry)).
+- **증거는 HSK Chain에 모읍니다.** 결제는 HSP가 연 체인(Sepolia)에서 일어나고, signer가 그 거래를 체인에서 직접 대조한 뒤 HSK Chain 테스트넷 `EvidenceRegistry`에 자동으로 기록합니다. 같은 기록을 주인 일회용 스크립트로 HSK 메인넷에도 다시 남깁니다([12장](#12-hsk-chain-컨트랙트-evidenceregistry)).
 
 ---
 
@@ -427,7 +427,7 @@ flowchart TD
 
 `contracts/src/EvidenceRegistry.sol` (Solidity 0.8.28, Foundry)
 
-"결제는 HSP가 연 체인 어디서든, 증거는 한 곳에" 모으기 위한 작은 컨트랙트입니다. 12/2부터 signer가 결제마다 자동으로 기록합니다(HSK Chain 테스트넷). 최종 목적지는 HSK Chain 메인넷이고, 운영진 안내(2026-11-26)에 따라 해커톤 제출은 테스트넷 배포로 하고 메인넷은 수상 후 이전합니다.
+"결제는 HSP가 연 체인 어디서든, 증거는 한 곳에" 모으기 위한 작은 컨트랙트입니다. 12/2부터 signer가 결제마다 자동으로 기록합니다(HSK Chain 테스트넷). 12/3에는 HSK Chain 메인넷에도 배포했고, 테스트넷에 남은 기록을 같은 호출 데이터로 다시 보냈습니다(`contracts/script/mirror-mainnet.sh`). 메인넷에서도 컨트랙트가 에이전트 서명을 다시 검증해야만 기록됩니다. 메인넷 키는 이 일회용 명령에서만 쓰고, 늘 떠 있는 signer에는 넣지 않습니다.
 
 **자동 기록 순서** (`packages/signer/src/evidence.ts`)
 
@@ -459,20 +459,20 @@ Foundry 테스트 10개: 정상 기록, viem과 같은 digest, owner 아닌 호�
 |---|---|---|
 | HSK 테스트넷 (133) | [`0xb811f8bD9C6D6987009f56bc4796fE794a744290`](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) | 배포·Blockscout 소스 검증 완료. [배포 tx](https://testnet-explorer.hskchain.net/tx/0x0fa2d84e1163382b9445e5fd5f5384ed7d63c491216a2888afa567191cf11e1f) · 연기 테스트 [`registerAgent`](https://testnet-explorer.hskchain.net/tx/0xa151d2797d8d4a2b5fb55ec19de1d03c4db6e363f22e1c58c6084268bd6c3c0d) · [`record`](https://testnet-explorer.hskchain.net/tx/0x5f4312a7138cf83cc0ffe2cc1e5ec6b413c6b470313bce80a7d8f75660faacea) |
 | Ethereum Sepolia (11155111) | [`0xb811f8bD9C6D6987009f56bc4796fE794a744290`](https://eth-sepolia.blockscout.com/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) | 배포·Blockscout 소스 검증 완료 (11/26). [배포 tx](https://eth-sepolia.blockscout.com/tx/0x998315a207728b087bcc47cb3d6b6c935446cec9bf8a37126e945b7e66571b3a). 같은 배포 계정의 첫 거래라 HSK 테스트넷과 주소가 같다 |
-| HSK 메인넷 (177) | _수상 후 기입_ | 운영진 안내에 따라 수상작 선정 뒤 배포 |
+| HSK 메인넷 (177) | [`0x32FBAD79912e4B0e7465bD63E06A536F1f841097`](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097) | 배포·Blockscout 소스 검증 완료 (12/3). [배포 tx](https://hsk.blockscout.com/tx/0x2568097146f7e8a8c495ca9df50d8051517b8911504e3ab28617713344bbd8df). 연기 테스트는 옮기지 않음 |
 
 연기 테스트의 `record`는 실제 결제가 아닌 표시용 값(`payTxHash = keccak256("smoke")`)으로 기록한 것입니다.
 
-### 자동 기록된 실결제 (HSK Chain 테스트넷 133)
+### HSK Chain에 기록된 실결제
 
-| 시각 (KST) | 판매처 | USDC | Sepolia 결제 | HSK 기록 |
-|---|---|---|---|---|
-| 12/02 21:26 | 시세 데이터 에이전트 | 0.50 | [0x5c00…1b98](https://eth-sepolia.blockscout.com/tx/0x5c00b87250a0ab466689503fcc55c4df0d72d6d981fdf70831992baed13d1b98) | [0x006d…b251](https://testnet-explorer.hskchain.net/tx/0x006dad3149de4c38dc9c2df1da769185592b0dde33449fd88e55d64525acb251) |
-| 12/02 21:07 | 숙소 에이전트 | 4.80 | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) | [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) |
-| 12/02 21:06 | 항공 에이전트 | 4.80 | [0x8067…a510](https://eth-sepolia.blockscout.com/tx/0x8067a34779c83a17c2c4b96d1dfbe740697568817a8582f1a2d746a47b68a510) | [0x4810…16a0](https://testnet-explorer.hskchain.net/tx/0x481077fb04218570911848b8d078d3e54ef97176e54dce66ee988612bd9916a0) |
-| 12/02 21:05 | 숙소 에이전트 | 0.10 | [0x87f2…de82](https://eth-sepolia.blockscout.com/tx/0x87f28c799f6dd172a14b3fcc95a218cfd857b6ac821330eefe6bc0eaee4fde82) | [0x2877…77ab](https://testnet-explorer.hskchain.net/tx/0x2877c69ca1a24c008175087bc1be6c1f007315da52b43924bbc972fc546877ab) |
-| 12/02 21:04 | 항공 에이전트 | 0.10 | [0x8a38…6030](https://eth-sepolia.blockscout.com/tx/0x8a38d5a87cefca4f0071efe76fb9d9a10c0da4746a10d8fb39c070e3d9f56030) | [0xc547…c441](https://testnet-explorer.hskchain.net/tx/0xc54735c0b44eec0a5efab3ac925ce1b5f484989f1def1f49141aa474cc81c441) |
-| 12/02 20:39 | 시세 데이터 에이전트 | 0.50 | [0xbe54…731a](https://eth-sepolia.blockscout.com/tx/0xbe54f654570ac74b3ca1f39de7cb0b901f1774a01f88d9f168ca309ebeaa731a) | [0xe003…88e5](https://testnet-explorer.hskchain.net/tx/0xe003a5ee101eab67ef494486db44e1693d998aa56889b551b20233ddbf5188e5) |
+| 시각 (KST) | 판매처 | USDC | Sepolia 결제 | HSK 테스트넷 기록 (자동) | HSK 메인넷 기록 (12/3) |
+|---|---|---|---|---|---|
+| 12/02 21:26 | 시세 데이터 에이전트 | 0.50 | [0x5c00…1b98](https://eth-sepolia.blockscout.com/tx/0x5c00b87250a0ab466689503fcc55c4df0d72d6d981fdf70831992baed13d1b98) | [0x006d…b251](https://testnet-explorer.hskchain.net/tx/0x006dad3149de4c38dc9c2df1da769185592b0dde33449fd88e55d64525acb251) | [0x60aa…37f2](https://hsk.blockscout.com/tx/0x60aae5c5f10cf822a23b593f66c171232aa8c921deba902b54ee5e488eda37f2) |
+| 12/02 21:07 | 숙소 에이전트 | 4.80 | [0x1eba…9077](https://eth-sepolia.blockscout.com/tx/0x1eba0b3354ff7fb0f5505183a4a69e6b0f11b6d0925a91161c5c5657e7c29077) | [0x7669…5b3f](https://testnet-explorer.hskchain.net/tx/0x76691def56f0085661a568c2642e99902a679a8635354f2b5bba86c787af5b3f) | [0x120d…f332](https://hsk.blockscout.com/tx/0x120d0c819323f20a36e7b7d42f3b9ba4914276791ec9297ca10ac8c7df78f332) |
+| 12/02 21:06 | 항공 에이전트 | 4.80 | [0x8067…a510](https://eth-sepolia.blockscout.com/tx/0x8067a34779c83a17c2c4b96d1dfbe740697568817a8582f1a2d746a47b68a510) | [0x4810…16a0](https://testnet-explorer.hskchain.net/tx/0x481077fb04218570911848b8d078d3e54ef97176e54dce66ee988612bd9916a0) | [0x5cf2…440f](https://hsk.blockscout.com/tx/0x5cf260654e94cc852dcbee9a21d33365ea71fc583cc210ab725046bcfd38440f) |
+| 12/02 21:05 | 숙소 에이전트 | 0.10 | [0x87f2…de82](https://eth-sepolia.blockscout.com/tx/0x87f28c799f6dd172a14b3fcc95a218cfd857b6ac821330eefe6bc0eaee4fde82) | [0x2877…77ab](https://testnet-explorer.hskchain.net/tx/0x2877c69ca1a24c008175087bc1be6c1f007315da52b43924bbc972fc546877ab) | [0xb686…2f9e](https://hsk.blockscout.com/tx/0xb686b2ae3e9bbbebdb74b89c3246e5ed081c5b127f860ee9ca818b6e7fc82f9e) |
+| 12/02 21:04 | 항공 에이전트 | 0.10 | [0x8a38…6030](https://eth-sepolia.blockscout.com/tx/0x8a38d5a87cefca4f0071efe76fb9d9a10c0da4746a10d8fb39c070e3d9f56030) | [0xc547…c441](https://testnet-explorer.hskchain.net/tx/0xc54735c0b44eec0a5efab3ac925ce1b5f484989f1def1f49141aa474cc81c441) | [0x976b…1b18](https://hsk.blockscout.com/tx/0x976bd3cb71ee4b1bfedae27d06e6d3b69a4ddb5e88545d96a9b3a34db93d1b18) |
+| 12/02 20:39 | 시세 데이터 에이전트 | 0.50 | [0xbe54…731a](https://eth-sepolia.blockscout.com/tx/0xbe54f654570ac74b3ca1f39de7cb0b901f1774a01f88d9f168ca309ebeaa731a) | [0xe003…88e5](https://testnet-explorer.hskchain.net/tx/0xe003a5ee101eab67ef494486db44e1693d998aa56889b551b20233ddbf5188e5) | [0x6f0c…8281](https://hsk.blockscout.com/tx/0x6f0cff0ed7cdd718bf4de10951bb5f73618b045b2d6403422cf1d6e9c7078281) |
 
 자동 기록은 12/2에 켰기 때문에 그 전 결제(23건)는 레지스트리에 없습니다.
 
@@ -505,7 +505,7 @@ Foundry 테스트 10개: 정상 기록, viem과 같은 digest, owner 아닌 호�
 공식 HSP Agentic Payment MCP(QA)로 결제하고 Ethereum Sepolia의 Circle 테스트 USDC로 정산했습니다. 2026-11-30 ~ 12-02(KST), **29건, 합계 23.06 USDC**, 에이전트 계정 3개가 판매 에이전트 4곳(항공, 숙소, 출장 준비물, 시세 데이터)에 냈습니다.
 
 - **29건 모두 체인에서 성공.** 전부 HSP 게이트웨이([0x85Af…f500](https://eth-sepolia.blockscout.com/address/0x85Afd346143690AFbEc392524A8bae1e9ea8f500))가 보낸 `transferWithAuthorization`이고, 에이전트는 가스를 내지 않습니다. 체인 위 금액에는 HSP의 작은 네트워크 수수료가 들어 있습니다.
-- 12/2부터는 결제마다 체인 대조 뒤 HSK Chain에 자동 기록했습니다([12장 표](#자동-기록된-실결제-hsk-chain-테스트넷-133)).
+- 12/2부터는 결제마다 체인 대조 뒤 HSK Chain에 자동 기록했습니다([12장 표](#hsk-chain에-기록된-실결제)).
 - **실제 HSP에 만든 주소 바꿔치기 주문 2건은 서명 전에 거부**(`PAYEE_MISMATCH`, 11/30). 서명하지 않았으니 거래도 없습니다.
 - HSP 상태는 HSP가 알려 준 그대로(`payment-safe` / `payment-finalized`) 적고, 우리가 올려 적지 않습니다.
 
@@ -652,7 +652,9 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | `EvidenceRegistry`가 HSK 테스트넷(133)에 배포·소스 검증됨 | VERIFIED | [Blockscout](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |
 | 컨트랙트가 등록된 에이전트의 EIP-3009 서명만 기록함 | VERIFIED | `contracts/test/EvidenceRegistry.t.sol` (퍼즈 포함 10개), 테스트넷 연기 테스트 tx |
 | `EvidenceRegistry`가 Ethereum Sepolia에 배포·소스 검증됨 | VERIFIED | [Blockscout](https://eth-sepolia.blockscout.com/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |
-| `EvidenceRegistry`가 HSK **메인넷(177)**에 배포됨 | **NOT-CLAIMED** | 운영진 안내(11/26)에 따라 수상작 선정 뒤 배포 |
+| `EvidenceRegistry`가 HSK **메인넷(177)**에 배포·소스 검증되고 실결제 기록 6건이 다시 기록됨 | VERIFIED | [Blockscout](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097), [기록 표](#hsk-chain에-기록된-실결제). `record`마다 메인넷에서 에이전트 서명을 다시 검증 |
+| 메인넷·실제 돈으로 결제함 | NOT-CLAIMED | 결제는 HSP QA와 테스트 USDC. HSP QA `get_chain_config`(12/3)에는 테스트넷만 있음 |
+| 메인넷 자동 기록 | NOT-CLAIMED | 자동 기록은 테스트넷. 메인넷은 주인 일회용 스크립트로 같은 기록을 다시 보냄(메인넷 키를 상시 signer에 두지 않기 위해) |
 | 변조된 수취인·금액·체인·토큰·만료·서명자를 서명 전에 거부함 | VERIFIED | `packages/wallet-core/src/evidence.test.ts`, `policy.test.ts` |
 | 키는 signer 프로세스에만 있고, 티켓 없이·위조·만료·재사용 티켓으로는 서명하지 않음 | VERIFIED | `packages/signer/src/signer.test.ts` |
 | signer가 티켓을 믿지 않고 정책을 다시 검사함 | VERIFIED | `packages/signer/src/signer.test.ts` |
@@ -662,7 +664,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 실제 LLM(Claude Code)이 지갑으로 결제하고, 인젝션 판매자는 지갑이 막음 | REPRODUCIBLE | 2026-11-24 각 1회 확인(HSP mock). 실제 HSP로 돌린 장면은 [데모 영상](https://youtu.be/T0trjMlYIYA) |
 | HSP 공식 Agentic Payment MCP로 실결제 29건 (23.06 USDC) | VERIFIED | [HSP 실결제 증거](#hsp-실결제-증거)의 Sepolia tx 29건 |
 | 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 11/30 2건 `PAYEE_MISMATCH`, 서명·송금 없음 |
-| 결제 후 signer가 HSK Chain `EvidenceRegistry`에 증거를 자동 기록 | VERIFIED | 12/2부터 6건, [HSK 기록 tx](#자동-기록된-실결제-hsk-chain-테스트넷-133). 12/2 전 결제 23건은 기록 없음 |
+| 결제 후 signer가 HSK Chain 테스트넷 `EvidenceRegistry`에 증거를 자동 기록 | VERIFIED | 12/2부터 6건, [HSK 기록 tx](#hsk-chain에-기록된-실결제). 12/2 전 결제 23건은 기록 없음 |
 | 결제 체인의 USDC `Transfer`·`AuthorizationUsed` nonce를 직접 대조 | VERIFIED | `packages/signer/src/evidence.ts`, `evidence.test.ts`. 대조 통과한 결제만 위 기록에 남음 |
 | signer 키가 같은 맥의 에이전트 셸에서 격리됨 | **NOT-CLAIMED** | 같은 macOS 사용자라 키체인 읽기 가능. 완화책은 [8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면) |
 | 데모 항공·숙소 예약이 실제 예약임 | **NOT-CLAIMED** | 판매처는 시뮬레이터. 항공편·숙소는 요청 조건(날짜·도시·회의 장소)으로 만든 견본이고 HSK Air·HSK Hotel은 견본 브랜드. 결제·검증·납품 확인만 실제 (`apps/seller/src/travel.ts`) |
@@ -679,8 +681,8 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 
 | 항목 | 답 |
 |---|---|
-| **Track fit** | HSP 공식 Agentic Payment MCP의 비어 있는 자리(클라이언트 서명)를 채우는 지갑. 결제는 전부 HSP를 거치고(실결제 29건), 증거는 HSK Chain 테스트넷 컨트랙트에 자동 기록(수상 후 HSK 메인넷) |
-| **Completeness** | 키·정책·검증·서명 분리·지갑 MCP·주인 API·폰 앱·판매 서버·컨트랙트까지 한 저장소에서 끝에서 끝까지 동작(실제 HSP QA 결제 29건, 체인 대조, HSK 자동 기록 포함). 남은 것: HSK 메인넷 배포(수상 후), signer 사용자 분리 ([16장](#16-주장-구분표)) |
+| **Track fit** | HSP 공식 Agentic Payment MCP의 비어 있는 자리(클라이언트 서명)를 채우는 지갑. 결제는 전부 HSP를 거치고(실결제 29건), 증거는 HSK Chain 테스트넷 컨트랙트에 자동 기록하고 HSK 메인넷에도 다시 기록 |
+| **Completeness** | 키·정책·검증·서명 분리·지갑 MCP·주인 API·폰 앱·판매 서버·컨트랙트까지 한 저장소에서 끝에서 끝까지 동작(실제 HSP QA 결제 29건, 체인 대조, HSK 자동 기록 포함). 남은 것: HSK 메인넷 자동 기록, signer 사용자 분리 ([16장](#16-주장-구분표)) |
 | **Solution value** | 어떤 MCP 에이전트에든 붙는 지갑 부품. 허용한 판매자는 사람 클릭 없이 결제하고, 사람은 새 판매자만 판단 |
 | **Authenticity** | 모든 주장에 VERIFIED / REPRODUCIBLE / NOT-CLAIMED 표시. mock과 실결제를 섞어 쓰지 않음 |
 | **Code quality** | TypeScript strict, 금액 bigint, 외부 입력 zod 검증, Canonical JSON, 변조 케이스 테스트, 컨트랙트 퍼즈 테스트, 테스트 229 + 10개와 GitHub Actions CI |
@@ -692,7 +694,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 
 **지금의 한계**
 
-- 테스트넷에서만 돌렸습니다(운영진 요청). 결제는 Ethereum Sepolia의 Circle 테스트 USDC입니다.
+- 결제는 테스트넷에서만 했습니다(운영진 요청). HSP QA를 거친 Ethereum Sepolia의 Circle 테스트 USDC입니다. HSK 메인넷에는 증거 컨트랙트와 기록만 있습니다.
 - 데모는 맥 한 대에서 돕니다. signer가 에이전트와 같은 macOS 사용자라 키체인을 읽을 여지가 있습니다([8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)).
 - 한도는 오프체인입니다. 체인 위에서 강제하지 않습니다.
 - HSK Chain 자동 기록은 12/2부터라 그 전 결제 23건은 레지스트리에 없습니다.
@@ -701,7 +703,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 **다음 단계**
 
 1. signer를 별도 macOS 사용자로 분리 (12/5 데모데이 전)
-2. `EvidenceRegistry` HSK 메인넷(177) 배포 (수상 뒤)
+2. HSK 메인넷 자동 기록(주인 전용 프로세스), HSP가 메인넷을 열면 메인넷 결제
 3. 실제 LLM 레드팀 하니스와 결과 표 (지갑 없음 / 있음, 오탐 수)
 4. `npx` 한 줄 설치
 5. 폰 앱 패스키 서명을 정책 변경 요청에 붙이기, 잠금 화면 알림
