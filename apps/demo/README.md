@@ -5,6 +5,16 @@ signer는 키체인 `OURYN_DEV_MNEMONIC`의 1번 계정(`0xd5C4…c153`)으로 �
 결제 체인 기본값은 **Ethereum Sepolia(11155111)**, USDC는 Circle 공식 테스트 토큰 `0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238` (해커톤 운영진 11/26 안내).
 HSK 테스트넷(133)으로 돌리려면 `COUNTERSIGN_NET=hsk-testnet apps/demo/demo.sh up` (정책 `policy.testnet.json`).
 
+**HSK Chain 테스트넷에서 실제 HSP 결제** (기본 데모의 Sepolia 흐름과 따로, 상태 폴더 `.countersign-hsk`):
+HSP QA `get_chain_config`의 133번 USDC(`0x8FE3cB719Ee4410E236Cd6b72ab1fCDC06eF53c6`, eip3009)로 결제한다. 이 USDC는 공개 faucet이 없어 HashKey 팀에게 받아야 한다. 결제 가스는 HSP 게이트웨이가 낸다.
+
+```bash
+apps/demo/hsk-testnet.sh up          # signer + 시장 분석 판매처 :7439 (결제 체인 133)
+apps/demo/hsk-testnet.sh pay         # 1번 계정이 지갑 MCP로 0.30 USDC 한 건 + 납품
+apps/demo/hsk-testnet.sh reconcile   # finalized 뒤 다시 확인, HSK 테스트넷 EvidenceRegistry에 증거 기록
+apps/demo/hsk-testnet.sh down
+```
+
 ```bash
 pnpm install
 apps/demo/demo.sh up          # HSP mock :7410, signer, 판매자 정상 :7430 / 악성 payee :7431 amount :7432 chain :7433 inject :7434, 주인 API :7420
