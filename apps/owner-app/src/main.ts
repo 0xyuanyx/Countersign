@@ -24,6 +24,32 @@ function fitHeight(): void {
     if (doc.scrollHeight <= window.innerHeight + 1 && window.scrollY !== 0) window.scrollTo(0, 0);
   };
   set();
+  // 화면은 아이폰 때문에 1px 이상 길게 두지만(styles.css .screen), 내용이 창 안에 다 들어가는 화면은 손으로 밀리지 않게
+  // html에 fits를 붙인다 (CSS가 그 화면만 touch-action:none). 스크롤 자체는 브라우저에 맡겨 긴 화면은 부드럽게 그대로
+  const measure = () => {
+    const screen = document.querySelector<HTMLElement>("#app > .screen");
+    const last = screen?.lastElementChild;
+    let fits = false;
+    if (screen && last) {
+      const pad = parseFloat(getComputedStyle(screen).paddingBottom) || 0;
+      fits = last.getBoundingClientRect().bottom + window.scrollY + pad <= window.innerHeight + 1;
+    }
+    document.documentElement.classList.toggle("fits", fits);
+    if (fits && window.scrollY !== 0) window.scrollTo(0, 0);
+  };
+  // 화면이 다시 그려질 때(#app이 바뀜)·내용이 바뀔 때·창 크기가 바뀔 때 다시 잰다
+  let queued = 0;
+  const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; measure(); }); };
+  // 펼치기·접기(details open, class 바꿈)·그림 로드·애니메이션 끝에도 내용 높이가 바뀌므로 다시 잰다
+  new MutationObserver(later).observe(document.body, {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ["open", "class", "hidden", "style"],
+  });
+  document.addEventListener("toggle", later, true);
+  document.addEventListener("load", later, true);
+  document.addEventListener("transitionend", later, true);
+  document.addEventListener("click", later, true);
+  window.addEventListener("resize", later);
   window.addEventListener("resize", set);
   window.addEventListener("orientationchange", () => setTimeout(set, 300));
   window.addEventListener("pageshow", set);

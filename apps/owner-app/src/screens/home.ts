@@ -134,7 +134,7 @@ export function home(): Screen {
     const steps = ["청구서 받음", "지갑이 확인 중", "결제"]
       .map((s, i) => `<li class="${held ? (i < cur ? "done" : "") : i < cur ? "done" : i === cur ? "now" : ""}" ${i === cur && !held ? 'aria-current="step"' : ""}><span class="b"></span><span>${s}</span></li>`)
       .join("");
-    return `<section class="work-card" id="task-${esc(t.id)}" aria-label="맡긴 일">
+    return `<section class="work-card" id="task-${esc(t.id)}" aria-label="맡긴 일" data-goto="task-${esc(t.id)}">
       <div class="stack"><span class="t15b ellipsis">${esc(t.text)}</span><span class="dim t13">${held ? '<span style="color:var(--ask)">멈춤</span> · ' : ""}${ago < 60 ? "방금 맡김" : ago < 3600 ? `${Math.floor(ago / 60)}분 전 맡김` : `${Math.floor(ago / 3600)}시간 전 맡김`}</span></div>
       <ol class="work-steps">${steps}</ol>
       <div class="work-acts">
@@ -143,6 +143,11 @@ export function home(): Screen {
       </div>
     </section>`;
   };
+  /** 끝난 일의 내 글: 길면 3줄에서 접어 두고 누르면 펼친다 (에이전트 답은 접지 않는다) */
+  const promptFold = (t: Task) =>
+    t.text.length <= 90
+      ? `<span class="t15b">${esc(t.text)}</span>`
+      : `<details class="prompt-fold" data-k="prompt:${esc(t.id)}"><summary class="press"><span class="t15b prompt-text">${esc(t.text)}</span><span class="t12 dim prompt-more"></span></summary></details>`;
   // 끝난 일: 그 자리에 남겨 두고 확인을 눌러야 사라진다
   const doneCard = (t: Task) => {
     const es = d.history.filter((e) => e.task_id === t.id || t.order_refs.includes(e.order_ref));
@@ -150,7 +155,7 @@ export function home(): Screen {
     const failed = t.status === "failed";
     const bought = es.filter((e) => e.status === "paid" && e.receipt?.title);
     return `<section class="work-card done-card" id="task-${esc(t.id)}" aria-label="끝난 일">
-      <div class="stack"><span class="t15b">${esc(t.text)}</span>
+      <div class="stack">${promptFold(t)}
         <span class="t13" style="color:${failed ? "var(--bad-text)" : "var(--fg3)"}">${failed ? `못 끝냈어요${t.note ? ` · ${esc(t.note)}` : ""}` : `종료 · ${spent.toFixed(2)} USDC`}</span></div>
       ${t.result?.picks?.length || t.result?.weather || t.result?.data?.length ? resultBlock(t.result, d.history, t.id) : t.result?.summary ? `<p class="t14" style="line-height:21px">${esc(t.result.summary)}</p>` : ""}
       ${bought.length && !t.result?.picks?.length ? `<div class="bought">${bought.map((e) => `<button type="button" class="list-row press" data-receipt="${esc(e.id)}"><div class="stack"><span class="t14" style="font-weight:500">${esc(e.receipt!.title)}</span><span class="dim t12">${esc(e.receipt!.confirmation ? `확인 번호 ${e.receipt!.confirmation}` : (e.seller ?? ""))} · ${usdc(e.amount)} USDC</span></div><span class="t12 muted">상세보기</span></button>`).join("")}</div>` : ""}
@@ -281,7 +286,8 @@ export function home(): Screen {
         if (act === "agents") agentsSheet();
         const t = e.target as HTMLElement;
         // 상태 줄을 누르면: 승인 기다리는 결제는 그 구매 요청 시트, 하는 일은 내역에서 그 일을 펼쳐서
-        const goto = t.closest<HTMLElement>("[data-goto]")?.dataset.goto;
+        // 진행 중 카드 안의 버튼(멈추기·취소)은 이동하지 않는다
+        const goto = t.closest("button:not([data-goto]), a") ? undefined : t.closest<HTMLElement>("[data-goto]")?.dataset.goto;
         if (goto?.startsWith("req-")) {
           const r = app.data.requests.find((x) => x.id === goto.slice(4));
           if (r) openApproval(r);

@@ -34,10 +34,20 @@ export function resultBlock(r: TaskResult | undefined, history: HistoryEntry[], 
   } else if (r.summary?.trim()) {
     bubble = sayBox(`<p>${esc(r.summary.trim())}</p>`);
   }
+  // 항공권·숙소를 고른 일에서는 공개 시간표 같은 부가 자료를 접어 둔다. 자료가 답 자체인 일(시세 등)은 펼쳐 둔다
+  const foldData = !!r.picks?.length;
   const data = (r.data ?? [])
     .filter((t) => t.rows?.length)
-    .map((t) => {
+    .map((t, i) => {
       const paid = t.history_id ? history.find((e) => e.id === t.history_id) : undefined;
+      if (foldData)
+        return `<details class="pick-others data-fold" data-k="data:${esc(key)}:${i}"><summary class="press"><span>${esc(t.title)}</span><span class="dim">${ic.chevD()}</span></summary>
+        <div class="receipt-lines">${t.rows
+          .map((x) => `<div><span>${esc(x.name)}</span><span>${esc(x.value)}${x.note ? `<small class="dim t12" style="display:block">${esc(x.note)}</small>` : ""}</span></div>`)
+          .join("")}</div>
+        ${t.source ? `<span class="t12 dim">출처 · ${esc(t.source)}</span>` : ""}
+        ${paid?.receipt ? `<button type="button" class="pill press" data-receipt="${esc(paid.id)}" style="align-self:flex-start;margin-top:8px">상세보기</button>` : ""}
+      </details>`;
       return `<div class="pick">
         <div class="pick-chosen"><div class="stack"><span class="t15b">${esc(t.title)}</span></div>${paid?.receipt ? `<button type="button" class="pill press" data-receipt="${esc(paid.id)}">상세보기</button>` : ""}</div>
         <div class="receipt-lines">${t.rows

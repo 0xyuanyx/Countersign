@@ -28,6 +28,9 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
 /* 더블탭·핀치 확대 막기 (터치 미스 방지). 입력칸은 16px 이상이라 아이폰이 입력할 때 확대하지 않는다 */
+/* 내용이 창 안에 다 들어가는 화면(main.ts가 html.fits): 손으로 밀리거나 튕기지 않게. 긴 화면은 기본 스크롤 그대로 */
+html.fits { overscroll-behavior-y: none; }
+html.fits #app > .screen { touch-action: none; }
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   font-family: "Pretendard", "Pretendard Variable", system-ui, -apple-system, sans-serif;
@@ -47,13 +50,14 @@ h1, h2, p { margin: 0; }
 .dim { color: var(--fg3); }
 .hidden { display: none !important; }
 
-#app { max-width: 480px; margin: 0 auto; min-height: var(--app-h, 100dvh); position: relative; }
+#app { max-width: 480px; margin: 0 auto; position: relative; }
 
 /* ─── 화면 틀 ─── */
 .screen {
-  /* 화면 높이는 JS가 잰 실제 창 높이(--app-h). 홈 화면 앱은 켜지는 동안 dvh가 창보다 크게 잡혀
-     페이지가 길어지고 위로 밀려 제목이 상태바 밑에 들어갔다 */
-  min-height: var(--app-h, 100dvh);
+  /* 아이폰 홈 화면 앱은 내용이 창보다 짧은 화면에서만 창 바닥을 실제 화면보다 위로 잡아 탭 바가 떠 보였다
+     (긴 화면 = 정책·설정은 정상). 그래서 모든 화면을 화면 전체 높이(100lvh)보다 1px 길게 둔다 */
+  min-height: calc(100vh + 1px);
+  min-height: calc(max(100lvh, var(--app-h, 100dvh)) + 1px);
   padding: calc(16px + var(--safe-top)) 20px calc(32px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
@@ -520,3 +524,30 @@ button.receipt-link { width: 100%; background: none; border: 0; font: inherit; f
   }
 }
 .chip-net.demo { color: var(--ask); background: color-mix(in srgb, var(--ask) 14%, transparent); }
+
+/* 내역 맨 위 오늘 합계: 누르면 실제·모의로 나눈 작은 상자 */
+.spend-wrap { position: relative; }
+.spend-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--fg2); font-size: 13px; padding: 4px 0 4px 8px; margin: -4px 0; }
+.spend-btn { gap: 5px; }
+.spend-btn[aria-expanded="true"] svg { stroke: var(--fg); }
+.spend-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 248px;
+  padding: 14px 16px 12px; border-radius: 14px; background: var(--sheet, var(--card)); border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); animation: cs-in 160ms var(--ease) both;
+}
+.spend-line { display: flex; justify-content: space-between; font-size: 14px; color: var(--fg); padding: 3px 0; }
+.spend-pop p { margin: 8px 0 0; line-height: 17px; }
+
+/* 끝난 일: 내 글은 3줄에서 접기 (누르면 펼침) */
+.prompt-fold > summary { list-style: none; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.prompt-fold > summary::-webkit-details-marker { display: none; }
+.prompt-fold .prompt-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.prompt-fold[open] .prompt-text { display: block; -webkit-line-clamp: unset; }
+.prompt-fold .prompt-more::after { content: "더 보기"; }
+.prompt-fold[open] .prompt-more::after { content: "접기"; }
+/* 기본으로 접힌 비교·부가 자료 줄은 한 단계 연하게 (본문보다 덜 눈에 띄게) */
+.pick-others > summary { color: var(--fg3); }
+.data-fold { margin-top: 0; }
+.data-fold .receipt-lines { margin-bottom: 6px; }
+.task-prompt { font-size: 14px; line-height: 21px; color: var(--fg2); white-space: pre-wrap; }
+.work-card[data-goto] { cursor: pointer; }

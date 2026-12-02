@@ -22,6 +22,7 @@ export const ic = {
   check: (s = 16, c = "currentColor") => svg('<path d="M5 12.5l4 4L19 6.5"/>', s, c),
   agent: (s = 16) => svg('<path d="M5 12.5l4 4L19 6.5"/><path d="M5 20h14"/>', s, "#F7F7F9", 2),
   blocked: (s = 18, c = "#FF5C5C") => svg('<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>', s, c),
+  info: (s = 15, c = "#A0A0AA") => svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/>', s, c),
   ask: (s = 18, c = "#F5A524") => svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5h.01"/>', s, c),
   down: (s = 18) => svg('<path d="M12 5v14"/><path d="M6 13l6 6 6-6"/>', s),
   stop: (s = 18) => svg('<rect x="6" y="6" width="12" height="12" rx="2"/>', s),
