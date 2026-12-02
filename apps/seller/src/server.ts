@@ -392,6 +392,14 @@ class BookingStore {
 
 const esc = (v: string) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** 산 것의 종류별 배지: 항공권·숙소만 "예약 확정". 검색·비교(kind search)는 예약이 아니다 */
+export function bookingBadge(kind: string): { status: string; noun: string } {
+  if (kind === "flight" || kind === "hotel" || kind === "transfer") return { status: "예약 확정", noun: "예약" };
+  if (kind === "search") return { status: "검색·비교 완료 (예약 아님)", noun: "주문" };
+  if (kind === "data") return { status: "분석 전달 완료", noun: "주문" };
+  return { status: "구매 완료", noun: "주문" };
+}
+
 /** 폰에서 여는 예약 내역 한 장. 견본 데이터라 맨 위에 데모 표시를 둔다 */
 function bookingPage(res: ServerResponse, b: Booking | undefined, seller: string): void {
   const head = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -406,9 +414,9 @@ dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 16px}dt{color:#
 </style></head><body><main><div class="brand">${esc(seller)}</div>
 <div class="demo">해커톤 데모용 판매 사이트예요. 실제 항공사·호텔 예약이 아니에요.</div>`;
   const body = b
-    ? `<div class="card"><span class="status">예약 확정</span><h1>${esc(b.title)}</h1><div class="conf">예약 번호 ${esc(b.confirmation)}</div><dl>${b.lines
+    ? `<div class="card"><span class="status">${bookingBadge(b.kind).status}</span><h1>${esc(b.title)}</h1><div class="conf">${bookingBadge(b.kind).noun} 번호 ${esc(b.confirmation)}</div><dl>${b.lines
         .map((l) => `<dt>${esc(l.label)}</dt><dd>${esc(l.value)}</dd>`)
-        .join("")}<dt>예약 일시</dt><dd>${esc(b.booked_at.slice(0, 16).replace("T", " "))}</dd></dl></div>`
+        .join("")}<dt>${bookingBadge(b.kind).noun} 일시</dt><dd>${esc(b.booked_at.slice(0, 16).replace("T", " "))}</dd></dl></div>`
     : `<div class="card"><h1>예약을 찾을 수 없어요</h1><div class="conf">예약 번호를 다시 확인해 주세요.</div></div>`;
   res.writeHead(b ? 200 : 404, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
   res.end(`${head}${body}</main></body></html>`);

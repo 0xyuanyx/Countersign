@@ -244,10 +244,10 @@ export function receiptFor(item: CatalogItem, confirmation: string, goods: Recor
   if (item.details?.kind === "search") {
     // 검색 수수료 확인서에도 무엇을 받았는지(조건·후보·추천)를 남긴다
     const cmp = goods.comparison as ReturnType<typeof compareFlights> | undefined;
-    if (!cmp) return { title: item.name, kind: "service", confirmation, lines: [{ label: "결과", value: cut(String(goods.error ?? "-")) }, price] };
+    if (!cmp) return { title: item.name, kind: "search", confirmation, lines: [{ label: "결과", value: cut(String(goods.error ?? "-")) }, price] };
     return {
       title: item.name,
-      kind: "service",
+      kind: "search",
       confirmation,
       lines: [
         { label: "조건", value: cut(cmp.criteria.join(", ")) },

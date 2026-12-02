@@ -5,7 +5,7 @@ import type { HistoryEntry, Receipt, Task } from "../api.js";
 import { openSheet } from "../app.js";
 import { esc, usdc } from "../ui.js";
 
-const KIND: Record<string, string> = { flight: "항공권", hotel: "숙박", data: "데이터", weather: "날씨", stock: "주가", fx: "환율", news: "뉴스" };
+const KIND: Record<string, string> = { flight: "항공권", hotel: "숙박", search: "검색·비교", data: "데이터", weather: "날씨", stock: "주가", fx: "환율", news: "뉴스" };
 
 /** 판매자 예약 페이지: https 주소, 또는 앱 안의 데모 페이지(같은 주소에서 오는 것)만 연다 */
 function safeUrl(u?: string): string | undefined {
