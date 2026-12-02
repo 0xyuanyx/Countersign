@@ -21,7 +21,7 @@ Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 �
 | 결제 뒤 체인 대조·자동 기록 | 12/2부터 결제마다 signer가 Sepolia USDC `Transfer`와 `AuthorizationUsed` nonce를 직접 대조한 뒤 **HSK Chain 테스트넷 `EvidenceRegistry`에 자동 기록** (6건). 같은 6건을 12/3 **HSK 메인넷**에도 다시 기록 |
 | 결제 체인 | **Ethereum Sepolia(11155111)**, Circle 공식 테스트 USDC. 해커톤 운영진 안내(11/26)에 따름. HSK 테스트넷(133)은 설정으로 전환 가능 |
 | `EvidenceRegistry` 컨트랙트 | HSK **테스트넷(133)**·**Ethereum Sepolia** 배포·검증(11/26), **HSK 메인넷(177)** 배포·검증(12/3, [0x32FB…1097](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)). 결제 자체는 HSP QA의 테스트 USDC이고, HSP QA에는 메인넷 네트워크가 없음 |
-| 테스트 | TypeScript 229개(vitest) + Foundry 10개(퍼즈 포함), GitHub Actions CI |
+| 테스트 | TypeScript 232개(vitest) + Foundry 10개(퍼즈 포함), GitHub Actions CI |
 
 모든 주장의 근거와 확인 수준은 [주장 구분표](#16-주장-구분표)에 정리했습니다.
 
@@ -746,7 +746,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | **Completeness** | 키·정책·검증·서명 분리·지갑 MCP·주인 API·폰 앱·판매 서버·컨트랙트까지 한 저장소에서 끝에서 끝까지 동작(실제 HSP QA 결제 29건, 체인 대조, HSK 자동 기록 포함). 남은 것: HSK 메인넷 자동 기록, signer 사용자 분리 ([16장](#16-주장-구분표)) |
 | **Solution value** | 어떤 MCP 에이전트에든 붙는 지갑 부품. 허용한 판매자는 사람 클릭 없이 결제하고, 사람은 새 판매자만 판단 |
 | **Authenticity** | 모든 주장에 VERIFIED / REPRODUCIBLE / NOT-CLAIMED 표시. mock과 실결제를 섞어 쓰지 않음 |
-| **Code quality** | TypeScript strict, 금액 bigint, 외부 입력 zod 검증, Canonical JSON, 변조 케이스 테스트, 컨트랙트 퍼즈 테스트, 테스트 229 + 10개와 GitHub Actions CI |
+| **Code quality** | TypeScript strict, 금액 bigint, 외부 입력 zod 검증, Canonical JSON, 변조 케이스 테스트, 컨트랙트 퍼즈 테스트, 테스트 232 + 10개와 GitHub Actions CI |
 | **Team** | 개인 출품 |
 
 ---

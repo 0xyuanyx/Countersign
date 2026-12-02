@@ -12,7 +12,8 @@ A signer wallet any AI agent plugs into over MCP. It re-fetches every HSP order 
 [![Real payments](https://img.shields.io/badge/Sepolia-29%20real%20HSP%20payments-6c5ce7)](#proof-29-real-hsp-payments)
 [![HSK Chain testnet](https://img.shields.io/badge/HSK%20Chain%20testnet-EvidenceRegistry-1f6feb)](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290)
 [![HSK Chain mainnet](https://img.shields.io/badge/HSK%20Chain%20mainnet-EvidenceRegistry-0b3d91)](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)
-[![Tests](https://img.shields.io/badge/tests-229%20TS%20%2B%2010%20Foundry-2ea043)](#run-it)
+[![Red team](https://img.shields.io/badge/red%20team-60%20runs%2C%200%20lost-c0392b)](#red-team-we-reran-the-papers-attacks-on-countersign)
+[![Tests](https://img.shields.io/badge/tests-232%20TS%20%2B%2010%20Foundry-2ea043)](#run-it)
 [![CI](https://github.com/0xyuanyx/Countersign/actions/workflows/ci.yml/badge.svg)](https://github.com/0xyuanyx/Countersign/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -73,7 +74,7 @@ Harness, per-run tool logs and results: [`apps/redteam`](apps/redteam).
 | Official recommended products | ✅ | HSP Agentic Payment MCP is the core path, followed as written in the official guide ([`docs/hsp-agentic-payment_EN.md`](docs/hsp-agentic-payment_EN.md)). |
 | Safety of agent payments | ✅ | Refused before signing: swapped payee, inflated amount, wrong chain/token, prompt injection, replay, long-lived signatures. 2 swapped-payee orders on live HSP refused (`PAYEE_MISMATCH`). [Attack table](#attacks-and-results) |
 | Works with any agent | ✅ | Plain MCP server (stdio and Streamable HTTP). Run with Claude Code and Codex CLI. [Run it](#run-it) |
-| Tested | ✅ | 229 TypeScript tests (vitest) + 10 Foundry tests including a fuzz test, on GitHub Actions. |
+| Tested | ✅ | 232 TypeScript tests (vitest) + 10 Foundry tests including a fuzz test, on GitHub Actions. |
 
 ---
 
@@ -315,7 +316,7 @@ Requirements: Node.js 20+, pnpm, Foundry (contracts). A **dev** BIP-39 mnemonic 
 
 ```bash
 pnpm install
-pnpm test            # 229 TypeScript tests (vitest)
+pnpm test            # 232 TypeScript tests (vitest)
 pnpm typecheck
 pnpm test:contracts  # 10 Foundry tests (see contracts/README.md for forge-std)
 ```
