@@ -6,7 +6,7 @@ import { app, currentAgent, goneAgents, go, openSheet, refresh, refreshSoon, sel
 import { store } from "../auth.js";
 import { addrHtml, busy, countTo, esc, hhmm, ic, toast, usdc } from "../ui.js";
 import { openApproval } from "./approval.js";
-import { agentState, attached, chainName, entryTitle, paymentStatusChip, paymentStatusNotice, shortReason, spentOf, statusWord, tabs } from "./common.js";
+import { agentState, attached, chainName, entryTitle, paymentStatusChip, paymentStatusNotice, shortReason, spentOf, statusWord, tabs, sellersLine, taskText } from "./common.js";
 import { unlock } from "./gates.js";
 import { homeEmpty, isFresh, setupDone } from "./onboard.js";
 import { hideComposer, showComposer } from "../composer.js";
@@ -136,7 +136,7 @@ export function home(): Screen {
       .map((s, i) => `<li class="${held ? (i < cur ? "done" : "") : i < cur ? "done" : i === cur ? "now" : ""}" ${i === cur && !held ? 'aria-current="step"' : ""}><span class="b"></span><span>${s}</span></li>`)
       .join("");
     return `<section class="work-card" id="task-${esc(t.id)}" aria-label="맡긴 일" data-goto="task-${esc(t.id)}">
-      <div class="stack"><span class="t15b ellipsis">${esc(t.text)}</span><span class="dim t13">${held ? '<span style="color:var(--ask)">멈춤</span> · ' : ""}${ago < 60 ? "방금 맡김" : ago < 3600 ? `${Math.floor(ago / 60)}분 전 맡김` : `${Math.floor(ago / 3600)}시간 전 맡김`}</span></div>
+      <div class="stack"><span class="t15b ellipsis">${esc(taskText(t.text))}</span><span class="dim t13">${held ? '<span style="color:var(--ask)">멈춤</span> · ' : ""}${ago < 60 ? "방금 맡김" : ago < 3600 ? `${Math.floor(ago / 60)}분 전 맡김` : `${Math.floor(ago / 3600)}시간 전 맡김`}</span></div>
       <ol class="work-steps">${steps}</ol>
       <div class="work-acts">
         <button type="button" class="pill" data-task-pause="${esc(t.id)}" data-on="${held ? "1" : ""}">${held ? "다시 시작" : "이 일 멈추기"}</button>
@@ -146,9 +146,9 @@ export function home(): Screen {
   };
   /** 끝난 일의 내 글: 길면 3줄에서 접어 두고 누르면 펼친다 (에이전트 답은 접지 않는다) */
   const promptFold = (t: Task) =>
-    t.text.length <= 90
-      ? `<span class="t15b">${esc(t.text)}</span>`
-      : `<details class="prompt-fold" data-k="prompt:${esc(t.id)}"><summary class="press"><span class="t15b prompt-text">${esc(t.text)}</span><span class="t12 dim prompt-more"></span></summary></details>`;
+    (taskText(t.text).length <= 90
+      ? `<span class="t15b">${esc(taskText(t.text))}</span>`
+      : `<details class="prompt-fold" data-k="prompt:${esc(t.id)}"><summary class="press"><span class="t15b prompt-text">${esc(taskText(t.text))}</span><span class="t12 dim prompt-more"></span></summary></details>`) + sellersLine(t.text);
   // 끝난 일: 그 자리에 남겨 두고 확인을 눌러야 사라진다
   const doneCard = (t: Task) => {
     const es = d.history.filter((e) => e.task_id === t.id || t.order_refs.includes(e.order_ref));
@@ -188,7 +188,7 @@ export function home(): Screen {
   else if (pending[0]) state = { dot: "ask", word: "결제 승인 기다리는 중", sub: `${pending[0].seller} · ${usdc(pending[0].amount)} USDC`, target: `req-${pending[0].id}` };
   else if (working) {
     const stepWord = ["청구서 기다리는 중", "지갑이 확인하는 중", "결제 확정 기다리는 중", "결제 끝"][taskStep(working)];
-    state = { dot: "ask working", word: "일하는 중", sub: `${working.text} · ${stepWord}${actives.length > 1 ? ` · 외 ${actives.length - 1}개` : ""}`, target: `task-${working.id}` };
+    state = { dot: "ask working", word: "일하는 중", sub: `${taskText(working.text)} · ${stepWord}${actives.length > 1 ? ` · 외 ${actives.length - 1}개` : ""}`, target: `task-${working.id}` };
   } else
     state = {
       dot: me && !attached(me) ? "off" : "",

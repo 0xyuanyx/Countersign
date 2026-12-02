@@ -4,7 +4,7 @@
 import type { HistoryEntry, Task } from "../api.js";
 import { app, strip, type Screen } from "../app.js";
 import { dayLabel, esc, hhmm, ic, usdc } from "../ui.js";
-import { entryTitle, isSafe, offlineBanner, shortReason, spentOf, tabs } from "./common.js";
+import { entryTitle, isSafe, offlineBanner, sellersLine, taskShown, taskText, shortReason, spentOf, tabs } from "./common.js";
 import { openReceipt } from "./receipt.js";
 import { resultBlock } from "./result.js";
 import { taskStories } from "./story.js";
@@ -14,7 +14,7 @@ type Group = { key: string; at: number; title: string; task?: Task; entries: His
 function groups(): Group[] {
   const { history, tasks } = app.data;
   const byTask = new Map<string, Group>();
-  for (const t of tasks) byTask.set(t.id, { key: t.id, at: t.created_at, title: t.text, task: t, entries: [] });
+  for (const t of tasks) byTask.set(t.id, { key: t.id, at: t.created_at, title: taskText(t.text), task: t, entries: [] });
   const loose: Group[] = [];
   for (const e of history) {
     const tid = e.task_id ?? tasks.find((t) => t.order_refs.includes(e.order_ref))?.id;
@@ -110,7 +110,7 @@ export function activity(): Screen {
         <span class="chev">${ic.chevD()}</span>
       </summary>
       <div class="body">
-        ${g.task && g.task.text.length > 24 ? `<p class="task-prompt">${esc(g.task.text)}</p>` : ""}
+        ${g.task && (taskText(g.task.text).length > 24 || taskShown(g.task.text).sellers) ? promptBlock(g.task) : ""}
         ${g.task?.result ? `<div class="task-result">${resultBlock(g.task.result, app.data.history, g.key)}</div>` : ""}
         ${taskStories(entries, app.data.history, g.task)}
         ${entries.map(row).join("")}
@@ -163,4 +163,14 @@ export function activity(): Screen {
       }
     },
   };
+}
+
+/** 펼친 일의 내 글: 길면 3줄에서 접어 두고 누르면 펼친다. 추천 작업이 붙인 판매처 목록은 "N곳" 한 줄로 */
+function promptBlock(t: Task): string {
+  const text = taskText(t.text);
+  const body =
+    text.length <= 90
+      ? `<p class="task-prompt">${esc(text)}</p>`
+      : `<details class="prompt-fold" data-k="prompt-a:${esc(t.id)}"><summary class="press"><span class="task-prompt prompt-text">${esc(text)}</span><span class="t12 dim prompt-more"></span></summary></details>`;
+  return body + sellersLine(t.text);
 }

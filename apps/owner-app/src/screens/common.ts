@@ -127,3 +127,21 @@ export function agentState(a: Agent): string {
   if (a.paused) return "멈춤";
   return attached(a) ? "연결됨" : "연결 기다리는 중";
 }
+
+/**
+ * 추천 작업이 맡긴 글 끝에 붙이는 판매처 목록("이용할 수 있는 에이전트·판매처: … 고용·구매 방법이 있어.")은
+ * 에이전트에게 보내는 원문에만 두고, 화면에는 사람이 쓴 문장과 "판매처 N곳" 수만 보여 준다.
+ */
+const DIRECTORY_MARK = "이용할 수 있는 에이전트·판매처:";
+export function taskShown(text: string): { text: string; sellers: number } {
+  const i = text.indexOf(DIRECTORY_MARK);
+  if (i < 0) return { text, sellers: 0 };
+  const sellers = (text.slice(i).match(/https?:\/\//g) ?? []).length;
+  return { text: text.slice(0, i).trim() || text, sellers };
+}
+export const taskText = (text: string): string => taskShown(text).text;
+/** "판매처 4곳 사용 가능" 한 줄 (목록이 없으면 빈 글) */
+export function sellersLine(text: string): string {
+  const n = taskShown(text).sellers;
+  return n ? `<span class="t12 dim task-sellers">에이전트·판매처 ${n}곳 사용 가능</span>` : "";
+}
