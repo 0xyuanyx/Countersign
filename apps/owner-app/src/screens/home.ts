@@ -257,7 +257,7 @@ export function home(): Screen {
                   : "기본 규칙을 정하면 일을 맡길 수 있어요"
             : undefined,
         agent: agentName,
-        perTx: p?.per_tx_max ?? "0.5",
+        perTx: p?.per_tx_max ?? "5",
         dailyMax: p?.daily_max,
         recent: [...new Set([...d.tasks].sort((a, b) => b.created_at - a.created_at).map((t) => t.text))].slice(0, 3),
       });

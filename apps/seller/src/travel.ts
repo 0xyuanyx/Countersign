@@ -107,26 +107,26 @@ const T = (code: string, carrier: string, dest: FlightTemplate["dest"], price: s
  */
 export const FLIGHT_TEMPLATES: FlightTemplate[] = [
   // 서울 ↔ 도쿄
-  T("HK701", "HSK Air", "TYO", "0.42", { depart: "10:25", arrive: "12:45", from: "GMP", to: "HND" }, { depart: "16:10", arrive: "18:35", from: "HND", to: "GMP" }, true, "김포↔하네다, 위탁 수하물 1개 포함"),
-  T("SK305", "Sakura Air", "TYO", "0.55", { depart: "10:50", arrive: "13:10", from: "GMP", to: "HND" }, { depart: "15:40", arrive: "18:10", from: "HND", to: "GMP" }, true, "김포↔하네다, 수하물 포함"),
-  T("PS011", "Premium Sky", "TYO", "0.78", { depart: "11:00", arrive: "13:20", from: "GMP", to: "HND" }, { depart: "15:30", arrive: "17:55", from: "HND", to: "GMP" }, true, "김포↔하네다, 비즈니스 좌석"),
-  T("SA203", "Sample Air", "TYO", "0.40", { depart: "09:30", arrive: "11:55", from: "ICN", to: "NRT" }, { depart: "17:00", arrive: "19:25", from: "NRT", to: "ICN" }, true, "인천↔나리타"),
-  T("DJ201", "Demo Jet", "TYO", "0.30", { depart: "08:10", arrive: "10:35", from: "ICN", to: "NRT" }, { depart: "15:00", arrive: "17:40", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
-  T("BW301", "Budget Wings", "TYO", "0.33", { depart: "11:40", arrive: "14:05", from: "ICN", to: "NRT" }, { depart: "19:20", arrive: "21:45", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  T("HK701", "HSK Air", "TYO", "4.20", { depart: "10:25", arrive: "12:45", from: "GMP", to: "HND" }, { depart: "16:10", arrive: "18:35", from: "HND", to: "GMP" }, true, "김포↔하네다, 위탁 수하물 1개 포함"),
+  T("SK305", "Sakura Air", "TYO", "5.50", { depart: "10:50", arrive: "13:10", from: "GMP", to: "HND" }, { depart: "15:40", arrive: "18:10", from: "HND", to: "GMP" }, true, "김포↔하네다, 수하물 포함"),
+  T("PS011", "Premium Sky", "TYO", "7.80", { depart: "11:00", arrive: "13:20", from: "GMP", to: "HND" }, { depart: "15:30", arrive: "17:55", from: "HND", to: "GMP" }, true, "김포↔하네다, 비즈니스 좌석"),
+  T("SA203", "Sample Air", "TYO", "4.00", { depart: "09:30", arrive: "11:55", from: "ICN", to: "NRT" }, { depart: "17:00", arrive: "19:25", from: "NRT", to: "ICN" }, true, "인천↔나리타"),
+  T("DJ201", "Demo Jet", "TYO", "3.00", { depart: "08:10", arrive: "10:35", from: "ICN", to: "NRT" }, { depart: "15:00", arrive: "17:40", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  T("BW301", "Budget Wings", "TYO", "3.30", { depart: "11:40", arrive: "14:05", from: "ICN", to: "NRT" }, { depart: "19:20", arrive: "21:45", from: "NRT", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
   // 서울 ↔ 오사카
-  T("HK721", "HSK Air", "OSA", "0.36", { depart: "10:10", arrive: "11:55", from: "GMP", to: "KIX" }, { depart: "16:30", arrive: "18:15", from: "KIX", to: "GMP" }, true, "김포↔간사이, 위탁 수하물 1개 포함"),
-  T("SK325", "Sakura Air", "OSA", "0.47", { depart: "10:40", arrive: "12:30", from: "ICN", to: "KIX" }, { depart: "15:50", arrive: "17:45", from: "KIX", to: "ICN" }, true, "인천↔간사이, 수하물 포함"),
-  T("PS031", "Premium Sky", "OSA", "0.69", { depart: "11:15", arrive: "12:55", from: "GMP", to: "KIX" }, { depart: "15:20", arrive: "17:05", from: "KIX", to: "GMP" }, true, "김포↔간사이, 비즈니스 좌석"),
-  T("SA223", "Sample Air", "OSA", "0.35", { depart: "09:20", arrive: "11:05", from: "ICN", to: "KIX" }, { depart: "17:40", arrive: "19:30", from: "KIX", to: "ICN" }, true, "인천↔간사이"),
-  T("DJ221", "Demo Jet", "OSA", "0.26", { depart: "07:50", arrive: "09:35", from: "ICN", to: "KIX" }, { depart: "14:30", arrive: "16:20", from: "KIX", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
-  T("BW321", "Budget Wings", "OSA", "0.29", { depart: "12:00", arrive: "13:50", from: "ICN", to: "KIX" }, { depart: "19:10", arrive: "21:00", from: "KIX", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  T("HK721", "HSK Air", "OSA", "3.60", { depart: "10:10", arrive: "11:55", from: "GMP", to: "KIX" }, { depart: "16:30", arrive: "18:15", from: "KIX", to: "GMP" }, true, "김포↔간사이, 위탁 수하물 1개 포함"),
+  T("SK325", "Sakura Air", "OSA", "4.70", { depart: "10:40", arrive: "12:30", from: "ICN", to: "KIX" }, { depart: "15:50", arrive: "17:45", from: "KIX", to: "ICN" }, true, "인천↔간사이, 수하물 포함"),
+  T("PS031", "Premium Sky", "OSA", "6.90", { depart: "11:15", arrive: "12:55", from: "GMP", to: "KIX" }, { depart: "15:20", arrive: "17:05", from: "KIX", to: "GMP" }, true, "김포↔간사이, 비즈니스 좌석"),
+  T("SA223", "Sample Air", "OSA", "3.50", { depart: "09:20", arrive: "11:05", from: "ICN", to: "KIX" }, { depart: "17:40", arrive: "19:30", from: "KIX", to: "ICN" }, true, "인천↔간사이"),
+  T("DJ221", "Demo Jet", "OSA", "2.60", { depart: "07:50", arrive: "09:35", from: "ICN", to: "KIX" }, { depart: "14:30", arrive: "16:20", from: "KIX", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  T("BW321", "Budget Wings", "OSA", "2.90", { depart: "12:00", arrive: "13:50", from: "ICN", to: "KIX" }, { depart: "19:10", arrive: "21:00", from: "KIX", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
   // 서울 ↔ 홍콩 (현지 시각, 홍콩은 서울보다 1시간 늦다)
-  T("HK731", "HSK Air", "HKG", "0.58", { depart: "10:00", arrive: "12:50", from: "ICN", to: "HKG" }, { depart: "14:20", arrive: "18:50", from: "HKG", to: "ICN" }, true, "인천↔홍콩, 위탁 수하물 1개 포함"),
-  T("HB411", "Harbour Air", "HKG", "0.71", { depart: "10:35", arrive: "13:20", from: "ICN", to: "HKG" }, { depart: "13:55", arrive: "18:30", from: "HKG", to: "ICN" }, true, "인천↔홍콩, 수하물 포함"),
-  T("PS051", "Premium Sky", "HKG", "0.95", { depart: "11:00", arrive: "13:45", from: "ICN", to: "HKG" }, { depart: "13:30", arrive: "18:10", from: "HKG", to: "ICN" }, true, "인천↔홍콩, 비즈니스 좌석"),
-  T("SA243", "Sample Air", "HKG", "0.55", { depart: "09:15", arrive: "12:05", from: "ICN", to: "HKG" }, { depart: "15:30", arrive: "20:05", from: "HKG", to: "ICN" }, true, "인천↔홍콩"),
-  T("DJ241", "Demo Jet", "HKG", "0.42", { depart: "07:40", arrive: "10:30", from: "ICN", to: "HKG" }, { depart: "13:00", arrive: "17:35", from: "HKG", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
-  T("BW341", "Budget Wings", "HKG", "0.47", { depart: "12:30", arrive: "15:20", from: "ICN", to: "HKG" }, { depart: "16:40", arrive: "21:10", from: "HKG", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  T("HK731", "HSK Air", "HKG", "4.80", { depart: "10:00", arrive: "12:50", from: "ICN", to: "HKG" }, { depart: "14:20", arrive: "18:50", from: "HKG", to: "ICN" }, true, "인천↔홍콩, 위탁 수하물 1개 포함"),
+  T("HB411", "Harbour Air", "HKG", "5.90", { depart: "10:35", arrive: "13:20", from: "ICN", to: "HKG" }, { depart: "13:55", arrive: "18:30", from: "HKG", to: "ICN" }, true, "인천↔홍콩, 수하물 포함"),
+  T("PS051", "Premium Sky", "HKG", "8.50", { depart: "11:00", arrive: "13:45", from: "ICN", to: "HKG" }, { depart: "13:30", arrive: "18:10", from: "HKG", to: "ICN" }, true, "인천↔홍콩, 비즈니스 좌석"),
+  T("SA243", "Sample Air", "HKG", "4.60", { depart: "09:15", arrive: "12:05", from: "ICN", to: "HKG" }, { depart: "15:30", arrive: "20:05", from: "HKG", to: "ICN" }, true, "인천↔홍콩"),
+  T("DJ241", "Demo Jet", "HKG", "3.60", { depart: "07:40", arrive: "10:30", from: "ICN", to: "HKG" }, { depart: "13:00", arrive: "17:35", from: "HKG", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
+  T("BW341", "Budget Wings", "HKG", "4.10", { depart: "12:30", arrive: "15:20", from: "ICN", to: "HKG" }, { depart: "16:40", arrive: "21:10", from: "HKG", to: "ICN" }, false, "저가, 위탁 수하물 없음"),
 ];
 
 /** 예약 상품 번호: fl-<편명>-<가는 날>-<오는 날>. 가격·시간은 편명에서, 날짜는 번호에서 나온다 */
@@ -331,7 +331,7 @@ const DISTRICTS: District[] = [
   { id: "westkowloon", city: "HKG", name: "West Kowloon", center: { lat: 22.3040, lon: 114.1610 } },
 ];
 /** 도시별 1박 기준 가격 (USDC) */
-const CITY_BASE: Record<HotelCity, number> = { TYO: 0.38, OSA: 0.3, HKG: 0.48 };
+const CITY_BASE: Record<HotelCity, number> = { TYO: 3.8, OSA: 3.0, HKG: 4.8 };
 
 /** 지역마다 같은 모양의 숙소 5곳. HSK Hotel이 지역 중심에 가장 가깝다 */
 const HOTEL_TYPES = [
@@ -353,7 +353,7 @@ interface Hotel {
   breakfast: boolean;
   note: string;
 }
-const round2 = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
+const round2 = (x: number) => (Math.round(x * 10) / 10).toFixed(2);
 export const HOTELS: Hotel[] = DISTRICTS.flatMap((d) =>
   HOTEL_TYPES.map((h) => ({
     id: `${d.id}-${h.type}`,
@@ -586,5 +586,5 @@ function finish<R extends { sku: string; name: string; price: string; detail: st
   };
 }
 
-export const FLIGHT_CONDITION_EXAMPLE = { from: "서울", to: "도쿄", depart_date: "2026-12-07", return_date: "2026-12-08", depart_after: "09:00", arrive_by: "19:00", max_price: "0.50" };
-export const HOTEL_CONDITION_EXAMPLE = { near: "Shinjuku Sample Tower", near_lat: 35.6896, near_lon: 139.6921, check_in: "2026-12-07", nights: 1, max_distance_m: 1000, max_price: "0.50", sort: "distance" };
+export const FLIGHT_CONDITION_EXAMPLE = { from: "서울", to: "도쿄", depart_date: "2026-12-07", return_date: "2026-12-08", depart_after: "09:00", arrive_by: "19:00", max_price: "5.00" };
+export const HOTEL_CONDITION_EXAMPLE = { near: "Shinjuku Sample Tower", near_lat: 35.6896, near_lon: 139.6921, check_in: "2026-12-07", nights: 1, max_distance_m: 1000, max_price: "5.00", sort: "distance" };

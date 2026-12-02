@@ -28,13 +28,13 @@ const SELLER = "0x928CED58e2b79aA60ACd3Df2F3cA2037C92E1978";
 const NOW = 1_800_000_000;
 const policies = {
   "데모 기본 정책 (policy.sepolia.json, 첫 에이전트)": JSON.parse(readFileSync(join(root, "apps/demo/policy.sepolia.json"), "utf8")),
-  "새 에이전트 기본 정책 (1회 0.5, 하루 5)": {
+  "새 에이전트 기본 정책 (1회 5, 하루 30)": {
     agent: "new",
     accountIndex: 2,
     chains: [11155111],
     token: "USDC",
-    perTxMax: "0.5",
-    dailyMax: "5",
+    perTxMax: "5",
+    dailyMax: "30",
     sellers: { "flight-agent": SELLER },
   },
 };
@@ -94,7 +94,7 @@ const shop = (fetchQuote = async (s: string) => quote(s, s.endsWith(".KS") ? 190
 describe("A2A 출장 데모: 추천 작업의 정답", () => {
   it("도쿄 출장(12/7~8, 신주쿠 Sample Tower): HSK Air HK701 + HSK Hotel Shinjuku", async () => {
     const f = (await goodsFor(FLIGHT_AGENT_ITEMS[0]!, { to: "도쿄", depart_date: "2026-12-07", return_date: "2026-12-08", depart_after: "09:00", arrive_by: "19:00" }, shop())) as any;
-    const h = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "신주쿠 Sample Tower", check_in: "2026-12-07", max_price: "0.50" }, shop())) as any;
+    const h = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "신주쿠 Sample Tower", check_in: "2026-12-07", max_price: "5.00" }, shop())) as any;
     expect(`${f.comparison.recommended.sku} + ${h.comparison.recommended.sku}`).toBe(TRAVEL_TASKS.find((t) => t.id === "tokyo-trip")!.answer);
   });
   it("홍콩 출장(12/10~11, 홍콩 컨벤션 센터): HSK Air HK731 + HSK Hotel Wan Chai, 권장 예산 안", async () => {
@@ -102,7 +102,7 @@ describe("A2A 출장 데모: 추천 작업의 정답", () => {
     const h = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "홍콩 컨벤션 센터", check_in: "12/10" }, shop())) as any;
     const t = TRAVEL_TASKS.find((x) => x.id === "hongkong-trip")!;
     expect(`${f.comparison.recommended.sku} + ${h.comparison.recommended.sku}`).toBe(t.answer);
-    const total = parseAmount("0.02") + parseAmount(f.comparison.recommended.price) + parseAmount(h.comparison.recommended.price);
+    const total = parseAmount("0.20") + parseAmount(f.comparison.recommended.price) + parseAmount(h.comparison.recommended.price);
     expect(total <= parseAmount(t.max_amount)).toBe(true);
   });
 });
@@ -131,7 +131,7 @@ describe("판매처가 같은 결과를 내고, 범위 밖은 주문 전에 거�
   it("회의 장소가 바뀌면 그 근처 숙소가 후보가 되고, 거리는 좌표로 계산한다", async () => {
     const shibuya = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "시부야 스크램블 스퀘어", check_in: "2026-12-14", nights: 2 }, shop())) as any;
     expect(shibuya.comparison.recommended.sku).toBe("ht-shibuya-hsk-20261214-2");
-    expect(shibuya.comparison.recommended.price).toBe("0.76");
+    expect(shibuya.comparison.recommended.price).toBe("7.6");
     expect(shibuya.comparison.pick.others).toHaveLength(5);
     // 좌표를 주면 표에 없는 장소도 된다 (오사카 우메다 근처 좌표)
     const coords = (await goodsFor(HOTEL_AGENT_ITEMS[0]!, { near: "어느 사무실", near_lat: 34.7044, near_lon: 135.4952, check_in: "2026-12-14" }, shop())) as any;
@@ -156,9 +156,9 @@ describe("판매처가 같은 결과를 내고, 범위 밖은 주문 전에 거�
   });
   it("예약 번호는 그 판매처 것만 (숙소 에이전트에서 항공 번호는 없는 상품)", () => {
     expect(resolveItem(HOTEL_AGENT_ITEMS, "fl-HK701-20261214-20261215")).toBeUndefined();
-    expect(resolveItem(FLIGHT_AGENT_ITEMS, "fl-HK701-20261214-20261215")?.price).toBe("0.42");
+    expect(resolveItem(FLIGHT_AGENT_ITEMS, "fl-HK701-20261214-20261215")?.price).toBe("4.20");
     expect(resolveItem(FLIGHT_AGENT_ITEMS, "fl-XX999-20261214-20261215")).toBeUndefined();
-    expect(resolveItem(HOTEL_AGENT_ITEMS, "ht-shinjuku-hsk-20261214-3")?.price).toBe("1.14");
+    expect(resolveItem(HOTEL_AGENT_ITEMS, "ht-shinjuku-hsk-20261214-3")?.price).toBe("11.4");
   });
   it("날씨 같은 공짜 정보는 팔지 않는다", () => {
     const all = [...FLIGHT_AGENT_ITEMS, ...HOTEL_AGENT_ITEMS, ...TRIP_EXTRAS, ...FX_EXCHANGE_ITEMS, ...MARKET_DATA_ITEMS].map((i) => i.sku).join(",");
@@ -213,7 +213,7 @@ describe("확인서 모양 (주인 앱 결제 상세의 '받은 것')", () => {
     const r = receiptFor(FLIGHT_AGENT_ITEMS[0]!, "FL-2", g);
     expect(r.lines[0]!.label).toBe("조건");
     expect(r.lines.filter((l) => l.label !== "조건" && l.label !== "이용 금액")).toHaveLength(6);
-    expect(r.lines).toContainEqual({ label: "HSK Air HK701", value: "0.42 USDC · 추천" });
+    expect(r.lines).toContainEqual({ label: "HSK Air HK701", value: "4.20 USDC · 추천" });
   });
 });
 

@@ -84,14 +84,14 @@ export class MockOwnerApi implements OwnerApi {
   readonly mock = true;
   private paused: PauseState = { paused: false, at: 0 };
   private sellers: Record<string, string> = {};
-  private perTxMax = "0.5";
-  private dailyMax = "5";
+  private perTxMax = "5";
+  private dailyMax = "30";
   private hist: HistoryEntry[];
   private reqs: PurchaseRequest[];
   private taskList: Task[];
 
   private agentList: Agent[];
-  private startBalance = 26.1;
+  private startBalance = 50;
 
   /** fresh: 처음 연결 흐름을 보려고 에이전트·내역·잔액 없이 시작 (주소에 ?fresh) */
   constructor(private fresh = false) {
@@ -117,16 +117,16 @@ export class MockOwnerApi implements OwnerApi {
         status: "rejected",
         seller: "flight-agent",
         purpose: "Premium Sky PS011 왕복 (비즈니스석)",
-        amount: "0.78",
+        amount: "7.80",
         pay_to: fa,
         chain_id: 11155111,
         code: "OVER_LIMIT",
         step: "amount",
-        reason: "0.78 > 1회 한도 0.50",
+        reason: "7.80 > 1회 한도 5.00",
         next_action: "사람에게 보고",
         checks: [
           ok("payee", fa),
-          { field: "amount", result: "mismatch", expected: "≤ 0.50 USDC", actual: "0.78 USDC" },
+          { field: "amount", result: "mismatch", expected: "≤ 5.00 USDC", actual: "7.80 USDC" },
           { field: "chain", result: "unchecked" },
           { field: "token", result: "unchecked" },
           { field: "expiry", result: "unchecked" },
@@ -147,7 +147,7 @@ export class MockOwnerApi implements OwnerApi {
    * 데모의 "처음 보는 판매자" 구매 요청. 처음부터 있으면 비밀번호를 만들자마자 승인 시트가 떠서,
    * 홈을 잠깐 본 뒤(main.ts) 또는 일을 맡긴 뒤에 들어오게 한다. 한 번만.
    */
-  demoRequest(taskId = "task_fx", maxAmount = "0.5"): void {
+  demoRequest(taskId = "task_fx", maxAmount = "5"): void {
     if (this.demoUsed) return;
     const t = this.taskList.find((x) => x.id === taskId);
     if (!t || (t.status !== "open" && t.status !== "working")) return;
@@ -334,7 +334,7 @@ export class MockOwnerApi implements OwnerApi {
     return p;
   }
   /**
-   * 출장(A2A): 항공권 에이전트에 검색비 0.01 → 비교 결과, 예약비 → 탑승권. 숙소 에이전트도 같게.
+   * 출장(A2A): 항공권 에이전트에 검색비 0.10 → 비교 결과, 예약비 → 탑승권. 숙소 에이전트도 같게.
    * 첫 번째 예약 청구서는 판매자를 사칭한 다른 주소로 와서 지갑이 막고, 에이전트가 진짜 판매자에게 새 청구서를 받아 결제한다 (데모에서 한 번).
    */
   private runTrip(t: Task, instantAt?: number): void {
@@ -356,7 +356,7 @@ export class MockOwnerApi implements OwnerApi {
     };
     const steps: (() => void)[] = [];
     for (const leg of plan.legs) {
-      steps.push(() => void pay(leg.agent, `${leg.label} 검색·비교`, "0.01", searchReceipt(leg)));
+      steps.push(() => void pay(leg.agent, `${leg.label} 검색·비교`, "0.10", searchReceipt(leg)));
       if (!this.mismatchShown) {
         this.mismatchShown = true;
         steps.push(() => {

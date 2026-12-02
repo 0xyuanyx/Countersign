@@ -138,7 +138,7 @@ describe("취급 범위 밖 조건은 주문 전에 거절 (HSP 주문도 수수
     const yes = await post({ sku: "flight-search", conditions: { to: "도쿄", depart_date: "2026-12-14", return_date: "2026-12-15" } });
     expect(yes.status).toBe(201);
     const book = await post({ sku: "fl-HK701-20261214-20261215" });
-    expect(book.json).toMatchObject({ price: "0.42" });
+    expect(book.json).toMatchObject({ price: "4.2" });
     expect(created).toBe(2);
   });
 });

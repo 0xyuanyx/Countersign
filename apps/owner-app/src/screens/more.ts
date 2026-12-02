@@ -79,8 +79,8 @@ export function policy(): Screen {
           });
       root.addEventListener("click", (e) => {
         const act = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
-        if (act === "per") editLimit("perTxMax", p?.per_tx_max ?? "0.5", p?.daily_max ?? "5");
-        if (act === "daily") editLimit("dailyMax", p?.daily_max ?? "5", p?.per_tx_max ?? "0.5");
+        if (act === "per") editLimit("perTxMax", p?.per_tx_max ?? "5", p?.daily_max ?? "30");
+        if (act === "daily") editLimit("dailyMax", p?.daily_max ?? "30", p?.per_tx_max ?? "5");
         if (act === "agents") void import("./home.js").then((m) => m.agentsSheet());
         if (act === "fee") void editFee(root.querySelector("[data-fee]")?.getAttribute("data-v") ?? (p?.max_network_fee === undefined ? undefined : (p.max_network_fee ?? "0")));
       });

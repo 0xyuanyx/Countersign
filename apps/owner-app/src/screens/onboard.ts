@@ -228,8 +228,8 @@ export function leaveConnect(): void {
 export function agentSetup(id: string): Screen {
   const a = app.data.agents.find((x) => x.id === id);
   const p = app.data.policy;
-  const per = usdc(p?.per_tx_max ?? "0.5");
-  const daily = usdc(p?.daily_max ?? "5");
+  const per = usdc(p?.per_tx_max ?? "5");
+  const daily = usdc(p?.daily_max ?? "30");
   const net = chainName(chainIds(p)[0]) || "Ethereum Sepolia";
   const limitRow = (key: string, label: string, sub: string, v: string) => `
     <label class="limit-row" for="lim-${key}">

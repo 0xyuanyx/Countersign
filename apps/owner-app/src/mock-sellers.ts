@@ -19,10 +19,10 @@ const ref = (p: string) => `${p}-${String(Date.now()).slice(-5)}`;
 
 /** 판매 서버(apps/seller)의 데모 상품과 같은 이름·값. 화면 코드는 이 표를 모른다 */
 const EXTRAS: [RegExp, string, number, { label: string; value: string }[]][] = [
-  [/esim|유심|데이터 ?로밍/i, "일본 eSIM 3일", 0.08, [{ label: "데이터", value: "하루 2GB · 3일" }, { label: "개통", value: "도착 후 QR로 바로" }]],
-  [/보험/, "출장 여행자 보험 2일", 0.2, [{ label: "기간", value: "12/07 ~ 12/08" }, { label: "보장", value: "상해·질병 의료비, 휴대품" }]],
-  [/라운지/, "인천공항 라운지 1회", 0.25, [{ label: "장소", value: "인천공항 T1 라운지" }, { label: "이용", value: "출발 당일 1회" }]],
-  [/픽업|리무진|신주쿠까지/, "하네다공항 → 신주쿠 픽업", 0.15, [{ label: "출발", value: "하네다 국제선 도착 로비" }, { label: "도착", value: "신주쿠 숙소 앞" }]],
+  [/esim|유심|데이터 ?로밍/i, "일본 eSIM 3일", 0.8, [{ label: "데이터", value: "하루 1GB · 3일" }, { label: "개통", value: "도착 후 QR로 바로" }]],
+  [/보험/, "출장 여행자 보험 2일", 2, [{ label: "기간", value: "12/07 ~ 12/08" }, { label: "보장", value: "상해·질병 의료비, 휴대품" }]],
+  [/라운지/, "인천공항 라운지 1회", 2.5, [{ label: "장소", value: "인천공항 T1 라운지" }, { label: "이용", value: "출발 당일 1회" }]],
+  [/픽업|리무진|신주쿠까지/, "하네다공항 → 신주쿠 픽업", 1.5, [{ label: "출발", value: "하네다 국제선 도착 로비" }, { label: "도착", value: "신주쿠 숙소 앞" }]],
 ];
 
 export function mockProduct(text: string, budget: number): MockProduct {
@@ -64,7 +64,7 @@ export function mockProduct(text: string, budget: number): MockProduct {
     return {
       seller: "fx-exchange",
       purpose: "공항 엔화 현금 수령 예약 (5만 엔)",
-      price: cap(0.3),
+      price: cap(3),
       reason: "공항에서 바로 받을 수 있는 환전 예약 중 수수료가 가장 낮았어요",
       result: { data: [{ title: "공항 엔화 현금 수령 예약", rows: lines.map((l) => ({ name: l.label, value: l.value })), source: "fx-exchange" }] },
       receipt: { title: "공항 엔화 현금 수령 예약", kind: "data", lines, confirmation: ref("FX") },
@@ -91,7 +91,7 @@ export function mockProduct(text: string, budget: number): MockProduct {
     return {
       seller: "market-data",
       purpose: "코스피 시가총액 상위 5종목 실시간 시세",
-      price: cap(0.03),
+      price: cap(0.3),
       reason: "실시간 시세는 공짜로 볼 수 없어서 가장 싼 시세 판매처를 골랐어요",
       result: { data: [{ title: `코스피 상위 종목 실시간 시세 · ${md(0)}`, rows, source: "market-data" }] },
       receipt: { title: "코스피 상위 종목 실시간 시세", kind: "data", lines: rows.map((r) => ({ label: r.name, value: `${r.value} (${r.note})` })), confirmation: ref("MK") },
@@ -109,14 +109,14 @@ export function mockProduct(text: string, budget: number): MockProduct {
   return {
     seller: "demo-store",
     purpose: `${topic} 1건`,
-    price: cap(said ? Number(said) : 0.1),
+    price: cap(said ? Number(said) : 1),
     reason: "부탁한 것을 파는 곳 중 가장 싼 곳이에요",
     result: { data: [{ title: topic, rows: lines.map((l) => ({ name: l.label, value: l.value })), source: "demo-store" }] },
     receipt: { title: topic, kind: "data", lines, confirmation: ref("DS") },
   };
 }
 
-// ─── 출장(A2A): 항공권 에이전트·숙소 에이전트에게 검색비(0.01)를 내고 비교 결과를 받은 뒤 예약비를 낸다 ───
+// ─── 출장(A2A): 항공권 에이전트·숙소 에이전트에게 검색비(0.10)를 내고 비교 결과를 받은 뒤 예약비를 낸다 ───
 // 판매 서버(apps/seller/src/catalog.ts)의 데모 상품과 같은 이름·값. 화면은 이 값을 모른다 (지갑 서버 내역·결과로만 그린다)
 
 export function isTrip(text: string): boolean {
@@ -147,13 +147,13 @@ export function tripPlan(text: string): { legs: TripLeg[]; weather?: TaskResult[
       chosen: {
         name: "HSK Air HK701",
         detail: "10:25 출발 · 18:35 김포 도착",
-        price: "0.42",
+        price: "4.20",
         facts: [{ label: "출발", value: "10:25" }, { label: "서울 도착", value: "18:35" }, { label: "수하물", value: "포함" }],
       },
       others: [
-        { name: "Sakura Air SK305", detail: "김포↔하네다", price: "0.55", facts: [{ label: "출발", value: "10:50" }, { label: "서울 도착", value: "18:10" }, { label: "수하물", value: "포함" }], reason: "조건은 맞지만 0.13 USDC 더 비싸요" },
-        { name: "Premium Sky PS011", detail: "비즈니스 좌석", price: "0.78", facts: [{ label: "출발", value: "11:00" }, { label: "서울 도착", value: "17:55" }, { label: "수하물", value: "포함" }], reason: "1회 최대 0.50 USDC를 넘어요" },
-        { name: "Demo Jet DJ201", detail: "인천↔나리타 · 저가", price: "0.30", facts: [{ label: "출발", value: "08:10" }, { label: "서울 도착", value: "17:40" }, { label: "수하물", value: "없음" }], reason: "09시 전에 출발해요" },
+        { name: "Sakura Air SK305", detail: "김포↔하네다", price: "5.50", facts: [{ label: "출발", value: "10:50" }, { label: "서울 도착", value: "18:10" }, { label: "수하물", value: "포함" }], reason: "조건은 맞지만 1.30 USDC 더 비싸요" },
+        { name: "Premium Sky PS011", detail: "비즈니스 좌석", price: "7.80", facts: [{ label: "출발", value: "11:00" }, { label: "서울 도착", value: "17:55" }, { label: "수하물", value: "포함" }], reason: "1회 최대 5.00 USDC를 넘어요" },
+        { name: "Demo Jet DJ201", detail: "인천↔나리타 · 저가", price: "3.00", facts: [{ label: "출발", value: "08:10" }, { label: "서울 도착", value: "17:40" }, { label: "수하물", value: "없음" }], reason: "09시 전에 출발해요" },
       ],
       receipt: {
         title: "HSK Air HK701",
@@ -177,13 +177,13 @@ export function tripPlan(text: string): { legs: TripLeg[]; weather?: TaskResult[
       chosen: {
         name: "HSK Hotel Shinjuku",
         detail: "회의 장소까지 150m · 평점 4.6 · 조식 포함",
-        price: "0.38",
+        price: "3.80",
         facts: [{ label: "거리", value: "150m" }, { label: "평점", value: "4.6" }, { label: "조식", value: "포함" }],
       },
       others: [
-        { name: "Shinjuku Station Hotel", detail: "역 바로 앞", price: "0.46", facts: [{ label: "거리", value: "600m" }, { label: "평점", value: "4.1" }, { label: "조식", value: "없음" }], reason: "더 멀고 평점이 낮아요" },
-        { name: "Shinjuku Grand", detail: "고급", price: "0.72", facts: [{ label: "거리", value: "300m" }, { label: "평점", value: "4.7" }, { label: "조식", value: "포함" }], reason: "1회 최대 0.50 USDC를 넘어요" },
-        { name: "Nishi-Shinjuku Inn", detail: "도보 15분", price: "0.30", facts: [{ label: "거리", value: "1.2km" }, { label: "평점", value: "3.9" }, { label: "조식", value: "없음" }], reason: "회의 장소에서 1km 넘게 떨어져 있어요" },
+        { name: "Shinjuku Station Hotel", detail: "역 바로 앞", price: "4.60", facts: [{ label: "거리", value: "600m" }, { label: "평점", value: "4.1" }, { label: "조식", value: "없음" }], reason: "더 멀고 평점이 낮아요" },
+        { name: "Shinjuku Grand", detail: "고급", price: "7.20", facts: [{ label: "거리", value: "300m" }, { label: "평점", value: "4.7" }, { label: "조식", value: "포함" }], reason: "1회 최대 5.00 USDC를 넘어요" },
+        { name: "Nishi-Shinjuku Inn", detail: "도보 15분", price: "3.00", facts: [{ label: "거리", value: "1.2km" }, { label: "평점", value: "3.9" }, { label: "조식", value: "없음" }], reason: "회의 장소에서 1km 넘게 떨어져 있어요" },
       ],
       receipt: {
         title: "HSK Hotel Shinjuku",

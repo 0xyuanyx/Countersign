@@ -5,8 +5,8 @@
     133
   ],
   "token": "USDC",
-  "perTxMax": "2.5",
-  "dailyMax": "10",
+  "perTxMax": "5",
+  "dailyMax": "30",
   "sellers": {
     "flight-agent": "0x928CED58e2b79aA60ACd3Df2F3cA2037C92E1978",
     "hotel-agent": "0x928eD053E0a0E3aF6795ac081Af57fbC759Cd984",

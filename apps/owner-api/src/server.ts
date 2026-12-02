@@ -383,7 +383,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       }
       const { connection, token, info } = registry.create(body.data.name, now());
       if (info.accountIndex !== 1 && d.newAgentPolicy) {
-        // 새 에이전트 기본 정책 (앱 요청: 1회 0.5, 하루 5, 판매자 없음, Ethereum Sepolia)
+        // 새 에이전트 기본 정책 (1회 5, 하루 30, 판매자 없음, Ethereum Sepolia)
         // 기본값을 넣은 것은 서버다: 주인이 앱에서 저장하기 전까지는 미확인으로 둔다
         policyOf(info).update(d.newAgentPolicy, { keepUnconfirmed: true });
       }

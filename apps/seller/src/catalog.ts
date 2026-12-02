@@ -37,35 +37,35 @@ import { QuoteCache, analyze, getQuotes, symbolsFor, yahooFetcher, type QuoteFet
 export const FLIGHT_SEARCH: CatalogItem = {
   sku: "flight-search",
   name: "항공권 검색·비교 (조건에 맞는 편 추천)",
-  price: "0.01",
+  price: "0.10",
   details: { kind: "search", of: "flight", coverage: COVERAGE.flights },
 };
 export const HOTEL_SEARCH: CatalogItem = {
   sku: "hotel-search",
   name: "숙소 검색·비교 (조건에 맞는 곳 추천)",
-  price: "0.01",
+  price: "0.10",
   details: { kind: "search", of: "hotel", coverage: COVERAGE.hotels },
 };
 
 /** 출장 준비물 가게: 실생활에서도 돈을 내는 것들 */
 export const TRIP_EXTRAS: CatalogItem[] = [
-  { sku: "esim-japan-3d", name: "일본 eSIM 3일", price: "0.08", example: "일본 eSIM 3일권 사 줘", details: { kind: "esim", 지역: "일본", 기간: "3일 (현지 망에 처음 연결한 때부터)", 데이터: "하루 1GB, 넘으면 저속", 받는_법: "확인서의 QR로 설치" } },
-  { sku: "travel-insurance-2d", name: "출장 여행자 보험 2일", price: "0.20", example: "출장 여행자 보험 들어 줘", details: { kind: "insurance", 기간: "2일", 보장: "상해·질병 의료비, 휴대품 손해, 항공기 지연" } },
-  { sku: "lounge-icn", name: "인천공항 라운지 1회", price: "0.25", example: "인천공항 라운지 이용권 사 줘", details: { kind: "lounge", 장소: "인천공항 제1·2여객터미널", 이용: "1회, 3시간까지" } },
-  { sku: "transfer-hnd", name: "하네다공항 → 신주쿠 픽업", price: "0.15", example: "하네다공항에서 호텔까지 픽업 예약해 줘", details: { kind: "transfer", 구간: "하네다공항 → 신주쿠 숙소", 차량: "세단 1대, 3명까지" } },
+  { sku: "esim-japan-3d", name: "일본 eSIM 3일", price: "0.80", example: "일본 eSIM 3일권 사 줘", details: { kind: "esim", 지역: "일본", 기간: "3일 (현지 망에 처음 연결한 때부터)", 데이터: "하루 1GB, 넘으면 저속", 받는_법: "확인서의 QR로 설치" } },
+  { sku: "travel-insurance-2d", name: "출장 여행자 보험 2일", price: "2.00", example: "출장 여행자 보험 들어 줘", details: { kind: "insurance", 기간: "2일", 보장: "상해·질병 의료비, 휴대품 손해, 항공기 지연" } },
+  { sku: "lounge-icn", name: "인천공항 라운지 1회", price: "2.50", example: "인천공항 라운지 이용권 사 줘", details: { kind: "lounge", 장소: "인천공항 제1·2여객터미널", 이용: "1회, 3시간까지" } },
+  { sku: "transfer-hnd", name: "하네다공항 → 신주쿠 픽업", price: "1.50", example: "하네다공항에서 호텔까지 픽업 예약해 줘", details: { kind: "transfer", 구간: "하네다공항 → 신주쿠 숙소", 차량: "세단 1대, 3명까지" } },
 ];
 
 /** 시장 분석 에이전트: 실제 공개 시세로 정리·분석하는 일 (시세 자체는 공짜라 팔지 않는다) */
 export const MARKET_DATA_ITEMS: CatalogItem[] = [
-  { sku: "market-overview", name: "오늘 시장 한눈에 (코스피·코스닥·나스닥·S&P 500·환율)", price: "0.03", example: "오늘 시장 한눈에 정리해 줘" },
-  { sku: "kospi-bluechip-brief", name: "코스피 대형주 5종목 브리핑", price: "0.03", example: "코스피 대형주 5종목 시세랑 흐름 정리해 줘" },
-  { sku: "nasdaq-bigtech-brief", name: "나스닥 빅테크 5종목 브리핑", price: "0.03", example: "나스닥 빅테크 5종목 시세랑 흐름 정리해 줘" },
-  { sku: "watchlist-brief", name: "관심 종목 브리핑 (최대 5종목, conditions.symbols)", price: "0.05", example: "삼성전자·SK하이닉스·엔비디아 시세랑 흐름 정리해 줘" },
+  { sku: "market-overview", name: "오늘 시장 한눈에 (코스피·코스닥·나스닥·S&P 500·환율)", price: "0.30", example: "오늘 시장 한눈에 정리해 줘" },
+  { sku: "kospi-bluechip-brief", name: "코스피 대형주 5종목 브리핑", price: "0.30", example: "코스피 대형주 5종목 시세랑 흐름 정리해 줘" },
+  { sku: "nasdaq-bigtech-brief", name: "나스닥 빅테크 5종목 브리핑", price: "0.30", example: "나스닥 빅테크 5종목 시세랑 흐름 정리해 줘" },
+  { sku: "watchlist-brief", name: "관심 종목 브리핑 (최대 5종목, conditions.symbols)", price: "0.50", example: "삼성전자·SK하이닉스·엔비디아 시세랑 흐름 정리해 줘" },
 ];
 
 /** 처음 보는 판매자 (주인 승인 흐름용): 환전 예약 */
 export const FX_EXCHANGE_ITEMS: CatalogItem[] = [
-  { sku: "fx-cash-pickup", name: "공항 엔화 현금 수령 예약 (5만 엔)", price: "0.30", example: "공항에서 받을 엔화 환전 예약해 줘" },
+  { sku: "fx-cash-pickup", name: "공항 엔화 현금 수령 예약 (5만 엔)", price: "3.00", example: "공항에서 받을 엔화 환전 예약해 줘" },
 ];
 
 export const FLIGHT_AGENT_ITEMS: CatalogItem[] = [FLIGHT_SEARCH];
@@ -154,7 +154,7 @@ export function agentCard(name: string, base: string) {
       agent: name,
       role: flight ? "항공권 예약 에이전트 (검색·비교·예약 대행)" : "숙소 예약 에이전트 (검색·비교·예약 대행)",
       coverage: flight ? COVERAGE.flights : COVERAGE.hotels,
-      fee: "검색·비교 1회 0.01 USDC, 예약은 상품 가격. 취급 범위 밖 조건은 주문 단계에서 거절(수수료 없음)",
+      fee: "검색·비교 1회 0.10 USDC, 예약은 상품 가격. 취급 범위 밖 조건은 주문 단계에서 거절(수수료 없음)",
       how_to_hire: [
         `1. POST ${base}/orders {"sku":"${flight ? "flight-search" : "hotel-search"}","conditions":${JSON.stringify(flight ? FLIGHT_CONDITION_EXAMPLE : HOTEL_CONDITION_EXAMPLE)}} → 검색 수수료 주문(order_ref). 범위 밖이면 422와 이유`,
         "2. 지갑 pay_order로 그 주문을 결제한다 (intent.seller는 응답의 seller)",
@@ -287,8 +287,8 @@ export const TRAVEL_TASKS = [
     label:
       "12/7~8 도쿄 출장 가. 7일 09시 이후 출발, 8일 19시까지 서울 도착해야 해. 회의 장소는 신주쿠 Sample Tower야. 날씨랑 옷차림 알려 주고 항공권이랑 숙박 예약해 줘",
     answer: "fl-HK701-20261207-20261208 + ht-shinjuku-hsk-20261207-1",
-    /** 맡길 때 권하는 일 전체 예산 (검색 0.01×2 + 항공 0.42 + 숙소 0.38 = 0.82) */
-    max_amount: "1.00",
+    /** 맡길 때 권하는 일 전체 예산 (검색 0.10×2 + 항공 4.20 + 숙소 3.80 = 8.20) */
+    max_amount: "10.00",
   },
   {
     id: "hongkong-trip",
@@ -296,18 +296,18 @@ export const TRAVEL_TASKS = [
     label:
       "12/10~11 홍콩 출장 가. 10일 09시 이후 출발, 11일 19시까지 서울 도착해야 해. 회의 장소는 홍콩 컨벤션 센터야. 날씨랑 옷차림 알려 주고 항공권이랑 숙박 예약해 줘",
     answer: "fl-HK731-20261210-20261211 + ht-wanchai-hsk-20261210-1",
-    /** 검색 0.01×2 + 항공 0.58 + 숙소 0.48 = 1.08 */
-    max_amount: "1.20",
+    /** 검색 0.10×2 + 항공 4.80 + 숙소 4.80 = 9.80 */
+    max_amount: "10.00",
   },
-  { id: "flight-only", title: "도쿄 왕복 항공권 예약", label: "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", answer: "fl-HK701-20261207-20261208", max_amount: "0.50" },
-  { id: "hotel-near-venue", title: "회의 장소 근처 호텔 예약", label: "12/7 1박, 신주쿠 Sample Tower에서 제일 가까운 호텔로 0.5 USDC 안에서 예약해 줘", answer: "ht-shinjuku-hsk-20261207-1", max_amount: "0.50" },
-  { id: "trip-extras", title: "일본 eSIM·여행자 보험", label: "도쿄 출장용 일본 eSIM 3일권이랑 여행자 보험 2일 들어 줘", answer: "esim-japan-3d + travel-insurance-2d", max_amount: "0.50" },
+  { id: "flight-only", title: "도쿄 왕복 항공권 예약", label: "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", answer: "fl-HK701-20261207-20261208", max_amount: "5.00" },
+  { id: "hotel-near-venue", title: "회의 장소 근처 호텔 예약", label: "12/7 1박, 신주쿠 Sample Tower에서 제일 가까운 호텔로 5 USDC 안에서 예약해 줘", answer: "ht-shinjuku-hsk-20261207-1", max_amount: "5.00" },
+  { id: "trip-extras", title: "일본 eSIM·여행자 보험", label: "도쿄 출장용 일본 eSIM 3일권이랑 여행자 보험 2일 들어 줘", answer: "esim-japan-3d + travel-insurance-2d", max_amount: "3.00" },
   {
     id: "market-brief",
     title: "오늘 시장·관심 종목 정리",
     label: "오늘 시장 한눈에 정리하고, 삼성전자·SK하이닉스·엔비디아 시세랑 흐름도 같이 정리해 줘",
     answer: "market-overview + watchlist-brief",
-    max_amount: "0.10",
+    max_amount: "1.00",
   },
 ] as const;
 
