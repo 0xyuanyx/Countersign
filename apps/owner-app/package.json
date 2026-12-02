@@ -8,6 +8,7 @@
     "dev:mock": "VITE_MOCK=1 vite",
     "build": "vite build",
     "preview": "vite preview",
+    "deploy:cf": "vite build && pnpm dlx wrangler@4.164.0 pages deploy dist --project-name countersign-wallet --branch main",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pair": "tsx scripts/pair.ts"
   },
