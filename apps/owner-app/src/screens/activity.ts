@@ -32,6 +32,7 @@ function sum(es: HistoryEntry[]): number {
 function paymentTotal(entries: HistoryEntry[]): string {
   const simulated = sum(entries.filter((e) => e.simulated));
   const live = sum(entries.filter((e) => !e.simulated));
+  if (app.api.mock) return `샘플 ${(live + simulated).toFixed(2)} USDC`;
   if (simulated > 0) return `${live > 0 ? `결제 ${live.toFixed(2)} · ` : ""}모의 ${simulated.toFixed(2)} USDC`;
   return `${live.toFixed(2)} USDC`;
 }
@@ -44,7 +45,12 @@ function todaySpend(entries: HistoryEntry[]): string {
   return `<span class="spend-wrap">
     <button type="button" class="spend-btn" data-act="spend" aria-expanded="${spendOpen}">${(live + simulated).toFixed(2)} USDC 씀${ic.info()}</button>
     ${
-      spendOpen
+      spendOpen && app.api.mock
+        ? `<div class="spend-pop" role="dialog" aria-label="오늘 쓴 돈">
+        <div class="spend-line"><span>체험용 샘플 결제</span><span>${(live + simulated).toFixed(2)} USDC</span></div>
+        <p class="dim t12">예시 값이에요 · 진짜 USDC는 오가지 않고 지갑 서버·HSP도 부르지 않아요</p>
+      </div>`
+        : spendOpen
         ? `<div class="spend-pop" role="dialog" aria-label="오늘 쓴 돈">
         <div class="spend-line"><span>실제 결제</span><span>${live.toFixed(2)} USDC</span></div>
         <div class="spend-line"><span>모의 결제</span><span>${simulated.toFixed(2)} USDC</span></div>
