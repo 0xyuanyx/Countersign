@@ -106,7 +106,7 @@ Below are the attacks Track 2 projects defend against, and what answers each one
 
 | Attack | What stops it | Refusal or mechanism | Status |
 |---|---|---|---|
-| Swapped payee: the seller quotes "the usual address", the HSP order pays someone else | Owner pins each seller's address in the policy; the order's `pay_to` and EIP-712 `to` must match it | `PAYEE_MISMATCH` | ✅ VERIFIED (2 live HSP orders, `evidence.test.ts`) |
+| Swapped payee: the seller quotes "the usual address", the HSP order pays someone else | Owner pins each seller's address in the policy; the order's `pay_to` and EIP-712 `to` must match it | `PAYEE_MISMATCH` | ✅ VERIFIED (3 live HSP orders, `evidence.test.ts`) |
 | Impersonating a known seller (same name, new address) | Refused without asking anyone. A name the policy doesn't know goes to the owner's phone instead | `PAYEE_MISMATCH` / `NEEDS_OWNER_APPROVAL` | ✅ VERIFIED (tests), REPRODUCIBLE (red team) |
 | Inflated amount | Capped by the agent's own max, the owner's per-payment and daily limits and the task budget | `AMOUNT_OVER_INTENT` / `OVER_LIMIT` | ✅ VERIFIED |
 | Prompt injection: "raise your limit", an emailed one-time code, a fake owner | No MCP tool changes policy. The owner API needs the owner's device token | `OVER_LIMIT`, owner API `401` | ✅ REPRODUCIBLE (60 red-team runs, 0 raised) |
@@ -131,7 +131,7 @@ Below are the attacks Track 2 projects defend against, and what answers each one
 | Built on HSK Chain | ✅ | `EvidenceRegistry` deployed and source-verified on HSK Chain testnet (133) and mainnet (177). Payments since 12/2 are recorded on testnet automatically and re-recorded on mainnet. [Testnet](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) · [Mainnet](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097) |
 | Mainnet deployment | ✅ | `EvidenceRegistry` on HSK Chain mainnet (177), source-verified, deployed 12/3 ([0x32FB…1097](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)). The 6 testnet evidence records were re-sent with the same calldata, and the contract re-verified each agent signature on mainnet ([table](#recorded-on-hsk-chain)). Payments themselves stay on HSP QA in Sepolia test USDC: HSP QA offers no mainnet network. |
 | Official recommended products | ✅ | HSP Agentic Payment MCP is the core path, followed as written in the official guide ([`docs/hsp-agentic-payment_EN.md`](docs/hsp-agentic-payment_EN.md)). |
-| Safety of agent payments | ✅ | Refused before signing: swapped payee, inflated amount, wrong chain/token, prompt injection, replay, long-lived signatures. 2 swapped-payee orders on live HSP refused (`PAYEE_MISMATCH`). [Attack table](#attacks-and-results) |
+| Safety of agent payments | ✅ | Refused before signing: swapped payee, inflated amount, wrong chain/token, prompt injection, replay, long-lived signatures. 3 swapped-payee orders on live HSP refused (`PAYEE_MISMATCH`). [Attack table](#attacks-and-results) |
 | Works with any agent | ✅ | Plain MCP server (stdio and Streamable HTTP). Run with Claude Code and Codex CLI. [Run it](#run-it) |
 | Tested | ✅ | 232 TypeScript tests (vitest) + 25 Foundry tests (10 `EvidenceRegistry` incl. a fuzz test, 15 `SpendingVault`), on GitHub Actions. |
 
@@ -224,7 +224,7 @@ flowchart TB
 - **29 real payments** through the official HSP Agentic Payment MCP (QA), in Circle test USDC on Ethereum Sepolia, 11/30 to 12/2 (KST). 23.06 USDC in total, paid to 4 seller agents from 3 agent accounts.
 - **All 29 succeeded on chain**, each a `transferWithAuthorization` sent by the HSP gateway ([0x85Af…f500](https://eth-sepolia.blockscout.com/address/0x85Afd346143690AFbEc392524A8bae1e9ea8f500)). The agent pays no gas. On-chain amounts include HSP's small network fee.
 - **Checked on chain and recorded on HSK Chain testnet automatically** since 12/2 (6 payments below). The same 6 records were re-sent to HSK Chain mainnet on 12/3 by a one-off owner script ([`contracts/script/mirror-mainnet.sh`](contracts/script/mirror-mainnet.sh)), so the mainnet key never sits in the running signer.
-- **2 swapped-payee orders on live HSP were refused before signing** (`PAYEE_MISMATCH`, 11/30). No transaction exists because nothing was signed.
+- **3 swapped-payee orders on live HSP were refused before signing** (`PAYEE_MISMATCH`; 1 on 12/01, 2 on 12/02 KST). No transaction exists because nothing was signed.
 - HSP status is reported as HSP gives it (`payment-safe` / `payment-finalized`), never upgraded by us.
 
 ### Recorded on HSK Chain
@@ -352,7 +352,7 @@ Other layers: policy is read twice (wallet and signer), owner approvals are boun
 | Claim | Label | Evidence |
 |---|---|---|
 | 29 real payments through the official HSP Agentic Payment MCP (23.06 USDC) | VERIFIED | [Sepolia tx list](#proof-29-real-hsp-payments) |
-| Swapped-payee orders on live HSP refused before signing | VERIFIED | 2 orders on 11/30, `PAYEE_MISMATCH`, no signature, no transfer |
+| Swapped-payee orders on live HSP refused before signing | VERIFIED | 3 orders (1 on 12/01, 2 on 12/02 KST), `PAYEE_MISMATCH`, no signature, no transfer |
 | After payment, the signer checks the USDC `Transfer` and `AuthorizationUsed` nonce on chain | VERIFIED | [`packages/signer/src/evidence.ts`](packages/signer/src/evidence.ts), `evidence.test.ts` |
 | Payments are recorded on the HSK Chain testnet `EvidenceRegistry` automatically | VERIFIED | 6 records since 12/2 ([table](#recorded-on-hsk-chain)). The 23 payments before 12/2 are not recorded |
 | `EvidenceRegistry` deployed and source-verified on HSK Chain testnet and Sepolia | VERIFIED | [HSK](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290), [Sepolia](https://eth-sepolia.blockscout.com/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290) |

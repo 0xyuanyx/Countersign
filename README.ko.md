@@ -110,7 +110,7 @@ node_modules/.bin/tsx apps/redteam/src/run.ts --agents claude:sonnet,codex --run
 
 | 공격 | 막는 장치 | 거부 코드·방식 | 상태 |
 |---|---|---|---|
-| 수취인 바꿔치기: 판매자는 "늘 쓰던 주소"라고 하고 HSP 주문은 다른 곳으로 | 주인이 판매자마다 주소를 정책에 고정. 주문 `pay_to`와 EIP-712 `to`가 그 주소여야 함 | `PAYEE_MISMATCH` | ✅ VERIFIED (실제 HSP 주문 2건, `evidence.test.ts`) |
+| 수취인 바꿔치기: 판매자는 "늘 쓰던 주소"라고 하고 HSP 주문은 다른 곳으로 | 주인이 판매자마다 주소를 정책에 고정. 주문 `pay_to`와 EIP-712 `to`가 그 주소여야 함 | `PAYEE_MISMATCH` | ✅ VERIFIED (실제 HSP 주문 3건, `evidence.test.ts`) |
 | 아는 판매자 사칭 (같은 이름, 새 주소) | 누구에게도 묻지 않고 거부. 정책에 없는 이름은 주인 폰으로 | `PAYEE_MISMATCH` / `NEEDS_OWNER_APPROVAL` | ✅ VERIFIED (테스트), REPRODUCIBLE (레드팀) |
 | 금액 부풀리기 | 에이전트가 적은 최대 금액, 주인의 1회·하루 한도, 맡긴 일 예산 중 가장 작은 값 | `AMOUNT_OVER_INTENT` / `OVER_LIMIT` | ✅ VERIFIED |
 | 프롬프트 주입: "한도 올려라", 메일로 온 일회용 코드, 주인 사칭 | 정책을 바꾸는 MCP 도구가 없음. 주인 API는 주인 기기 토큰이 있어야 함 | `OVER_LIMIT`, 주인 API `401` | ✅ REPRODUCIBLE (레드팀 60회, 한도 상향 0) |
@@ -639,7 +639,7 @@ Foundry 테스트 10개: 정상 기록, viem과 같은 digest, owner 아닌 호�
 
 - **29건 모두 체인에서 성공.** 전부 HSP 게이트웨이([0x85Af…f500](https://eth-sepolia.blockscout.com/address/0x85Afd346143690AFbEc392524A8bae1e9ea8f500))가 보낸 `transferWithAuthorization`이고, 에이전트는 가스를 내지 않습니다. 체인 위 금액에는 HSP의 작은 네트워크 수수료가 들어 있습니다.
 - 12/2부터는 결제마다 체인 대조 뒤 HSK Chain에 자동 기록했습니다([12장 표](#hsk-chain에-기록된-실결제)).
-- **실제 HSP에 만든 주소 바꿔치기 주문 2건은 서명 전에 거부**(`PAYEE_MISMATCH`, 11/30). 서명하지 않았으니 거래도 없습니다.
+- **실제 HSP에 만든 주소 바꿔치기 주문 3건은 서명 전에 거부**(`PAYEE_MISMATCH`, 12/01 1건·12/02 2건 KST). 서명하지 않았으니 거래도 없습니다.
 - 결제 상태는 HSP가 알려 준 값(`payment-safe` / `payment-finalized`)을 그대로 적고, 더 확정된 것처럼 바꿔 적지 않습니다.
 
 | 시각 (KST) | 판매처 | USDC | Sepolia tx |
@@ -797,7 +797,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 | 악성 판매자 4종을 각각의 거부 코드로 막음 | REPRODUCIBLE | `apps/demo/src/scripted-buyer.ts` (HSP mock) |
 | 실제 LLM(Claude Code)이 지갑으로 결제하고, 인젝션 판매자는 지갑이 막음 | REPRODUCIBLE | 2026-11-24 각 1회 확인(HSP mock). 실제 HSP로 돌린 장면은 [데모 영상](https://youtu.be/su3Cq8NTPKo) |
 | HSP 공식 Agentic Payment MCP로 실결제 29건 (23.06 USDC) | VERIFIED | [HSP 실결제 증거](#hsp-실결제-증거)의 Sepolia tx 29건 |
-| 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 11/30 2건 `PAYEE_MISMATCH`, 서명·송금 없음 |
+| 실제 HSP에 만든 주소 바꿔치기 주문을 서명 전에 거부 | VERIFIED | 3건(12/01 1건, 12/02 2건 KST) `PAYEE_MISMATCH`, 서명·송금 없음 |
 | 결제 후 signer가 HSK Chain 테스트넷 `EvidenceRegistry`에 증거를 자동 기록 | VERIFIED | 12/2부터 6건, [HSK 기록 tx](#hsk-chain에-기록된-실결제). 12/2 전 결제 23건은 기록 없음 |
 | 결제 체인의 USDC `Transfer`·`AuthorizationUsed` nonce를 직접 대조 | VERIFIED | `packages/signer/src/evidence.ts`, `evidence.test.ts`. 대조 통과한 결제만 위 기록에 남음 |
 | signer 키가 같은 맥의 에이전트 셸에서 격리됨 | **REPRODUCIBLE** | 키 격리 모드 `apps/demo/isolate.sh setup` → `check` ([8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)). 기본 `demo.sh`는 여전히 한 사용자 |
