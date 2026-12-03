@@ -194,12 +194,16 @@ async function boot(): Promise<void> {
 
   let pairing = FORCE_MOCK ? { base: "", token: "", label: "데모", mock: true } : store.pairing();
   // 새 QR로 열었으면 다시 매칭
-  if (link && pairing && !pairing.mock && link.token !== pairing.token) pairing = undefined;
+  // 체험용 샘플로 들어가 있던 브라우저도 실제 지갑 QR로 열면 실제 지갑으로 연결한다
+  if (link && pairing && !FORCE_MOCK && (pairing.mock || link.token !== pairing.token)) pairing = undefined;
 
   // 처음 여는 거면(매칭이나 비밀번호 전) 브라우저에서는 홈 화면 추가 안내부터.
   // 아이폰은 Safari와 홈 화면 앱이 저장소를 따로 쓴다 → 홈 화면 앱 안에서 매칭해야 한다
   const guide = (!pairing || !store.hasPin()) && !isStandalone() ? await installGuide({ hadPairLink: !!link }) : undefined;
 
+  // "체험용 샘플"을 고르면 저장된 실제 지갑 연결이 있어도 샘플로 연다 (모의 금액만, 지갑 서버·HSP를 부르지 않음).
+  // 예전에는 저장된 연결이 있으면 이 선택이 무시돼 실제 지갑으로 결제가 나갔다. 실제 지갑으로 돌아가려면 지갑 QR을 다시 찍는다
+  if (guide === "demo") pairing = undefined;
   if (!pairing) {
     pairing = guide === "demo" ? { base: "", token: "", label: "데모", mock: true, sample: true } : await pairScreen(link);
     store.setPairing(pairing);
