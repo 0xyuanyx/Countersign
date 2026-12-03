@@ -1,0 +1,14 @@
+{
+  "agent": "vault-test",
+  "accountIndex": 10,
+  "chains": [
+    11155111
+  ],
+  "token": "USDC",
+  "perTxMax": "20",
+  "dailyMax": "40",
+  "sellers": {
+    "trip-extras": "0xc93513b70992e33b10Da919BFaC14405DA8D07F7"
+  },
+  "maxNetworkFee": "0.01"
+}

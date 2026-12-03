@@ -21,7 +21,8 @@ export class SignerClient {
   }
 
   signPayment(ticket: Ticket, typedData: unknown): Promise<SignerResponse> {
-    return this.request({ op: "sign_payment", ...this.who(), ticket, typedData });
+    // 체인 위 금고 한도를 켠 경우 서명 전에 차감 거래 영수증을 기다리므로 넉넉히
+    return this.request({ op: "sign_payment", ...this.who(), ticket, typedData }, 60_000);
   }
 
   /** 주인 API 전용: 이 에이전트의 USDC를 주인 0번 계정으로 (amount 최소 단위, 없으면 전액) */

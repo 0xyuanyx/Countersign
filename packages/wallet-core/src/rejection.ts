@@ -32,6 +32,8 @@ export const REJECTION_CODES = {
   POLICY_INVALID: "정책 파일을 읽을 수 없다. 결제하지 말고 사람(주인)에게 알린다",
   // 12/02 증거 기록 (지갑 내부용, 에이전트 결제와 무관)
   EVIDENCE_FAILED: "결제는 끝났고 증거 기록만 안 됐다. 지갑이 잠시 뒤 다시 시도한다",
+  // 12/03 체인 위 금고 한도 (선택, 켠 에이전트만)
+  ONCHAIN_LIMIT: "체인 위 금고 한도에 걸려 서명하지 않았다. 결제하지 말고 사람(주인)에게 보고한다. 한도는 에이전트가 바꿀 수 없다",
 } as const;
 
 export type RejectionCode = keyof typeof REJECTION_CODES;

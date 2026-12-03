@@ -11,3 +11,4 @@ contracts/broadcast/**/dry-run/
 .countersign/
 contracts/lib/
 .countersign-hsk/
+.countersign-vault/

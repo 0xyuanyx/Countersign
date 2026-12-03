@@ -21,6 +21,7 @@ import { createSigner } from "./signer.js";
 import { makeWithdraw } from "./withdraw.js";
 import { registryAgents } from "./agents.js";
 import { EvidenceDrafts, makeRecordEvidence, rpcRegistry } from "./evidence.js";
+import { makeVaultGate, rpcVault } from "./vault-limit.js";
 
 /**
  * signer 실행: COUNTERSIGN_POLICY=정책.json pnpm --filter @countersign/signer start
@@ -38,7 +39,10 @@ async function main() {
   const ticketSecret = parseTicketSecret(
     process.env.COUNTERSIGN_TICKET_SECRET || readOrCreateSharedSecret(paths.ticketSecret, true),
   );
-  if (policy.accountIndex !== 1) throw new Error("COUNTERSIGN_POLICY는 첫 에이전트(1번 계정) 정책이어야 함");
+  // 첫 에이전트 계정 번호 (기본 1). 금고 시연처럼 다른 번호의 테스트 에이전트를 따로 띄울 때만 바꾼다
+  const firstIndex = Number(process.env.COUNTERSIGN_FIRST_ACCOUNT_INDEX || 1);
+  if (!Number.isInteger(firstIndex) || firstIndex < 1) throw new Error("COUNTERSIGN_FIRST_ACCOUNT_INDEX는 1 이상 정수");
+  if (policy.accountIndex !== firstIndex) throw new Error(`COUNTERSIGN_POLICY는 첫 에이전트(${firstIndex}번 계정) 정책이어야 함`);
   // 니모닉은 이 프로세스 안에서만 들고, 에이전트 계정을 필요할 때 파생한다 (밖으로 내보내는 길은 없다)
   const derive = (() => {
     const mnemonic = loadSecret("OURYN_DEV_MNEMONIC");
@@ -49,7 +53,7 @@ async function main() {
       return a;
     };
   })();
-  const account = derive(1);
+  const account = derive(firstIndex);
   const owner = derive(0); // 주인 계정: 출금 받는 곳 + 출금 거래 가스
   const socketPath = paths.signerSocket;
   const registry = new AgentRegistry(paths, policyPath);
@@ -70,7 +74,23 @@ async function main() {
           chainId: evidenceChainId,
         })
       : undefined;
+  // 체인 위 금고 한도: COUNTERSIGN_VAULT_ADDRESS·COUNTERSIGN_VAULT_SINK가 있을 때만 켠다 (기본 꺼짐, 테스트넷만)
+  const vaultAddress = process.env.COUNTERSIGN_VAULT_ADDRESS;
+  const vaultSink = process.env.COUNTERSIGN_VAULT_SINK;
+  const vaultChainId = Number(process.env.COUNTERSIGN_VAULT_CHAIN_ID || 133);
+  const isAddr = (a: string | undefined): a is `0x${string}` => !!a && /^0x[0-9a-fA-F]{40}$/.test(a);
+  if (vaultAddress && vaultChainId === 177) throw new Error("금고 확인은 테스트넷에서만 (메인넷 177 아님)");
+  if (vaultAddress && (!isAddr(vaultAddress) || !isAddr(vaultSink))) throw new Error("COUNTERSIGN_VAULT_ADDRESS·COUNTERSIGN_VAULT_SINK 주소 형식");
+  const vaultIndex = Number(process.env.COUNTERSIGN_VAULT_ACCOUNT_INDEX || firstIndex);
+  const vault =
+    isAddr(vaultAddress) && isAddr(vaultSink)
+      ? {
+          accountIndex: vaultIndex,
+          gate: makeVaultGate({ vault: vaultAddress, sink: vaultSink, port: rpcVault(vaultAddress, vaultChainId), logPath: join(paths.dir, "vault-checks.jsonl") }),
+        }
+      : undefined;
   const signer = createSigner({
+    ...(vault && { vault }),
     account,
     policy: () => policyFile.get(),
     ticketSecret,
@@ -95,7 +115,8 @@ async function main() {
   });
   const server = await listen(signer, socketPath);
   // 주소와 소켓 경로만 출력한다 (공개값)
-  console.log(`countersign-signer: 첫 에이전트 계정 #1 ${account.address}, 주인 #0 ${owner.address}`);
+  console.log(`countersign-signer: 체인 위 금고 한도 ${vault ? `켬 (체인 ${vaultChainId}, ${vaultAddress}, 계정 #${vaultIndex})` : "꺼짐"}`);
+  console.log(`countersign-signer: 첫 에이전트 계정 #${firstIndex} ${account.address}, 주인 #0 ${owner.address}`);
   console.log(`countersign-signer: ${socketPath} 에서 대기`);
   console.log(`countersign-signer: 증거 기록 ${record ? `켬 (체인 ${evidenceChainId}, ${registryAddress})` : "꺼짐"}`);
   const stop = () => server.close(() => process.exit(0));

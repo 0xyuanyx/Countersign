@@ -16,6 +16,7 @@ import {
 import type { Address, Hex, LocalAccount } from "viem";
 import { z } from "zod";
 import type { EvidenceDrafts, EvidenceResult } from "./evidence.js";
+import type { VaultGate } from "./vault-limit.js";
 
 /**
  * 서명 프로세스의 핵심 (PROJECT.md §5, 차별점 D3).
@@ -107,6 +108,8 @@ export interface SignerDeps {
     drafts: EvidenceDrafts;
     record?: (orderHash: Hex, payTxHash: Hex) => Promise<EvidenceResult | Rejection>;
   };
+  /** 체인 위 금고 한도 (선택). 이 계정 번호의 에이전트만 서명 직전에 금고를 확인·차감한다 */
+  vault?: { accountIndex: number; gate: VaultGate };
 }
 
 export interface Signer {
@@ -176,6 +179,11 @@ export function createSigner(deps: SignerDeps): Signer {
     if (!v.ok) return v;
     if (v.typedDataHash.toLowerCase() !== ticket.typedDataHash) {
       return reject("TICKET_INVALID", "ticket", "티켓의 typed data 해시가 요청과 다름");
+    }
+    // 체인 위 금고 한도: 모든 대조가 끝난 뒤, 서명 바로 앞. 넘거나 확인을 못 하면 서명하지 않는다
+    if (deps.vault && deps.vault.accountIndex === agent.accountIndex) {
+      const g = await deps.vault.gate(agent.account, v.charged, ticket.order.orderRef);
+      if (!g.ok) return g;
     }
 
     const signature = await agent.account.signTypedData({

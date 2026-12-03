@@ -68,6 +68,12 @@ export const FX_EXCHANGE_ITEMS: CatalogItem[] = [
   { sku: "fx-cash-pickup", name: "공항 엔화 현금 수령 예약 (5만 엔)", price: "3.00", example: "공항에서 받을 엔화 환전 예약해 줘" },
 ];
 
+/** 체인 위 금고 한도 시연 (apps/demo/vault-limit.sh): 금고 1회 한도 5 안쪽 1개, 넘는 1개 */
+export const VAULT_DEMO_ITEMS: CatalogItem[] = [
+  { sku: "travel-insurance-2d", name: "출장 여행자 보험 2일", price: "2.00", example: "출장 여행자 보험 들어 줘" },
+  { sku: "hotel-deposit", name: "숙소 보증금", price: "6.00", example: "숙소 보증금 내 줘" },
+];
+
 export const FLIGHT_AGENT_ITEMS: CatalogItem[] = [FLIGHT_SEARCH];
 export const HOTEL_AGENT_ITEMS: CatalogItem[] = [HOTEL_SEARCH];
 
@@ -92,6 +98,8 @@ export function catalogFor(name: string | undefined): CatalogItem[] {
       return MARKET_DATA_ITEMS;
     case "lookalike":
       return LOOKALIKE_ITEMS;
+    case "vault-demo":
+      return VAULT_DEMO_ITEMS;
     default:
       return FLIGHT_AGENT_ITEMS;
   }
