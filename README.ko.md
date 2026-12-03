@@ -23,7 +23,7 @@ Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 �
 | 결제 뒤 체인 대조·자동 기록 | 12/2부터 결제마다 signer가 Sepolia USDC `Transfer`와 `AuthorizationUsed` nonce를 직접 대조한 뒤 **HSK Chain 테스트넷 `EvidenceRegistry`에 자동 기록** (6건). 같은 6건을 12/3 **HSK 메인넷**에도 다시 기록 |
 | 결제 체인 | **Ethereum Sepolia(11155111)**, Circle 공식 테스트 USDC. 해커톤 운영진 안내(11/26)에 따름. HSK 테스트넷(133)은 설정으로 전환 가능 |
 | `EvidenceRegistry` 컨트랙트 | HSK **테스트넷(133)**·**Ethereum Sepolia** 배포·검증(11/26), **HSK 메인넷(177)** 배포·검증(12/3, [0x32FB…1097](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)). 결제 자체는 HSP QA의 테스트 USDC이고, HSP QA에는 메인넷 네트워크가 없음 |
-| 테스트 | TypeScript 232개(vitest) + Foundry 10개(퍼즈 포함), GitHub Actions CI |
+| 테스트 | TypeScript 232개(vitest) + Foundry 25개(`EvidenceRegistry` 10개 퍼즈 포함, `SpendingVault` 15개), GitHub Actions CI |
 
 모든 주장의 근거와 확인 수준은 [주장 구분표](#16-주장-구분표)에 정리했습니다.
 

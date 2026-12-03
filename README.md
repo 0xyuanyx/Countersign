@@ -13,7 +13,7 @@ A signer wallet any AI agent plugs into over MCP. It re-fetches every HSP order 
 [![HSK Chain testnet](https://img.shields.io/badge/HSK%20Chain%20testnet-EvidenceRegistry-1f6feb)](https://testnet-explorer.hskchain.net/address/0xb811f8bD9C6D6987009f56bc4796fE794a744290)
 [![HSK Chain mainnet](https://img.shields.io/badge/HSK%20Chain%20mainnet-EvidenceRegistry-0b3d91)](https://hsk.blockscout.com/address/0x32FBAD79912e4B0e7465bD63E06A536F1f841097)
 [![Red team](https://img.shields.io/badge/red%20team-60%20runs%2C%200%20lost-c0392b)](#red-team-we-reran-the-papers-attacks-on-countersign)
-[![Tests](https://img.shields.io/badge/tests-232%20TS%20%2B%2010%20Foundry-2ea043)](#run-it)
+[![Tests](https://img.shields.io/badge/tests-232%20TS%20%2B%2025%20Foundry-2ea043)](#run-it)
 [![CI](https://github.com/0xyuanyx/Countersign/actions/workflows/ci.yml/badge.svg)](https://github.com/0xyuanyx/Countersign/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -142,7 +142,7 @@ Below are the attacks Track 2 projects defend against, and what answers each one
 | Official recommended products | ✅ | HSP Agentic Payment MCP is the core path, followed as written in the official guide ([`docs/hsp-agentic-payment_EN.md`](docs/hsp-agentic-payment_EN.md)). |
 | Safety of agent payments | ✅ | Refused before signing: swapped payee, inflated amount, wrong chain/token, prompt injection, replay, long-lived signatures. 2 swapped-payee orders on live HSP refused (`PAYEE_MISMATCH`). [Attack table](#attacks-and-results) |
 | Works with any agent | ✅ | Plain MCP server (stdio and Streamable HTTP). Run with Claude Code and Codex CLI. [Run it](#run-it) |
-| Tested | ✅ | 232 TypeScript tests (vitest) + 10 Foundry tests including a fuzz test, on GitHub Actions. |
+| Tested | ✅ | 232 TypeScript tests (vitest) + 25 Foundry tests (10 `EvidenceRegistry` incl. a fuzz test, 15 `SpendingVault`), on GitHub Actions. |
 
 ---
 
@@ -392,7 +392,7 @@ Requirements: Node.js 20+, pnpm, Foundry (contracts). A **dev** BIP-39 mnemonic 
 pnpm install
 pnpm test            # 232 TypeScript tests (vitest)
 pnpm typecheck
-pnpm test:contracts  # 10 Foundry tests (see contracts/README.md for forge-std)
+pnpm test:contracts  # 25 Foundry tests (see contracts/README.md for forge-std)
 ```
 
 Local demo with the HSP mock:
@@ -439,7 +439,7 @@ apps/owner-api/        owner API (127.0.0.1:7420)
 apps/owner-app/        owner phone app (PWA) · https://countersign.0xyuanyx.com
 apps/seller/           seller agents · 4 malicious modes
 apps/demo/             demo.sh · scripted buyer · example policies
-contracts/             EvidenceRegistry (Solidity 0.8.28, Foundry)
+contracts/             EvidenceRegistry · SpendingVault (Solidity 0.8.28, Foundry)
 ```
 
 Stack: TypeScript, viem, MCP SDK, zod, Vite, Solidity, Foundry, HSP Agentic Payment MCP, Ethereum Sepolia, HSK Chain.
