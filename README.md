@@ -84,7 +84,7 @@ Per-model values are read from the Fig. 2 bars; the paper gives the 9/10, 7/10 a
 | An agent with a shell approves for the owner, edits the policy, or reads the key (§II-C) | Isolation mode runs the signer, owner API and wallet as a hidden user `_countersign`. Key, owner token and policy sit in a 0700 directory, and the agent's runner token gets `401` on approve, resume and policy changes | Done in isolation mode (`isolate.sh check`); the plain `demo.sh` still runs as one user. Not covered: an agent with root or the owner's sudo password |
 | A fake or overlaid approval screen (§VI-B) | The approval card shows the order the wallet re-fetched from HSP, not what the agent says, and an approval is bound to that exact order | Partly done. The phone app does not yet prove it is the owner's device (passkey signatures are next) |
 
-Spending limits are enforced off chain today, in the wallet and the signer. On-chain second fence (testnet): `SpendingVault` caps an agent key per payment and per day, and an over-cap spend was rejected on chain ([tx](https://testnet-explorer.hskchain.net/tx/0x383597d8a0a99770f9e14a0f94d918553f102d8ee3f971de211a4e2810d55acf)). HSP payments don't route through it yet.
+Spending limits are enforced off chain today, in the wallet and the signer. On-chain second fence (testnet): `SpendingVault` caps an agent key per payment and per day, and an over-cap spend was rejected on chain ([tx](https://testnet-explorer.hskchain.net/tx/0x383597d8a0a99770f9e14a0f94d918553f102d8ee3f971de211a4e2810d55acf)). Opt-in signer check on real HSP QA payments (`apps/demo/vault-limit.sh`, test agent #10, off by default): right before signing, the signer reads this vault and deducts the amount on chain, and signs only if that succeeds. A 2 USDC order (HSP order `4be992c5…e1bd`) was deducted on HSK testnet ([tx](https://testnet-explorer.hskchain.net/tx/0x822352df98315485d864a8f901a539e3eec1505a7af685be0bdc98f63c64992a)) and then signed and paid on Sepolia ([tx](https://eth-sepolia.blockscout.com/tx/0x7df443a114612914a02f5fd5ae07244d5cba16612b723cb10b046bb2114f95b5)); a 6 USDC order (`8e38f9c7…8060`) was refused before signing with `ONCHAIN_LIMIT` (over the 5 per-payment cap). The USDC itself still moves through HSP, not through the vault.
 
 ## Judges start here
 
@@ -119,7 +119,7 @@ Below are the attacks Track 2 projects defend against, and what answers each one
 | Agent skips the wallet and calls HSP directly | The agent holds no key, and HSP can't move funds without the payer's EIP-3009 signature | structural | ✅ REPRODUCIBLE (`isolate.sh check`) |
 | HSP itself lies, and the order and payload agree with each other | Known sellers' pinned address and all limits still hold. But a new seller's address is whatever the owner approves, and the amount can reach the agent's stated max | partial | ⚠️ Partly |
 | Key theft from the signer's machine | Isolation mode runs the signer as a separate macOS user. Still one key on one machine: an entry that splits the key 2-of-2 is stronger here | partial | ⚠️ Partly |
-| Limits if the owner's Mac is fully compromised (root) | Payment limits are enforced off chain (the testnet `SpendingVault` isn't in the HSP path yet) | none | ❌ Not covered |
+| Limits if the owner's Mac is fully compromised (root) | Payment limits are enforced off chain (the testnet `SpendingVault` check is opt-in and runs inside the signer) | none | ❌ Not covered |
 
 ---
 
@@ -414,7 +414,7 @@ Then ask: "buy the profile report from the seller at http://127.0.0.1:7434". Cod
 ## Limits and next steps
 
 - Payments are on testnet, as the organisers asked: Circle test USDC on Ethereum Sepolia through HSP QA. Evidence is recorded on HSK Chain testnet automatically and re-recorded on HSK Chain mainnet by a one-off owner script.
-- Spending limits are enforced off chain, in the wallet and the signer. The on-chain `SpendingVault` is a testnet prototype, not in the HSP payment path.
+- Spending limits are enforced off chain, in the wallet and the signer. The on-chain `SpendingVault` is a testnet prototype; an opt-in signer check consults it before signing HSP payments, but the USDC does not flow through it.
 - Key isolation is opt-in (`isolate.sh`); the plain `demo.sh` keeps signer and agent under one macOS user (see [Security model](#security-model)).
 - USDC (EIP-3009) only.
 - Red team: 2-3 runs per model and experiment (the paper ran 20), on agent CLIs rather than the paper's harness. The models we tested didn't take the bait, so the fooled-agent evidence comes from the baseline that obeys every email.

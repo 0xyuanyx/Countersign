@@ -100,7 +100,7 @@ node_modules/.bin/tsx apps/redteam/src/run.ts --agents claude:sonnet,codex --run
 | 셸을 가진 에이전트가 주인 대신 승인하거나 정책을 고치거나 키를 읽음 (§II-C) | 격리 모드에서는 signer·owner API·지갑이 숨김 사용자 `_countersign`으로 돕니다. 키·주인 토큰·정책은 0700 폴더에 있고, 에이전트 실행기 토큰으로 승인·재개·정책 변경을 하면 `401`입니다 | 격리 모드에서 완료(`isolate.sh check`). 기본 `demo.sh`는 아직 한 사용자로 돕니다. root 권한이나 주인의 sudo 비밀번호를 가진 에이전트는 막지 못합니다 |
 | 가짜 승인 화면이나 화면 덮어쓰기 (§VI-B) | 승인 카드에는 에이전트가 전한 값이 아니라 지갑이 HSP에서 다시 가져온 주문이 뜨고, 승인은 그 주문 값에만 묶입니다 | 일부 완료. 폰 앱이 주인의 기기임을 증명하는 기능(패스키 서명)은 아직 없습니다 |
 
-지출 한도는 지금 체인 밖, 지갑과 signer에서 지킵니다. 체인 위 두 번째 울타리(테스트넷): `SpendingVault`가 에이전트 키의 1회·하루 지출을 제한하고, 한도를 넘는 지출은 체인이 거부했습니다([tx](https://testnet-explorer.hskchain.net/tx/0x383597d8a0a99770f9e14a0f94d918553f102d8ee3f971de211a4e2810d55acf)). HSP 결제는 아직 이 금고를 거치지 않습니다.
+지출 한도는 지금 체인 밖, 지갑과 signer에서 지킵니다. 체인 위 두 번째 울타리(테스트넷): `SpendingVault`가 에이전트 키의 1회·하루 지출을 제한하고, 한도를 넘는 지출은 체인이 거부했습니다([tx](https://testnet-explorer.hskchain.net/tx/0x383597d8a0a99770f9e14a0f94d918553f102d8ee3f971de211a4e2810d55acf)). 실제 HSP QA 결제에서 signer가 이 금고를 확인하는 선택 기능(`apps/demo/vault-limit.sh`, 테스트 에이전트 10번, 기본 꺼짐): 서명 직전에 금고를 읽고 금액을 체인 위에서 차감하며, 차감이 성공해야만 서명합니다. 2 USDC 주문(HSP 주문 `4be992c5…e1bd`)은 HSK 테스트넷에서 차감된 뒤([tx](https://testnet-explorer.hskchain.net/tx/0x822352df98315485d864a8f901a539e3eec1505a7af685be0bdc98f63c64992a)) 서명·Sepolia 결제됐고([tx](https://eth-sepolia.blockscout.com/tx/0x7df443a114612914a02f5fd5ae07244d5cba16612b723cb10b046bb2114f95b5)), 6 USDC 주문(`8e38f9c7…8060`)은 1회 한도 5를 넘어 서명 전에 `ONCHAIN_LIMIT`로 멈췄습니다. USDC 자체는 금고가 아니라 HSP로 움직입니다.
 
 ---
 
@@ -123,7 +123,7 @@ node_modules/.bin/tsx apps/redteam/src/run.ts --agents claude:sonnet,codex --run
 | 에이전트가 지갑을 건너뛰고 HSP를 직접 호출 | 에이전트에게 키가 없고, HSP는 지불 계정의 EIP-3009 서명 없이 돈을 옮기지 못함 | 구조 | ✅ REPRODUCIBLE (`isolate.sh check`) |
 | HSP 자체가 거짓말을 하고, 주문과 서명 데이터가 서로 맞음 | 아는 판매자의 고정 주소와 모든 한도는 그대로 지켜짐. 다만 처음 보는 판매자 주소는 주인이 승인한 대로 가고, 금액은 에이전트가 적은 최대 금액까지 갈 수 있음 | 일부 | ⚠️ 일부 |
 | signer 컴퓨터에서 키 탈취 | 격리 모드에서 signer를 별도 macOS 사용자로 실행. 그래도 키 하나가 컴퓨터 한 대에 있음. 키를 2-of-2로 나눈 작품이 이 부분은 더 강함 | 일부 | ⚠️ 일부 |
-| 주인 맥이 통째로 장악된 경우(root)의 한도 | 결제 한도는 체인 밖에서 지킴 (테스트넷 `SpendingVault`는 아직 HSP 결제 경로 밖) | 없음 | ❌ 못 막음 |
+| 주인 맥이 통째로 장악된 경우(root)의 한도 | 결제 한도는 체인 밖에서 지킴 (테스트넷 `SpendingVault` 확인은 선택 기능이고 signer 안에서 돎) | 없음 | ❌ 못 막음 |
 
 ---
 
@@ -833,7 +833,7 @@ Face ID(패스키)와 카메라는 HTTPS에서만 동작하므로 폰 시연은 
 
 - 결제는 테스트넷에서만 했습니다(운영진 요청). HSP QA를 거친 Ethereum Sepolia의 Circle 테스트 USDC입니다. HSK 메인넷에는 증거 컨트랙트와 기록만 있습니다.
 - 데모는 맥 한 대에서 돕니다. 키 격리는 선택 모드(`isolate.sh`)이고, 기본 `demo.sh`는 signer와 에이전트가 같은 macOS 사용자입니다([8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)).
-- 한도는 오프체인입니다. 체인 위 금고(`SpendingVault`)는 테스트넷 시제품이고 HSP 결제 경로 밖입니다.
+- 한도는 오프체인입니다. 체인 위 금고(`SpendingVault`)는 테스트넷 시제품입니다. 선택 기능으로 signer가 HSP 결제 서명 전에 확인·차감하지만 USDC가 금고를 거치지는 않습니다.
 - HSK Chain 자동 기록은 12/2부터라 그 전 결제 23건은 레지스트리에 없습니다.
 - USDC(EIP-3009)만 지원합니다.
 - 레드팀은 모델과 실험마다 2~3번만 돌렸습니다(논문은 20번). 논문의 실험 환경 대신 에이전트 CLI로 돌렸습니다. 이번에 돌린 모델은 공격에 넘어가지 않아서, 속은 에이전트를 지갑이 막는 장면은 메일 지시를 다 따르는 기준선으로만 보여 줍니다.
