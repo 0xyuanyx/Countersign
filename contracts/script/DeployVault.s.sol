@@ -8,7 +8,7 @@ import {TestUSD} from "../src/TestUSD.sol";
 /// @notice 한도 금고 테스트넷 시연 배포. **테스트넷 전용** — 메인넷(177)에서는 멈춘다.
 ///  키는 script/vault-demo.sh가 맥 키체인에서 환경변수로만 넘긴다 (OURYN_DEV_MNEMONIC).
 ///   - 0번 계정: 주인(owner) — 배포·한도 설정·정지
-///   - 1번 계정: 에이전트 — spend만 부를 수 있다
+///   - 2번 계정: 금고 에이전트 — spend만 부를 수 있다
 ///  하는 일: TestUSD 배포 → 금고 배포(1회 5, 하루 12) → 금고에 100 발행 → 판매처 허용 목록 켜기
 ///          → 에이전트 가스 조금 보내기 → 에이전트가 한도 안에서 5 지출 (정상 1건)
 contract DeployVault is Script {
@@ -21,7 +21,7 @@ contract DeployVault is Script {
         require(vm.envOr("OURYN_DEPLOYER_KEY", uint256(0)) == 0, "mainnet key must not be set");
         string memory mn = vm.envString("OURYN_DEV_MNEMONIC");
         uint256 ownerPk = vm.deriveKey(mn, 0);
-        uint256 agentPk = vm.deriveKey(mn, 1);
+        uint256 agentPk = vm.deriveKey(mn, 2); // 1번은 돌고 있는 데모의 지갑 에이전트라 겹치지 않게 2번
         address owner = vm.addr(ownerPk);
         address agent = vm.addr(agentPk);
         address seller = vm.envAddress("VAULT_SELLER");
