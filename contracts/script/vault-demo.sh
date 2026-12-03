@@ -32,9 +32,9 @@ echo "TestUSD       $explorer/address/$usd"
 mf=$(mktemp); chmod 600 "$mf"; trap 'rm -f "$mf"' EXIT
 printf '%s' "$OURYN_DEV_MNEMONIC" > "$mf"
 out=$(cast send "$vault" "spend(address,uint256)" "$VAULT_SELLER" 8000000 \
-  --mnemonic "$mf" --mnemonic-index 10 --gas-limit 120000 --rpc-url "$rpc" --json 2>&1 || true)
+  --mnemonic "$mf" --mnemonic-index 10 --gas-limit 120000 --rpc-url "$rpc" --async 2>&1 || true)
 rm -f "$mf"
 tx=$(printf '%s' "$out" | grep -oE '0x[0-9a-fA-F]{64}' | head -1 || true)
 [[ -n "$tx" ]] || { echo "거부 트랜잭션 전송 실패" >&2; printf '%s\n' "$out" | grep -viE 'mnemonic|private' >&2; exit 1; }
-status=$(cast receipt "$tx" status --rpc-url "$rpc")
+status=$(cast receipt "$tx" status --confirmations 1 --rpc-url "$rpc")
 echo "over-limit spend tx $explorer/tx/$tx (status $status, 0이면 거부)"
