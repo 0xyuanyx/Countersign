@@ -15,7 +15,7 @@ export function desktopSides(): void {
       <li>처음 보는 판매자나 한도를 넘는 결제는 폰에 묻거나 막아요</li>
       <li>결제는 HSP로, 테스트넷 USDC(Ethereum Sepolia)를 써요</li>
     </ul>
-    <p style="margin-top:14px"><a href="/#/runs" data-runs style="color:var(--ok);font-weight:600;text-decoration:none">실제 실행 기록 보기 ›</a><br><span class="note">HSP 결제 1건 · Sepolia tx · HSK 증빙, 주소 바꿔치기 거절 1건</span></p>
+    <p style="margin-top:14px"><a href="/#/runs" data-runs style="color:var(--ok);font-weight:600;text-decoration:none">실제 실행 기록 보기 ›</a><br><span class="note">금고 한도 확인 결제·거절, HSP 결제·HSK 증빙, 주소 바꿔치기 거절</span></p>
     <p class="note">폰 화면으로 만든 앱이에요 · 가운데 화면이 폰에서 보이는 그대로예요</p>`;
   const right = document.createElement("aside");
   right.className = "desk-side desk-right";

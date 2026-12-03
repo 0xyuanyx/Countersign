@@ -83,6 +83,55 @@ function refusedCard(): string {
   </section>`;
 }
 
+const VAULT = {
+  address: "0x62aeE9C85Ef57Be211fd535af3ed223aeb55897E",
+  agent: "0xcb44eA0E121A4618Bb07b7c8316C0D89973F81B4",
+  seller: "0xc93513b70992e33b10Da919BFaC14405DA8D07F7",
+  amount: "2.000601",
+  orderRef: "4be992c5-5f0c-4c3d-be40-5dd8e868e1bd",
+  spendTx: "0x822352df98315485d864a8f901a539e3eec1505a7af685be0bdc98f63c64992a",
+  sepoliaTx: "0x7df443a114612914a02f5fd5ae07244d5cba16612b723cb10b046bb2114f95b5",
+  refusedRef: "8e38f9c7-da3b-40bf-b803-dbcbae8b8060",
+};
+
+function vaultHead(): string {
+  return `<div style="margin-top:20px;display:flex;align-items:baseline;justify-content:space-between;gap:8px">
+    <h2 style="margin:0;font-size:16px;font-weight:600">체인 위 한도 금고 확인 · 12/03</h2>
+    <span class="t12 dim">선택 기능 · 기본 꺼짐</span>
+  </div>
+  <p class="t13 dim" style="margin:4px 0 0;line-height:20px">HSK 테스트넷 SpendingVault <span class="mono">${short(VAULT.address)}</span> · 금고는 한도만 확인·차감하고, USDC는 HSP로 움직여요</p>`;
+}
+
+function vaultPaidCard(): string {
+  return `<section class="card" style="margin-top:12px;padding:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">${realTag()}<span class="t13 dim">12/03 11:44 KST</span></div>
+    <h2 style="margin:12px 0 2px;font-size:19px;font-weight:600">${VAULT.amount} USDC · 금고 차감 뒤 결제됨</h2>
+    <p class="t13 dim" style="margin:0 0 6px;line-height:20px">HSP 주문 → 금고 확인·차감 → 서명 → Sepolia 결제 · 1회 한도 5 안</p>
+    <ol style="list-style:none;margin:0;padding:0">
+      ${step(1, "HSP 주문", `2 USDC 주문 <span class="mono">${short(VAULT.orderRef)}</span> · 지갑 대조 여섯 칸 통과`)}
+      ${step(2, "HSK 테스트넷 금고 차감", `signer가 서명 직전에 금고의 남은 한도를 읽고 spend로 ${VAULT.amount} tUSD 차감 · 11:44:08<br>${link(`${HSK_TEST}/tx/${VAULT.spendTx}`, short(VAULT.spendTx))}`)}
+      ${step(3, "서명 → Sepolia 결제", `차감이 성공한 뒤에만 EIP-3009 서명 · 28초 뒤 같은 에이전트 계정 <span class="mono">${short(VAULT.agent)}</span>에서 판매자 <span class="mono">${short(VAULT.seller)}</span>로 ${VAULT.amount} USDC · 11:44:36<br>${link(`${SEPOLIA}/tx/${VAULT.sepoliaTx}`, short(VAULT.sepoliaTx))}`)}
+    </ol>
+  </section>`;
+}
+
+function vaultRefusedCard(): string {
+  return `<section class="card" style="margin-top:12px;padding:16px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">${realTag()}<span class="t13 dim">12/03 KST</span></div>
+    <h2 style="margin:12px 0 2px;font-size:19px;font-weight:600">6 USDC · 금고 한도로 서명 전에 거절</h2>
+    <p class="t13 dim" style="margin:0 0 6px;line-height:20px"><span class="mono" style="color:var(--bad-text)">ONCHAIN_LIMIT</span> · 금고의 1회 한도 5를 넘는 주문</p>
+    <ol style="list-style:none;margin:0;padding:0">
+      ${step(1, "HSP 주문", `6 USDC 주문 <span class="mono">${short(VAULT.refusedRef)}</span>`)}
+      ${step(2, "금고 확인", `금고에서 읽은 1회 한도 5 USDC보다 커서 <span class="mono" style="color:var(--bad-text)">ONCHAIN_LIMIT</span>`, "bad")}
+      ${step(3, "차감 없음 · 서명 없음 · 송금 없음", `금고에서 빼지 않았고 signer도 서명하지 않았어요 · 0 USDC`, "idle")}
+    </ol>
+  </section>`;
+}
+
+function hspHead(): string {
+  return `<h2 style="margin:28px 0 0;font-size:16px;font-weight:600">HSP 결제와 HSK 증빙 · 12/02</h2>`;
+}
+
 /** 실제 실행 기록을 보여 준다. 닫으면 끝난다 */
 export function realRuns(): Promise<void> {
   return new Promise((resolve) => {
@@ -94,7 +143,11 @@ export function realRuns(): Promise<void> {
         <span></span>
       </div>
       <h1 class="title-md" style="margin-top:20px">실제 실행 기록</h1>
-      <p class="muted" style="margin-top:8px;line-height:22px">실제 HSP 결제 1건과 실제로 막은 주문 1건 · 링크는 모두 공개 탐색기예요</p>
+      <p class="muted" style="margin-top:8px;line-height:22px">실제 HSP 결제 2건과 서명 전에 막은 주문 2건 · 링크는 모두 공개 탐색기예요</p>
+      ${vaultHead()}
+      ${vaultPaidCard()}
+      ${vaultRefusedCard()}
+      ${hspHead()}
       ${paidCard()}
       ${refusedCard()}
       <p class="t13 dim" style="margin-top:16px;line-height:20px">이 화면은 지갑 서버에 연결하지 않고 기록만 보여 줘요. 앱의 "체험용 샘플"은 예시 값이라 이 기록과 달라요</p>

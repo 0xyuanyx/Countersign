@@ -192,8 +192,8 @@ export function installGuide(opts: { hadPairLink: boolean; closable?: boolean })
         ${opts.closable ? "" : `<button type="button" class="card press" data-act="runs" style="margin-top:20px;width:100%;padding:14px 16px;text-align:left;display:flex;align-items:center;gap:12px;color:inherit;font:inherit;border:1px solid rgba(0,200,150,0.35)">
           <span style="flex:1;min-width:0">
             <span style="display:block;font-size:12px;font-weight:600;color:var(--ok)">실제 실행 기록</span>
-            <span style="display:block;margin-top:4px;font-size:15px;font-weight:600">4.80 USDC 결제 1건 · 주소 바꿔치기 거절 1건</span>
-            <span style="display:block;margin-top:3px;font-size:13px;color:var(--fg2)">HSP 주문 · Sepolia tx · HSK 증빙 · 설치·비밀번호 없이 보기</span>
+            <span style="display:block;margin-top:4px;font-size:15px;font-weight:600">실제 결제 2건 · 서명 전 거절 2건</span>
+            <span style="display:block;margin-top:3px;font-size:13px;color:var(--fg2)">금고 한도·HSP 결제·HSK 증빙 · 설치·비밀번호 없이 보기</span>
           </span>
           ${ic.chevR()}
         </button>`}
