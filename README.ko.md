@@ -14,6 +14,10 @@ HashKey Chain Horizon Seoul Hackathon · **Track 2. Agent Payments & A2A Settlem
 
 **데모 영상 (실제 iPhone 녹화·실제 HSP 결제):** https://youtu.be/su3Cq8NTPKo
 
+**공식 데모는 키 격리 모드로 실행합니다.** signer·주인 API·지갑은 별도 숨김 사용자 `_countersign`으로 돌고, `apps/demo/isolate.sh check` 17/17 통과 (REPRODUCIBLE, [8.4](#84-에이전트가-지갑을-건너뛰고-hsp로-바로-결제하면)).
+
+**주인 앱 첫 화면의 "실제 실행 기록"** (설치·비밀번호 없이): 실제 HSP 결제 1건을 주문 → 서명 → Sepolia 결제 → HSK 테스트넷·메인넷 증빙까지, 수취인 바꿔치기 주문을 서명 전에 거절한 1건(`PAYEE_MISMATCH`)까지 볼 수 있습니다. https://countersign.0xyuanyx.com/#/runs
+
 Countersign은 AI 에이전트(Claude Code, Codex 등)가 MCP로 붙여 쓰는 결제 지갑입니다. 에이전트가 "이 주문 결제해 줘"라고 하면, 지갑은 에이전트가 한 말을 믿지 않습니다. HSP에서 주문을 직접 다시 가져오고, 주인이 정해 둔 정책과 대조하고, HSP가 서명하라고 내준 EIP-712 데이터를 한 필드씩 맞춰 본 뒤에만 서명합니다. 서명 키는 에이전트가 닿지 않는 별도 프로세스에 있고, 주인은 폰 앱에서 지켜보다가 처음 보는 판매자만 승인합니다.
 
 | 지금 상태 (2026-12-03) | |

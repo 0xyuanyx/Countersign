@@ -15,6 +15,7 @@ export function desktopSides(): void {
       <li>처음 보는 판매자나 한도를 넘는 결제는 폰에 묻거나 막아요</li>
       <li>결제는 HSP로, 테스트넷 USDC(Ethereum Sepolia)를 써요</li>
     </ul>
+    <p style="margin-top:14px"><a href="/#/runs" data-runs style="color:var(--ok);font-weight:600;text-decoration:none">실제 실행 기록 보기 ›</a><br><span class="note">HSP 결제 1건 · Sepolia tx · HSK 증빙, 주소 바꿔치기 거절 1건</span></p>
     <p class="note">폰 화면으로 만든 앱이에요 · 가운데 화면이 폰에서 보이는 그대로예요</p>`;
   const right = document.createElement("aside");
   right.className = "desk-side desk-right";
@@ -24,6 +25,12 @@ export function desktopSides(): void {
     <p>카메라로 찍으면 이 앱이 폰에서 열려요 · 홈 화면에 추가하면 알림도 받아요</p>
     <p class="url">${esc(url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</p>`;
   document.body.append(left, right);
+  // 앱이 어느 화면에 있든 기록 화면부터 다시 연다 (부팅 때만 #/runs를 읽는다)
+  left.querySelector("[data-runs]")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    location.hash = "#/runs";
+    location.reload();
+  });
   void import("qrcode").then(async (QR) => {
     const svg = await QR.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#0B0B0D", light: "#F7F7F9" } });
     right.querySelector(".qr")!.innerHTML = svg;

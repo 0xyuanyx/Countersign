@@ -15,6 +15,7 @@ import { checkNotifications } from "./notify.js";
 import { agentEdit } from "./screens/agent.js";
 import { hideComposer } from "./composer.js";
 import { desktopSides } from "./desktop.js";
+import { realRuns } from "./screens/runs.js";
 
 /** 실제 창 높이를 --app-h로. 내용이 창보다 짧은데 문서가 밀려 있으면 맨 위로 되돌린다 (상태바 밑으로 밀림·출렁임 방지) */
 function fitHeight(): void {
@@ -180,6 +181,11 @@ async function boot(): Promise<void> {
       if (!(await unlock({ title: hash.startsWith("#/req/") ? "구매 요청을 확인해요" : "막은 결제를 확인해요", autoFace: true }))) return;
       location.hash = hash;
     });
+  }
+  // 실제 실행 기록(#/runs)은 매칭·비밀번호 없이 먼저 보여 준다. 닫으면 평소 흐름으로
+  if (location.hash === "#/runs") {
+    await realRuns();
+    history.replaceState(null, "", location.pathname + location.search);
   }
   const link = takePairLink();
   const resume = recentlyActive() && store.hasPin() && (FORCE_MOCK || !!store.pairing()) && !link;

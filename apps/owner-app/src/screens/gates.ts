@@ -5,6 +5,7 @@ import { ApiError, HttpOwnerApi } from "../api.js";
 import { checkPin, createPasskey, isIOS, isMobile, isStandalone, parsePairing, passkeySupported, setPin, store, verifyPasskey, type Pairing } from "../auth.js";
 import { esc, ic, reducedMotion, transition } from "../ui.js";
 import { readPhoto, startCamera } from "../qrscan.js";
+import { realRuns } from "./runs.js";
 
 const root = () => document.getElementById("app")!;
 
@@ -188,6 +189,14 @@ export function installGuide(opts: { hadPairLink: boolean; closable?: boolean })
           ${opts.closable ? `<button class="icon-btn" data-act="close" aria-label="닫기">${ic.close()}</button>` : `<span style="display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600">${logoMark(28, "brand-logo")}Countersign</span>`}
           <span></span>
         </div>
+        ${opts.closable ? "" : `<button type="button" class="card press" data-act="runs" style="margin-top:20px;width:100%;padding:14px 16px;text-align:left;display:flex;align-items:center;gap:12px;color:inherit;font:inherit;border:1px solid rgba(0,200,150,0.35)">
+          <span style="flex:1;min-width:0">
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--ok)">실제 실행 기록</span>
+            <span style="display:block;margin-top:4px;font-size:15px;font-weight:600">4.80 USDC 결제 1건 · 주소 바꿔치기 거절 1건</span>
+            <span style="display:block;margin-top:3px;font-size:13px;color:var(--fg2)">HSP 주문 · Sepolia tx · HSK 증빙 · 설치·비밀번호 없이 보기</span>
+          </span>
+          ${ic.chevR()}
+        </button>`}
         <h1 class="title-md" style="margin-top:28px">홈 화면에 추가해 주세요</h1>
         <p class="muted" style="margin-top:10px;line-height:22px">알림을 받고 앱처럼 쓰려면 홈 화면에 있어야 해요.${
           os === "ios" ? " 아이폰은 Safari와 홈 화면 앱이 저장소를 따로 써서, 연결은 홈 화면 앱에서 해요" : ""
@@ -204,7 +213,7 @@ export function installGuide(opts: { hadPairLink: boolean; closable?: boolean })
         <div class="bottom-actions">
           ${os === "android" && deferredInstall ? `<button class="btn btn-primary press" data-act="install">앱 설치</button>` : ""}
           ${opts.closable ? "" : `<button class="btn btn-ghost" data-act="continue">이 브라우저에서 계속</button>`}
-          ${opts.closable ? "" : `<button class="btn btn-ghost t13" style="height:40px;font-size:13px;color:var(--fg3)" data-act="demo">설치 없이 데모 바로 보기 · 예시 결제가 채워져 있어요</button>`}
+          ${opts.closable ? "" : `<button class="btn btn-ghost t13" style="height:40px;font-size:13px;color:var(--fg3)" data-act="demo">체험용 샘플로 둘러보기 · 예시 결제가 채워져 있어요</button>`}
         </div>
       </div>`;
     };
@@ -222,6 +231,11 @@ export function installGuide(opts: { hadPairLink: boolean; closable?: boolean })
         await deferredInstall.prompt();
         deferredInstall = undefined;
         draw();
+      } else if (act === "runs") {
+        root().removeEventListener("click", onClick);
+        await realRuns();
+        draw();
+        root().addEventListener("click", onClick);
       } else if (act === "continue" || act === "close" || act === "demo") {
         root().removeEventListener("click", onClick);
         resolve(act === "close" ? "closed" : act === "demo" ? "demo" : "continue");
