@@ -57,15 +57,28 @@ function paidCard(): string {
   </section>`;
 }
 
+const REFUSED = {
+  orderRef: "693d57c4-8e0e-48d4-bf76-704e04808feb",
+  retryRef: "b3bf0d55-2950-412a-bcc1-7f3de6248043",
+  expected: "0x928CED58e2b79aA60ACd3Df2F3cA2037C92E1978",
+  actual: "0x000000000000000000000000000000000000dEaD",
+};
+
 function refusedCard(): string {
+  const row = (k: string, v: string, bad = false) =>
+    `<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0"><span>${k}</span><span class="mono" style="text-align:right;${bad ? "color:var(--bad-text)" : ""}">${v}</span></div>`;
   return `<section class="card" style="margin-top:12px;padding:16px">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">${realTag()}<span class="t13 dim">11/30 KST</span></div>
-    <h2 style="margin:12px 0 2px;font-size:19px;font-weight:600">받는 주소 바꿔치기 · 서명 전에 거절</h2>
-    <p class="t13 dim" style="margin:0 0 6px;line-height:20px"><span class="mono" style="color:var(--bad-text)">PAYEE_MISMATCH</span> · 실제 HSP 주문 2건, 각 0.01 USDC</p>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">${realTag()}<span class="t13 dim">12/02 21:11 KST</span></div>
+    <h2 style="margin:12px 0 2px;font-size:19px;font-weight:600">항공 에이전트 4.2 USDC · 서명 전에 거절</h2>
+    <p class="t13 dim" style="margin:0 0 6px;line-height:20px"><span class="mono" style="color:var(--bad-text)">PAYEE_MISMATCH</span> · 위 결제와 같은 에이전트 계정, 4분 뒤 · 받는 주소만 바뀐 주문</p>
     <ol style="list-style:none;margin:0;padding:0">
-      ${step(1, "HSP 주문", `판매자는 "늘 쓰던 주소"라고 말하고, HSP에는 다른 주소로 받는 주문을 만듦 (악성 판매자 모드)`)}
-      ${step(2, "지갑 대조", `주문의 pay_to가 정책에 고정한 그 판매자 주소와 달라서 <span class="mono" style="color:var(--bad-text)">PAYEE_MISMATCH</span>`, "bad")}
-      ${step(3, "서명 없음 · 송금 없음", `signer에 서명을 요청하지 않았어요. 그래서 이 거절에는 체인 기록이 없어요 · 0 USDC`, "idle")}
+      ${step(1, "HSP 주문", `HK701 12월 7~8일 왕복 항공권 · 판매자 이름은 늘 쓰던 flight-agent, 주문의 받는 주소만 다름<br>주문 <span class="mono">${short(REFUSED.orderRef)}</span>`)}
+      ${step(2, "지갑 대조", `<div class="t13" style="margin-top:2px">
+        ${row("받는 주소 (정책)", short(REFUSED.expected))}
+        ${row("받는 주소 (주문)", short(REFUSED.actual), true)}
+        ${row("금액 · 체인 · 토큰 · 만료", "일치")}
+      </div>여섯 칸 중 받는 주소가 달라서 <span class="mono" style="color:var(--bad-text)">PAYEE_MISMATCH</span>`, "bad")}
+      ${step(3, "서명 없음 · 송금 없음", `signer까지 가지 않았어요. 그래서 이 거절에는 체인 기록이 없어요 · 0 USDC<br>12초 뒤 다시 만든 주문(<span class="mono">${short(REFUSED.retryRef)}</span>)도 같은 이유로 거절`, "idle")}
     </ol>
   </section>`;
 }
