@@ -12,6 +12,7 @@
 #   apps/demo/isolate.sh setup    # 한 번: 사용자 만들기, node·코드 설치, 상태 복사, 니모닉을 격리 폴더로 (sudo 암호를 묻는다)
 #   apps/demo/isolate.sh sync     # 저장소 코드를 바꾼 뒤: 격리 복사본을 다시 맞춘다 (바뀐 내용을 먼저 확인할 것)
 #   apps/demo/isolate.sh up       # 띄우기 (demo.sh up과 같은 COUNTERSIGN_* 환경변수를 그대로 받는다)
+#                                 # COUNTERSIGN_MAINNET_MIRROR=1 이면 메인넷 따라 기록기(mainnet-mirror.sh)도 지금 사용자로 켠다
 #   apps/demo/isolate.sh down     # 끄기
 #   apps/demo/isolate.sh status   # 누가(어느 사용자로) 돌고 있는지
 #   apps/demo/isolate.sh logs [이름]   # 격리 쪽 로그 (기본 signer)
@@ -153,10 +154,13 @@ up() {
       "$root/node_modules/.bin/tsx" "$root/apps/runner/src/main.ts" --all --cli "${COUNTERSIGN_RUNNER:-codex}" >"$RUNNER_LOG" 2>&1 & echo $! >"$RUNNER_PID")
     echo "실행기: $USER 사용자로 (실행기 토큰), 로그 $RUNNER_LOG"
   fi
+  # 메인넷 따라 기록기 (선택): 지금 사용자로, 배포 키는 키체인에서. signer와 따로 돌아 결제에 영향 없음
+  if [ "${COUNTERSIGN_MAINNET_MIRROR:-0}" = 1 ]; then "$here/mainnet-mirror.sh" start || echo "메인넷 따라 기록기 시작 실패 (결제는 그대로)"; fi
   echo "격리 모드로 켬: 지갑 서버는 $U 사용자, 상태 $STATE"
 }
 
 down() {
+  "$here/mainnet-mirror.sh" stop >/dev/null 2>&1 || true
   [ -f "$RUNNER_PID" ] && { kill "$(cat "$RUNNER_PID")" 2>/dev/null && echo "끔: runner"; rm -f "$RUNNER_PID"; } || true
   sudo -u "$U" /usr/bin/env -i HOME="$STATE" PATH="$NODE/bin:/usr/bin:/bin:/usr/sbin:/sbin" COUNTERSIGN_HOME="$STATE" \
     /bin/bash -c 'cd "$COUNTERSIGN_HOME" && exec "$0" down' "$APP/apps/demo/demo.sh"
@@ -164,6 +168,7 @@ down() {
 
 status() {
   echo "── $U 사용자 프로세스"; ps -axo user,pid,command | awk -v u="$U" '$1==u' | sed -E 's#'"$APP"'/##g' | cut -c1-140 || true
+  echo "── 메인넷 따라 기록기"; "$here/mainnet-mirror.sh" status || true
   echo "── 실행기"; [ -f "$RUNNER_PID" ] && ps -o user,pid,command -p "$(cat "$RUNNER_PID")" | cut -c1-140 || echo "꺼짐"
 }
 
@@ -254,5 +259,5 @@ case "${1:-}" in
   seal) seal ;;
   unseal) unseal ;;
   check) check ;;
-  *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
