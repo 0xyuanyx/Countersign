@@ -16,12 +16,16 @@ pidf="$dir/mainnet-mirror.pid"; log="$dir/mainnet-mirror.log"
 mkdir -p "$dir"; chmod 700 "$dir"
 
 running() { [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; }
+pids_of() { pgrep -u "$(id -u)" -f 'packages/signer/src/mainnet-mirror-main\.ts' || true; }
 
 case "${1:-}" in
   start)
-    if running; then echo "이미 켜짐 (pid $(cat "$pidf"))"; exit 0; fi
-    (cd "$root" && env -u OURYN_DEV_MNEMONIC COUNTERSIGN_MAINNET_MIRROR=1 COUNTERSIGN_MIRROR_HOME="$dir" \
-      nohup node --disable-sigusr1 --import tsx packages/signer/src/mainnet-mirror-main.ts >>"$log" 2>&1 & echo $! >"$pidf")
+    p="$(pids_of | tr '\n' ' ')"; if [ -n "$p" ]; then echo "이미 켜짐 (pid $p)"; exit 0; fi
+    cd "$root"
+    # 목록(cd && …) 전체에 &를 붙이면 bash 서브셸 pid가 적힌다 → 명령 하나만 백그라운드로 (env·nohup은 exec라 pid = node)
+    env -u OURYN_DEV_MNEMONIC COUNTERSIGN_MAINNET_MIRROR=1 COUNTERSIGN_MIRROR_HOME="$dir" \
+      nohup node --disable-sigusr1 --import tsx packages/signer/src/mainnet-mirror-main.ts >>"$log" 2>&1 &
+    echo $! >"$pidf"
     sleep 4
     if running; then echo "메인넷 따라 기록기 켬 (pid $(cat "$pidf")), 로그 $log"; tail -n 3 "$log"
     else echo "시작 실패:" >&2; tail -n 5 "$log" >&2; rm -f "$pidf"; exit 1; fi
@@ -29,8 +33,10 @@ case "${1:-}" in
   stop)
     if running; then kill "$(cat "$pidf")" && echo "끔: mainnet-mirror"; else echo "꺼져 있음"; fi
     rm -f "$pidf"
+    # 예전 start가 pid 파일에 bash 서브셸을 적던 때 남은 기록기도 끈다 (이 사용자 프로세스만)
+    pkill -u "$(id -u)" -f 'packages/signer/src/mainnet-mirror-main\.ts' 2>/dev/null && echo "끔: 남아 있던 기록기 node" || true
     ;;
-  status) if running; then echo "켜짐 (pid $(cat "$pidf"))"; else echo "꺼짐"; fi ;;
+  status) p="$(pids_of | tr '\n' ' ')"; if [ -n "$p" ]; then echo "켜짐 (pid $p)"; else echo "꺼짐"; fi ;;
   logs) tail -n "${2:-40}" "$log" ;;
   *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
