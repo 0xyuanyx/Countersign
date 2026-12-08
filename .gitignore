@@ -15,3 +15,7 @@ contracts/lib/
 
 # macOS 폴더 아이콘 파일 (이름 끝이 \r)
 Icon[]
+
+# 데모 영상·영상 작업 파일 (용량 큼, 저장소 밖에서 관리)
+/demo/
+/video/
