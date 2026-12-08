@@ -12,3 +12,6 @@ contracts/broadcast/**/dry-run/
 contracts/lib/
 .countersign-hsk/
 .countersign-vault/
+
+# macOS 폴더 아이콘 파일 (이름 끝이 \r)
+Icon[]

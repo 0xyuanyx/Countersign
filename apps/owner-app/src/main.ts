@@ -189,8 +189,8 @@ async function boot(): Promise<void> {
   }
   const link = takePairLink();
   const resume = recentlyActive() && store.hasPin() && (FORCE_MOCK || !!store.pairing()) && !link;
-  // 방금까지 쓰던 앱을 다시 열면(새로고침·앱 전환) 스플래시와 잠금 없이 보던 화면으로
-  if (!resume) await splash();
+  // 스플래시는 앱을 열 때마다 보여 준다. 방금까지 쓰던 앱을 다시 열면(새로고침·앱 전환) 잠금 없이 보던 화면으로
+  await splash();
 
   let pairing = FORCE_MOCK ? { base: "", token: "", label: "데모", mock: true } : store.pairing();
   // 새 QR로 열었으면 다시 매칭
@@ -224,12 +224,8 @@ async function boot(): Promise<void> {
   app.afterRefresh = checkNotifications;
   markActive();
   trackActivity();
-  // 주소에 화면이 없으면(홈 화면 앱은 늘 "/"로 열림) 마지막으로 보던 화면으로
-  const saved = lsGet(LAST_ROUTE);
-  if (!location.hash || location.hash === "#/" || location.hash === "#/home") {
-    if (saved && RESTORABLE.test(saved) && saved !== "#/home") history.replaceState(null, "", saved);
-    else if (!location.hash) history.replaceState(null, "", "#/home");
-  }
+  // 주소에 화면이 없으면(홈 화면 앱은 늘 "/"로 열림) 홈으로. 앱을 다시 열면 마지막 화면(설정 등)이 아니라 홈에서 시작한다
+  if (!location.hash || location.hash === "#/") history.replaceState(null, "", "#/home");
   app.route = parseHash();
   window.addEventListener("hashchange", () => {
     if (RESTORABLE.test(location.hash)) lsSet(LAST_ROUTE, location.hash);
@@ -243,14 +239,41 @@ async function boot(): Promise<void> {
   relockOnReturn();
 }
 
-/** 5분 넘게 다른 앱에 있다 돌아오면 다시 잠근다 */
+/** 3분 넘게 나가 있다 돌아오면 스플래시 뒤 홈으로 (그 안에 돌아오면 하던 화면 그대로). 5분 넘게 떠나 있었으면 다시 잠근다 */
+const SPLASH_AFTER_MS = 3 * 60_000;
 function relockOnReturn(): void {
   let locking = false;
+  let hiddenAt = 0;
+  let cover: HTMLElement | undefined;
   document.addEventListener("visibilitychange", async () => {
-    if (document.visibilityState !== "visible" || locking || recentlyActive()) return;
+    if (document.visibilityState === "hidden") {
+      hiddenAt = Date.now();
+      // 떠날 때 미리 스플래시 바탕을 덮어 둔다: 돌아올 때 하던 화면이 잠깐 비치지 않게 (앱 전환기 미리보기에도 안 보이게)
+      if (!cover && !locking) {
+        cover = document.createElement("div");
+        cover.className = "splash";
+        document.body.append(cover);
+      }
+      return;
+    }
+    if (locking) return;
     locking = true;
-    await unlock({ autoFace: true });
-    markActive();
+    // 홈 화면 앱은 다시 열 때 페이지를 새로 읽지 않고 그대로 돌아온다 → 들어올 때마다 스플래시가 보이게 여기서도 띄운다
+    const away = hiddenAt && Date.now() - hiddenAt >= SPLASH_AFTER_MS;
+    hiddenAt = 0;
+    const c = cover;
+    cover = undefined;
+    if (away) {
+      const shown = splash();
+      c?.remove(); // 스플래시가 붙은 뒤에 바탕을 걷는다
+      // 돌아오면 홈으로 (스플래시 뒤에서 바꿔 둔다). 답을 기다리는 구매 요청 화면은 그대로 둔다
+      if (!location.hash.startsWith("#/req/") && location.hash !== "#/home") location.hash = "#/home";
+      await shown;
+    } else c?.remove();
+    if (!recentlyActive()) {
+      await unlock({ autoFace: true });
+      markActive();
+    }
     locking = false;
   });
 }
