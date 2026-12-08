@@ -4,6 +4,8 @@
 
 **Your agent can be fooled. Your wallet can't.**
 
+**1st place, Track 2: Agent Payments & A2A Settlement (HSP), HashKey Chain Horizon Seoul Hackathon.** Presented in person at Demo Day in Seoul on Dec 5; winners announced by HSK Chain on X on Dec 7. [DoraHacks project page](https://dorahacks.io/build/51775)
+
 A signer wallet any AI agent plugs into over MCP. It re-fetches every HSP order and checks the EIP-712 payload field by field before signing, so a fooled agent can't pay the wrong party.
 
 **In practice:** your existing agent pays sellers you already trust on its own, asks your phone only about a seller it has never seen, and stops before signing if the payee has changed.
