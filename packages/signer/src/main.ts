@@ -54,7 +54,7 @@ async function main() {
     };
   })();
   const account = derive(firstIndex);
-  const owner = derive(0); // 주인 계정: 출금 받는 곳 + 출금 거래 가스
+  const owner = derive(0); // 사용자 계정: 출금 받는 곳 + 출금 거래 가스
   const socketPath = paths.signerSocket;
   const registry = new AgentRegistry(paths, policyPath);
   const approvals = new ApprovalStore(paths.approvals);
@@ -116,7 +116,7 @@ async function main() {
   const server = await listen(signer, socketPath);
   // 주소와 소켓 경로만 출력한다 (공개값)
   console.log(`countersign-signer: 체인 위 금고 한도 ${vault ? `켬 (체인 ${vaultChainId}, ${vaultAddress}, 계정 #${vaultIndex})` : "꺼짐"}`);
-  console.log(`countersign-signer: 첫 에이전트 계정 #${firstIndex} ${account.address}, 주인 #0 ${owner.address}`);
+  console.log(`countersign-signer: 첫 에이전트 계정 #${firstIndex} ${account.address}, 사용자 #0 ${owner.address}`);
   console.log(`countersign-signer: ${socketPath} 에서 대기`);
   console.log(`countersign-signer: 증거 기록 ${record ? `켬 (체인 ${evidenceChainId}, ${registryAddress})` : "꺼짐"}`);
   const stop = () => server.close(() => process.exit(0));

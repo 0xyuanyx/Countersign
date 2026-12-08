@@ -236,7 +236,7 @@ const priceOk = (price: string, max?: string) => {
   }
 };
 
-/** "HK701 · 12/14 10:25 김포 → 12:45 하네다" (주인 앱이 이 모양으로 항공권 확인서를 그린다) */
+/** "HK701 · 12/14 10:25 김포 → 12:45 하네다" (사용자 앱이 이 모양으로 항공권 확인서를 그린다) */
 export function flightFacts(i: CatalogItem): Fact[] {
   const d = i.details as { flight_no: string; outbound: Leg & { date: string }; return: Leg & { date: string }; checked_bag: boolean };
   return [
@@ -559,7 +559,7 @@ export function compareHotels(c: NormalHotel) {
   );
 }
 
-// ─── 비교 결과 모양 (주인 앱 결과 카드 task.result.picks[]) ─────────────────────
+// ─── 비교 결과 모양 (사용자 앱 결과 카드 task.result.picks[]) ─────────────────────
 
 function finish<R extends { sku: string; name: string; price: string; detail: string; facts: Fact[]; why?: string | undefined }>(
   kind: string,
@@ -582,7 +582,7 @@ function finish<R extends { sku: string; name: string; price: string; detail: st
     pick: best
       ? { kind, label, total: rows.length, criteria, chosen: { name: best.name, detail: best.detail, price: best.price, facts: best.facts }, others }
       : null,
-    ...(!best && { note: "조건에 맞는 후보가 없음. 조건(시간·거리·예산)을 풀어서 다시 검색하거나 주인에게 알려 주세요" }),
+    ...(!best && { note: "조건에 맞는 후보가 없음. 조건(시간·거리·예산)을 풀어서 다시 검색하거나 사용자에게 알려 주세요" }),
   };
 }
 

@@ -17,7 +17,7 @@ apps/demo/hsk-testnet.sh down
 
 ```bash
 pnpm install
-apps/demo/demo.sh up          # HSP mock :7410, signer, 판매자 정상 :7430 / 악성 payee :7431 amount :7432 chain :7433 inject :7434, 주인 API :7420
+apps/demo/demo.sh up          # HSP mock :7410, signer, 판매자 정상 :7430 / 악성 payee :7431 amount :7432 chain :7433 inject :7434, 사용자 API :7420
 node_modules/.bin/tsx apps/demo/src/scripted-buyer.ts   # LLM 없이 5곳에서 사 보기
 apps/demo/demo.sh down
 ```

@@ -63,7 +63,7 @@ export const MARKET_DATA_ITEMS: CatalogItem[] = [
   { sku: "watchlist-brief", name: "관심 종목 브리핑 (최대 5종목, conditions.symbols)", price: "0.50", example: "삼성전자·SK하이닉스·엔비디아 시세랑 흐름 정리해 줘" },
 ];
 
-/** 처음 보는 판매자 (주인 승인 흐름용): 환전 예약 */
+/** 처음 보는 판매자 (사용자 승인 흐름용): 환전 예약 */
 export const FX_EXCHANGE_ITEMS: CatalogItem[] = [
   { sku: "fx-cash-pickup", name: "공항 엔화 현금 수령 예약 (5만 엔)", price: "3.00", example: "공항에서 받을 엔화 환전 예약해 줘" },
 ];
@@ -226,7 +226,7 @@ export async function goodsFor(item: CatalogItem, conditions: Record<string, unk
 }
 
 /**
- * 확인서 (주인 앱 "상세 보기"·예약 내역 페이지): { title, kind, lines:[{label, value}], confirmation, url? }.
+ * 확인서 (사용자 앱 "상세 보기"·예약 내역 페이지): { title, kind, lines:[{label, value}], confirmation, url? }.
  * 판매자가 만드는 값이다 (에이전트 글 아님). 데모 견본이라 실제 예약 번호가 아니다.
  */
 export interface Receipt {
@@ -285,7 +285,7 @@ export function receiptFor(item: CatalogItem, confirmation: string, goods: Recor
 }
 
 /**
- * 주인 앱 추천 칩 (조건형 부탁). 앱 코드에는 시나리오가 없다: 이 목록이 주인 API를 거쳐 추천으로만 뜬다.
+ * 사용자 앱 추천 칩 (조건형 부탁). 앱 코드에는 시나리오가 없다: 이 목록이 사용자 API를 거쳐 추천으로만 뜬다.
  * answer: 데모 확인용 정답 (catalog.test.ts). 날짜·장소를 바꿔 맡겨도 판매처가 그 조건으로 후보를 만든다.
  */
 export const TRAVEL_TASKS = [

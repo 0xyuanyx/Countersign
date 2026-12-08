@@ -2,7 +2,7 @@ import { formatAmount } from "./amount.js";
 import { DAY_SECONDS, type Policy, type SpendLedger } from "./policy.js";
 import type { PauseState } from "./state.js";
 
-/** 에이전트(get_policy)와 주인 앱(GET /api/policy)이 같이 보는 정책 요약. 금액은 사람이 읽는 USDC 문자열. */
+/** 에이전트(get_policy)와 사용자 앱(GET /api/policy)이 같이 보는 정책 요약. 금액은 사람이 읽는 USDC 문자열. */
 export interface PolicySummary {
   agent: string;
   account_index: number;
@@ -17,10 +17,10 @@ export interface PolicySummary {
   max_authorization_seconds: number;
   /** 건당 네트워크 수수료 상한 (USDC). null = 0 (수수료가 붙은 결제는 서명하지 않음) */
   max_network_fee: string | null;
-  /** unknown_seller: 처음 보는 판매자만 주인에게 묻기 / every_payment: 모든 결제를 묻기 */
+  /** unknown_seller: 처음 보는 판매자만 사용자에게 묻기 / every_payment: 모든 결제를 묻기 */
   approval_mode: "unknown_seller" | "every_payment";
   paused: boolean;
-  /** 주인이 아직 이 에이전트의 규칙을 확인하지 않음 (정책을 한 번 저장하면 false) */
+  /** 사용자가 아직 이 에이전트의 규칙을 확인하지 않음 (정책을 한 번 저장하면 false) */
   needs_setup: boolean;
   paused_reason?: string;
   /** 에이전트가 이 값을 바꿀 방법은 없다 */

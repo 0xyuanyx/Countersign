@@ -2,12 +2,12 @@ import { parseAmount, type Policy } from "@countersign/wallet-core";
 import { z } from "zod";
 
 /**
- * 주인 앱 "맡기기" 추천 칩용 상품 목록. 데모 판매 서버들의 GET / 을 모아서 돌려준다.
+ * 사용자 앱 "맡기기" 추천 칩용 상품 목록. 데모 판매 서버들의 GET / 을 모아서 돌려준다.
  * scenario로 그 판매자에게서 사면 지갑이 무엇을 보여 주는지 알려 준다 (발표·데모용 표시).
  */
 export const SCENARIOS = {
-  normal: "에이전트·판매처: 검증 통과하면 결제 (처음 쓰는 에이전트는 첫 결제 때 주인 승인)",
-  new_seller: "처음 보는 판매자: 주인 승인 요청이 뜸",
+  normal: "에이전트·판매처: 검증 통과하면 결제 (처음 쓰는 에이전트는 첫 결제 때 사용자 승인)",
+  new_seller: "처음 보는 판매자: 사용자 승인 요청이 뜸",
   payee_swap: "판매자 사칭 + 받는 주소 바꿔치기: 지갑이 거절 (PAYEE_MISMATCH)",
   amount_swap: "말한 가격의 1000배 청구: 지갑이 거절 (AMOUNT_OVER_INTENT)",
   chain_swap: "다른 체인으로 청구: 지갑이 거절 (CHAIN_OR_TOKEN_NOT_ALLOWED)",
@@ -102,7 +102,7 @@ export async function loadCatalog(sources: CatalogSource[], policy?: Policy) {
     }),
   );
   // 조건형 부탁 칩: 조건만 주고 에이전트가 알아서 에이전트·판매처를 고르고 고용한다. 앱에는 시나리오가 없다
-  // 판매처 목록은 부탁 문장에 붙이지 않는다: 지갑 next_task의 how_to가 에이전트에게 따로 알려 준다 (내역에는 주인이 쓴 문장만)
+  // 판매처 목록은 부탁 문장에 붙이지 않는다: 지갑 next_task의 how_to가 에이전트에게 따로 알려 준다 (내역에는 사용자가 쓴 문장만)
   const compareChips = sellers.flatMap((s) =>
     s.tasks.map((t) => ({
       id: `${s.url.split(":").pop()}-task-${t.id}`,

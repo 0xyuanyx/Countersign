@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 맥의 주인 API(127.0.0.1:7420)를 HTTPS로 밖에 연다. Vercel에 올린 주인 앱이 이 주소를 부른다.
+# 맥의 사용자 API(127.0.0.1:7420)를 HTTPS로 밖에 연다. Vercel에 올린 사용자 앱이 이 주소를 부른다.
 #
 #   apps/demo/tunnel.sh setup wallet.example.com   # 처음 한 번: 고정 주소(이름 붙인 터널) 만들기. Cloudflare에 도메인이 있어야 함
 #   apps/demo/tunnel.sh run                        # 고정 주소로 열기 (주소가 안 바뀌어서 폰을 다시 매칭할 필요 없음)
@@ -13,7 +13,7 @@
 # ngrok 무료 주소는 브라우저에 경고 페이지를 끼워 넣는데, 앱이 ngrok-skip-browser-warning 헤더를 붙여 건너뛴다.
 #
 # 터널 설정·인증서는 ~/.cloudflared/ 에만 둔다 (저장소에 넣지 않는다).
-# 밖에 열 때 주인 API는 공개 모드로 띄운다: 모든 요청에 주인 토큰, CORS는 Vercel 앱 주소만.
+# 밖에 열 때 사용자 API는 공개 모드로 띄운다: 모든 요청에 사용자 토큰, CORS는 Vercel 앱 주소만.
 #   COUNTERSIGN_APP_ORIGIN=https://<앱>.vercel.app COUNTERSIGN_OWNER_API_PUBLIC=1 apps/demo/demo.sh up
 # 원격 지갑 MCP(127.0.0.1:7440 /mcp/<연결 토큰>)도 같은 주소로 열려면 COUNTERSIGN_TUNNEL_MCP=1 로 setup.
 set -euo pipefail
@@ -61,7 +61,7 @@ case "${1:-}" in
   run)
     [ -f "$CFG" ] || { echo "고정 터널이 아직 없음: $0 setup <호스트 이름>  (도메인이 없으면 $0 quick)" >&2; exit 1; }
     cloudflared tunnel ingress validate --config "$CFG" >/dev/null
-    echo "주인 API: https://$(cat "$HOSTFILE")/api/ → $OWNER_API"
+    echo "사용자 API: https://$(cat "$HOSTFILE")/api/ → $OWNER_API"
     exec cloudflared tunnel --no-autoupdate --config "$CFG" run "$NAME"
     ;;
   quick)
@@ -76,7 +76,7 @@ case "${1:-}" in
     ;;
   ngrok)
     [ -f "$NGROKFILE" ] || { echo "ngrok 주소가 아직 없음: $0 ngrok-setup https://<이름>.ngrok-free.app" >&2; exit 1; }
-    echo "주인 API: $(cat "$NGROKFILE")/api/ → $OWNER_API"
+    echo "사용자 API: $(cat "$NGROKFILE")/api/ → $OWNER_API"
     exec ngrok http "$OWNER_API" --url "$(cat "$NGROKFILE")" --log stdout --log-level warn
     ;;
   url)

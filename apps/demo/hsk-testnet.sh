@@ -6,7 +6,7 @@
 #   apps/demo/hsk-testnet.sh down
 # 상태 폴더는 .countersign-hsk (기본 데모 .countersign과 지출 기록·내역을 섞지 않는다).
 # 결제하는 계정에 HSK 테스트넷 USDC(0x8FE3…53c6, HSP get_chain_config 값)가 있어야 한다. 공개 faucet이 없다.
-# 가스는 HSP 게이트웨이가 낸다. 증거 기록 가스는 주인 0번 계정의 HSK 테스트넷 HSK.
+# 가스는 HSP 게이트웨이가 낸다. 증거 기록 가스는 사용자 0번 계정의 HSK 테스트넷 HSK.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"

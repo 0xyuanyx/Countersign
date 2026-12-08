@@ -64,7 +64,7 @@ export function agentEdit(id: string): Screen {
       <div class="list-row" style="min-height:56px;justify-content:space-between"><span class="t15">남은 잔액</span><span class="t15">${bal !== undefined ? usdc(bal) : "-.--"} USDC</span></div>
       <div class="divider"></div>
       <button type="button" class="list-row" data-act="withdraw" style="width:100%;text-align:left;min-height:56px;justify-content:space-between" ${bal !== undefined && Number(bal) > 0 ? "" : "disabled"}>
-        <span class="stack"><span class="t15">주인 계정으로 출금</span><span class="dim t12">${bal !== undefined && Number(bal) > 0 ? "남은 돈을 주인 0번 계정으로 옮겨요" : "옮길 돈이 없어요"}</span></span>${ic.chevR()}
+        <span class="stack"><span class="t15">내 계정으로 출금</span><span class="dim t12">${bal !== undefined && Number(bal) > 0 ? "남은 돈을 내 계정(0번)으로 옮겨요" : "옮길 돈이 없어요"}</span></span>${ic.chevR()}
       </button>
       <div class="divider"></div>
       <a class="list-row press" href="#/activity" style="min-height:56px;justify-content:space-between"><span class="t15">내역 보기</span>${ic.chevR()}</a>

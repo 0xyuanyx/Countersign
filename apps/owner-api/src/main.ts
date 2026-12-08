@@ -8,10 +8,10 @@ import { createPaymentStatus } from "./payment-status.js";
 import { createOwnerApi, listenOwnerApi } from "./server.js";
 
 /**
- * 주인 API 실행: COUNTERSIGN_POLICY=정책.json pnpm --filter @countersign/owner-api start  (기본 127.0.0.1:7420)
- * 주인 토큰은 COUNTERSIGN_OWNER_TOKEN 또는 ~/.countersign/owner.token (없으면 만든다). 값은 출력하지 않는다.
+ * 사용자 API 실행: COUNTERSIGN_POLICY=정책.json pnpm --filter @countersign/owner-api start  (기본 127.0.0.1:7420)
+ * 사용자 토큰은 COUNTERSIGN_OWNER_TOKEN 또는 ~/.countersign/owner.token (없으면 만든다). 값은 출력하지 않는다.
  * PWA 주소는 COUNTERSIGN_APP_ORIGIN (쉼표로 여러 개, 기본 http://localhost:5173). Vercel에 올린 앱이면 그 주소 하나만.
- * 터널로 인터넷에 열 때는 COUNTERSIGN_OWNER_API_PUBLIC=1: 읽기·긴급 정지까지 모든 요청에 주인 토큰을 요구한다.
+ * 터널로 인터넷에 열 때는 COUNTERSIGN_OWNER_API_PUBLIC=1: 읽기·긴급 정지까지 모든 요청에 사용자 토큰을 요구한다.
  */
 const policyPath = process.env.COUNTERSIGN_POLICY;
 if (!policyPath) {
@@ -21,7 +21,7 @@ if (!policyPath) {
 const policyFile = new PolicyFile(policyPath);
 policyFile.get(); // 시작할 때 한 번 검증
 const paths = statePaths();
-// 주인 토큰: 처음 한 번 만들고(있으면 그대로), 요청마다 파일을 다시 읽는다 → rotate-owner-token으로 바꾸면 바로 반영
+// 사용자 토큰: 처음 한 번 만들고(있으면 그대로), 요청마다 파일을 다시 읽는다 → rotate-owner-token으로 바꾸면 바로 반영
 if (!process.env.COUNTERSIGN_OWNER_TOKEN) readOrCreateSharedSecret(paths.ownerToken, true);
 const ownerToken = () => process.env.COUNTERSIGN_OWNER_TOKEN || readOrCreateSharedSecret(paths.ownerToken, false) || "";
 // 실행기 전용 토큰 (키 격리 모드에서 실행기에 준다. 승인·출금·정책 변경은 안 되는 좁은 토큰)
@@ -88,4 +88,4 @@ const server = createOwnerApi({
   requireTokenAll: process.env.COUNTERSIGN_OWNER_API_PUBLIC === "1",
 });
 const url = await listenOwnerApi(server, Number(process.env.COUNTERSIGN_OWNER_API_PORT || 7420));
-console.log(`countersign-owner-api: ${url}${process.env.COUNTERSIGN_OWNER_API_PUBLIC === "1" ? " (공개 모드: 모든 요청에 주인 토큰)" : ""} (재개 토큰 파일: ${process.env.COUNTERSIGN_OWNER_TOKEN ? "환경변수" : paths.ownerToken})`);
+console.log(`countersign-owner-api: ${url}${process.env.COUNTERSIGN_OWNER_API_PUBLIC === "1" ? " (공개 모드: 모든 요청에 사용자 토큰)" : ""} (재개 토큰 파일: ${process.env.COUNTERSIGN_OWNER_TOKEN ? "환경변수" : paths.ownerToken})`);

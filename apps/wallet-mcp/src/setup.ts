@@ -44,14 +44,14 @@ export async function walletFromEnv(env: NodeJS.ProcessEnv = process.env) {
     chain: rpcTransferReader(env),
     hspMode: hspConfig.mode,
     pollIntervalMs: Number(env.COUNTERSIGN_POLL_MS || 2000),
-    // 맡긴 일에 알려 줄 주인 쪽 에이전트·판매처 주소 (COUNTERSIGN_SHOPS='{"이름":"http://..."}', 없으면 demo.sh 판매처)
+    // 맡긴 일에 알려 줄 사용자 쪽 에이전트·판매처 주소 (COUNTERSIGN_SHOPS='{"이름":"http://..."}', 없으면 demo.sh 판매처)
     shops: env.COUNTERSIGN_SHOPS ? (JSON.parse(env.COUNTERSIGN_SHOPS) as Record<string, string>) : DEMO_SHOPS,
   };
   const walletFor = walletFactory(registry, signer, shared);
   return { wallet: walletFor()!, walletFor, registry, policy, paths, hspConfig };
 }
 
-/** demo.sh가 띄우는 정상 판매처 (주인 API shops와 같은 주소). 악성 판매자는 넣지 않는다 */
+/** demo.sh가 띄우는 정상 판매처 (사용자 API shops와 같은 주소). 악성 판매자는 넣지 않는다 */
 export const DEMO_SHOPS: Record<string, string> = {
   "flight-agent": "http://127.0.0.1:7430",
   "hotel-agent": "http://127.0.0.1:7436",

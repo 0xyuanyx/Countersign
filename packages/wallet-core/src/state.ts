@@ -8,7 +8,7 @@ import type { SpendLedger } from "./policy.js";
 
 /**
  * 로컬 상태 파일 (~/.countersign, COUNTERSIGN_HOME으로 바꿀 수 있음).
- * 지갑 MCP·signer·주인 API가 같은 폴더를 본다. 폴더는 0700, 파일은 0600.
+ * 지갑 MCP·signer·사용자 API가 같은 폴더를 본다. 폴더는 0700, 파일은 0600.
  * 키·서명 원문은 여기에 쓰지 않는다 (AGENTS.md 규칙 2).
  */
 export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
@@ -100,7 +100,7 @@ const PauseSchema = z.object({ paused: z.boolean(), at: z.number().int(), reason
 export type PauseState = z.infer<typeof PauseSchema>;
 
 /**
- * 주인의 정지 스위치. 주인 API(앱)만 쓴다. MCP 도구로는 열지 않는다 (AGENTS.md 규칙 4).
+ * 사용자의 정지 스위치. 사용자 API(앱)만 쓴다. MCP 도구로는 열지 않는다 (AGENTS.md 규칙 4).
  * 지갑 MCP와 signer가 결제·서명할 때마다 다시 읽는다. 파일이 깨져 있으면 "정지"로 본다 (fail-closed).
  */
 export function readPause(path: string): PauseState {
@@ -125,7 +125,7 @@ export const HistoryEntrySchema = z.object({
   order_ref: z.string(),
   /**
    * paid: HSP payment-finalized까지 확인 / confirming: 서명·제출은 됐는데 아직 확정 전이거나 확인이 끊김 (돈이 나갔을 수 있음)
-   * rejected: 서명 안 함 / pending: 주인 승인 대기 (서명 안 함) / failed: 돈이 나가지 않음 (HSP가 서명을 안 받음, 또는 실패 통보)
+   * rejected: 서명 안 함 / pending: 사용자 승인 대기 (서명 안 함) / failed: 돈이 나가지 않음 (HSP가 서명을 안 받음, 또는 실패 통보)
    * 같은 id가 여러 번 쌓이면 마지막 것이 그 결제의 현재 상태다 (list가 합쳐 준다)
    */
   status: z.enum(["paid", "rejected", "pending", "confirming", "failed"]),
@@ -166,7 +166,7 @@ export const HistoryEntrySchema = z.object({
       }),
     )
     .optional(),
-  /** 판매자 확인서 (주인 앱 상세 보기). 에이전트가 판매자 /deliver 응답을 그대로 옮긴다 */
+  /** 판매자 확인서 (사용자 앱 상세 보기). 에이전트가 판매자 /deliver 응답을 그대로 옮긴다 */
   receipt: z
     .object({
       title: z.string().max(200),
@@ -182,7 +182,7 @@ export const HistoryEntrySchema = z.object({
   agent: z.string().optional(),
   /** 원격 연결 id (이름을 바꿔도 이어지게). stdio 로컬 에이전트는 "local" */
   agent_id: z.string().optional(),
-  /** payment(기본): 판매자 결제 / withdraw: 주인 0번 계정으로 출금 */
+  /** payment(기본): 판매자 결제 / withdraw: 사용자 0번 계정으로 출금 */
   kind: z.enum(["payment", "withdraw"]).optional(),
   /** true면 HSP mock 결제라 tx_hash가 가짜다 (체인에 없음) */
   simulated: z.boolean().optional(),
@@ -191,7 +191,7 @@ export const HistoryEntrySchema = z.object({
   /** 결제한 에이전트 계정 주소 */
   from: z.string().optional(),
   task_id: z.string().optional(),
-  /** NEEDS_OWNER_APPROVAL일 때 주인 앱의 요청 id */
+  /** NEEDS_OWNER_APPROVAL일 때 사용자 앱의 요청 id */
   request_id: z.string().optional(),
   /** HSP 단계별 시각 (unix초): signed, finalized(payment_id 받음), submitted, 그리고 query_payment 상태가 처음 보인 시각 */
   events: z.array(z.object({ stage: z.string(), at: z.number().int() })).optional(),
@@ -257,7 +257,7 @@ export function statePaths(env: NodeJS.ProcessEnv = process.env): StatePaths {
 }
 
 /**
- * 비밀이 아닌 "프로세스 사이 공유값"(검증 티켓 HMAC 키, 주인 API 토큰)을 0600 파일로 둔다.
+ * 비밀이 아닌 "프로세스 사이 공유값"(검증 티켓 HMAC 키, 사용자 API 토큰)을 0600 파일로 둔다.
  * 서명 키가 아니다. 없으면 만들고, 있으면 읽는다. 값은 출력하지 않는다.
  */
 export function readOrCreateSharedSecret(path: string, create: boolean): string | undefined {
@@ -272,14 +272,14 @@ export function readOrCreateSharedSecret(path: string, create: boolean): string 
   return v;
 }
 
-/** 공유값을 새로 만든다 (주인 토큰 바꾸기). 이전 값은 바로 무효. 새 값은 출력하지 않는다 */
+/** 공유값을 새로 만든다 (사용자 토큰 바꾸기). 이전 값은 바로 무효. 새 값은 출력하지 않는다 */
 export function rotateSharedSecret(path: string): void {
   writePrivate(path, randomBytes(32).toString("hex"));
 }
 
 /**
  * 내역 숨기기 (11/27 태민: 내역은 지우지 않고 숨기기만). 내역 파일은 그대로 두고, 숨긴 id 목록만 따로 둔다.
- * 숨겨도 정책 한도 계산·증거·에이전트 조회는 그대로다. 주인 앱 목록에서만 접는다.
+ * 숨겨도 정책 한도 계산·증거·에이전트 조회는 그대로다. 사용자 앱 목록에서만 접는다.
  */
 export class HiddenSet {
   constructor(private readonly path: string) {}

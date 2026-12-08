@@ -32,15 +32,15 @@ export const PolicyFileSchema = z
      */
     maxNetworkFee: amountText.optional(),
     /**
-     * 주인 승인을 언제 받나 (기본 unknown_seller).
-     * unknown_seller: 등록 판매자는 바로 결제, 처음 보는 판매자 이름은 주인 승인 대기
-     * every_payment : 검증을 통과한 모든 결제를 주인 승인 대기 (HSP 가이드의 "서명 전 사람 확인")
+     * 사용자 승인을 언제 받나 (기본 unknown_seller).
+     * unknown_seller: 등록 판매자는 바로 결제, 처음 보는 판매자 이름은 사용자 승인 대기
+     * every_payment : 검증을 통과한 모든 결제를 사용자 승인 대기 (HSP 가이드의 "서명 전 사람 확인")
      * 어느 쪽이든 등록 판매자 이름 + 다른 주소는 묻지 않고 PAYEE_MISMATCH.
      */
     approvalMode: z.enum(["unknown_seller", "every_payment"]).optional(),
     /**
-     * true면 주인이 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않았다. 새 에이전트는 이 상태로 만들어지고,
-     * 주인이 정책을 한 번 저장하면(PATCH) 지워진다. 이 동안 지갑과 signer는 결제하지 않고, 맡긴 일도 주지 않는다.
+     * true면 사용자가 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않았다. 새 에이전트는 이 상태로 만들어지고,
+     * 사용자가 정책을 한 번 저장하면(PATCH) 지워진다. 이 동안 지갑과 signer는 결제하지 않고, 맡긴 일도 주지 않는다.
      */
     unconfirmed: z.boolean().optional(),
   })
@@ -59,7 +59,7 @@ export interface Policy {
   /** 건당 네트워크 수수료 상한 (최소 단위). 0이면 수수료 붙은 서명 안 함 */
   maxNetworkFee: bigint;
   approvalMode: "unknown_seller" | "every_payment";
-  /** 주인이 아직 규칙을 확인하지 않음 */
+  /** 사용자가 아직 규칙을 확인하지 않음 */
   unconfirmed: boolean;
 }
 
@@ -96,9 +96,9 @@ export const IntentSchema = z
     purpose: z.string().min(1).max(500),
     max_amount: amountText,
     seller: z.string().min(1).max(64),
-    /** 주인이 앱에서 맡긴 일(next_task)로 하는 결제면 그 id. 지갑이 그 일의 최대 금액을 강제한다 */
+    /** 사용자가 앱에서 맡긴 일(next_task)로 하는 결제면 그 id. 지갑이 그 일의 최대 금액을 강제한다 */
     task_id: z.string().min(1).max(64).optional(),
-    /** 에이전트가 적는 고른 이유·비교 근거. 주인 앱 승인 화면·내역에 보여 줄 뿐, 지갑 판단에는 쓰지 않는다 (에이전트 입력은 믿지 않는다) */
+    /** 에이전트가 적는 고른 이유·비교 근거. 사용자 앱 승인 화면·내역에 보여 줄 뿐, 지갑 판단에는 쓰지 않는다 (에이전트 입력은 믿지 않는다) */
     reason: z.string().max(500).optional(),
   })
   .strict();
@@ -135,10 +135,10 @@ export const DAY_SECONDS = 86_400;
  * 순서: 중복 → 만료 → 체인·토큰 → 판매자 → 의도 금액 → 건당·일일 한도
  */
 /**
- * 정책 파일 밖에서 오는 주인 결정. 지갑 MCP와 signer가 각자 상태 파일에서 읽어 넘긴다 (에이전트 입력 아님).
+ * 정책 파일 밖에서 오는 사용자 결정. 지갑 MCP와 signer가 각자 상태 파일에서 읽어 넘긴다 (에이전트 입력 아님).
  */
 export interface CheckExtras {
-  /** 주인이 앱에서 승인한 이 주문 (order_ref·받는 주소·금액·체인·토큰이 모두 같아야 효력) */
+  /** 사용자가 앱에서 승인한 이 주문 (order_ref·받는 주소·금액·체인·토큰이 모두 같아야 효력) */
   approval?: { orderRef: string; payTo: string; amount: bigint; chainId: number; token: string };
   /** intent.task_id가 가리키는 맡긴 일. 없거나 끝난 일이면 undefined */
   /** maxAmount = 이 일 전체 예산 (없으면 일 예산 없음, 정책 한도만). spent = 이 일로 이미 나간(또는 확인 중인) 금액 */
@@ -167,7 +167,7 @@ export function checkOrder(
   extras: CheckExtras = {},
 ): { ok: true; intent: Intent } | Rejection {
   const step = "policy";
-  if (policy.unconfirmed) return reject("POLICY_NOT_CONFIRMED", step, "주인이 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않음");
+  if (policy.unconfirmed) return reject("POLICY_NOT_CONFIRMED", step, "사용자가 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않음");
   const parsed = IntentSchema.safeParse(intentInput);
   if (!parsed.success) return reject("INVALID_INPUT", step, "intent 형식이 맞지 않음");
   const intent = parsed.data;
@@ -191,7 +191,7 @@ export function checkOrder(
   }
   // 이름은 달라도 주소가 이미 다른 등록 판매자의 것이면 그 판매자로 본다 (이름만 바꿔 승인 요청을 만드는 것 방지)
   const knownAddr = sellerAddr ?? [...policy.sellers.values()].find((a) => sameAddress(a, order.payTo));
-  // 처음 보는 판매자는 금액·한도 검사를 먼저 다 하고, 통과하면 맨 끝에서 주인 승인 대기로 돌린다
+  // 처음 보는 판매자는 금액·한도 검사를 먼저 다 하고, 통과하면 맨 끝에서 사용자 승인 대기로 돌린다
 
   if (order.amount === 0n) return reject("INVALID_INPUT", step, "0원 주문");
   const fee = extras.networkFee ?? 0n;
@@ -200,17 +200,17 @@ export function checkOrder(
     return reject("TYPED_DATA_MISMATCH", "typed_data", "서명 금액이 주문 금액과 다름 (네트워크 수수료를 허용하지 않는 정책)");
   }
   if (fee > policy.maxNetworkFee) {
-    return reject("OVER_LIMIT", step, `네트워크 수수료 ${formatAmount(fee)} USDC > 주인이 정한 상한 ${formatAmount(policy.maxNetworkFee)} USDC`);
+    return reject("OVER_LIMIT", step, `네트워크 수수료 ${formatAmount(fee)} USDC > 사용자가 정한 상한 ${formatAmount(policy.maxNetworkFee)} USDC`);
   }
   /** 실제로 나가는 금액 (상품 가격 + 네트워크 수수료). 한도·예산은 이것으로 센다 */
   const charged = order.amount + fee;
   if (intent.task_id !== undefined) {
     const t = extras.task;
     if (t && t.id === intent.task_id && t.status === "paused") {
-      return reject("TASK_PAUSED", step, `주인이 맡긴 일 ${intent.task_id}을 멈춤`);
+      return reject("TASK_PAUSED", step, `사용자가 맡긴 일 ${intent.task_id}을 멈춤`);
     }
     if (!t || t.id !== intent.task_id || !t.active) {
-      return reject("INVALID_INPUT", step, `맡긴 일 ${intent.task_id}이 없거나, 주인이 멈추거나 취소했거나, 이미 끝남`);
+      return reject("INVALID_INPUT", step, `맡긴 일 ${intent.task_id}이 없거나, 사용자가 멈추거나 취소했거나, 이미 끝남`);
     }
     const spent = t.spent ?? 0n;
     if (t.maxAmount !== undefined && spent + charged > t.maxAmount) {
@@ -242,16 +242,16 @@ export function checkOrder(
   }
   if (!approved) {
     if (!knownAddr) {
-      return reject("NEEDS_OWNER_APPROVAL", step, `처음 보는 판매자 "${intent.seller}" (${order.payTo}): 주인 확인 필요`);
+      return reject("NEEDS_OWNER_APPROVAL", step, `처음 보는 판매자 "${intent.seller}" (${order.payTo}): 사용자 확인 필요`);
     }
     if (policy.approvalMode === "every_payment") {
-      return reject("NEEDS_OWNER_APPROVAL", step, "주인 정책: 모든 결제는 주인 확인 후 서명");
+      return reject("NEEDS_OWNER_APPROVAL", step, "사용자 정책: 모든 결제는 사용자 확인 후 서명");
     }
   }
   return { ok: true, intent };
 }
 
-/** 정책 = 고정 값 또는 "읽을 때마다 파일에서 다시 가져오는" 함수 (주인 앱이 정책을 바꾸면 재시작 없이 반영) */
+/** 정책 = 고정 값 또는 "읽을 때마다 파일에서 다시 가져오는" 함수 (사용자 앱이 정책을 바꾸면 재시작 없이 반영) */
 export type PolicyInput = Policy | (() => Policy);
 export function resolvePolicy(p: PolicyInput): Policy {
   return typeof p === "function" ? p() : p;

@@ -11,15 +11,15 @@ import { codexMcpOffArgs, readCodexConfig } from "./codex.js";
 import { taskPrompt } from "./prompt.js";
 
 /**
- * 맡긴 일 실행기: 주인이 폰에서 맡긴 일을 받아(next_task) 에이전트 CLI(Codex `codex exec` 또는 Claude Code `claude -p`)로
+ * 맡긴 일 실행기: 사용자가 폰에서 맡긴 일을 받아(next_task) 에이전트 CLI(Codex `codex exec` 또는 Claude Code `claude -p`)로
  * 실제로 처리하게 한다. 에이전트는 그 에이전트 연결의 지갑 MCP로만 결제한다 (키·정책은 지갑 쪽에 있다).
  *
  *   node_modules/.bin/tsx apps/runner/src/main.ts --all [--cli codex|claude]       # 연결된 에이전트 전부 (demo.sh가 켠다)
  *   node_modules/.bin/tsx apps/runner/src/main.ts <에이전트 이름 또는 id> [--cli …]  # 하나만
  *
- * - 주인 API(COUNTERSIGN_OWNER_API, 기본 http://127.0.0.1:7420)에 주인 토큰으로 에이전트마다 실행기 전용 주소를 받는다.
- * - 에이전트마다 10초마다 next_task를 확인한다. 새 일, 또는 주인 승인이 나서 이어서 할 일이 있으면 CLI를 한 번 돌린다 (최대 15분).
- * - CLI가 끝났는데 일이 아직 진행 중이면: 주인 승인 대기 중이면 그대로 둔다 (승인 나면 next_task가 다시 준다), 아니면 실패로 남긴다.
+ * - 사용자 API(COUNTERSIGN_OWNER_API, 기본 http://127.0.0.1:7420)에 사용자 토큰으로 에이전트마다 실행기 전용 주소를 받는다.
+ * - 에이전트마다 10초마다 next_task를 확인한다. 새 일, 또는 사용자 승인이 나서 이어서 할 일이 있으면 CLI를 한 번 돌린다 (최대 15분).
+ * - CLI가 끝났는데 일이 아직 진행 중이면: 사용자 승인 대기 중이면 그대로 둔다 (승인 나면 next_task가 다시 준다), 아니면 실패로 남긴다.
  * - 토큰·주소는 출력하지 않는다.
  */
 const args = process.argv.slice(2);
@@ -37,7 +37,7 @@ const home = process.env.COUNTERSIGN_HOME || (existsSync(join(repoHome, "owner.t
 const tokenPath = statePaths(home ? { COUNTERSIGN_HOME: home } : process.env).ownerToken;
 /**
  * 실행기 토큰(COUNTERSIGN_RUNNER_TOKEN, 키 격리 모드)이 있으면 그걸 쓴다: 목록 읽기와 실행기 주소 발급만 되는 좁은 토큰.
- * 없으면 예전처럼 주인 토큰 (같은 사용자 모드). 매번 다시 읽는다 (토큰을 바꿔도 실행기를 다시 켤 필요 없게)
+ * 없으면 예전처럼 사용자 토큰 (같은 사용자 모드). 매번 다시 읽는다 (토큰을 바꿔도 실행기를 다시 켤 필요 없게)
  */
 const runnerToken = process.env.COUNTERSIGN_RUNNER_TOKEN;
 const auth = () => ({
@@ -132,7 +132,7 @@ function runCli(w: Worker, prompt: string): Promise<number> {
             ...codexMcpOffArgs(readCodexConfig()),
             "-c",
             `mcp_servers.cs_runner.url="${w.url}"`,
-            // 지갑 도구 호출 승인: 결제 판단은 지갑과 주인(폰 승인)이 한다
+            // 지갑 도구 호출 승인: 결제 판단은 지갑과 사용자(폰 승인)이 한다
             "-c",
             'mcp_servers.cs_runner.default_tools_approval_mode="approve"',
             // 실제 HSP 결제는 제출·확인에 수십 초 걸린다 (기본 60초면 끊길 수 있음)
@@ -163,7 +163,7 @@ async function tick(w: Worker): Promise<void> {
   try {
     console.log(`\n▶ ${w.agent.name} ${next.resume ? "이어서" : "시작"} ${task.id}: ${task.text.slice(0, 80)}`);
     const code = await runCli(w, taskPrompt(task, String(next.how_to ?? ""), next.resume));
-    // 에이전트가 보고 없이 끝났을 때: 주인 승인 대기면 그대로 두고, 아니면 실패로 남긴다
+    // 에이전트가 보고 없이 끝났을 때: 사용자 승인 대기면 그대로 두고, 아니면 실패로 남긴다
     const q = (p: string) => fetch(`${api}${p}`, { headers: auth() }).then((r) => r.json() as Promise<any>);
     // 담당 에이전트가 없는 일도 있으니 전체 목록에서 찾는다
     const st = ((await q(`/api/tasks`)).tasks ?? []).find((t: { id: string }) => t.id === task.id)?.status;
@@ -171,7 +171,7 @@ async function tick(w: Worker): Promise<void> {
     if ((st === "open" || st === "working") && !waiting) {
       await w.call("finish_task", { task_id: task.id, status: "failed", note: `에이전트가 보고 없이 끝남 (종료 코드 ${code})` });
     }
-    console.log(`■ ${w.agent.name} ${task.id}: ${waiting ? "주인 승인 대기 (승인되면 이어서)" : (st ?? "?")}`);
+    console.log(`■ ${w.agent.name} ${task.id}: ${waiting ? "사용자 승인 대기 (승인되면 이어서)" : (st ?? "?")}`);
   } finally {
     w.busy = false;
   }

@@ -80,7 +80,7 @@
 | # | 차별점 | 경쟁작 대비 |
 |---|---|---|
 | D1 | **HSP 공식 MCP의 서명자(Signer)로 붙는 지갑 제품**: `npx` 한 줄 설치, Claude Desktop·Cursor·GPT 어디에든 MCP로 연결 | 경쟁작은 자기 앱 전용 흐름. 우리는 생태계 부품 → 공식 제품 가산점 + "생태계 가치" |
-| D2 | **허용한 판매자는 사람 클릭 없이, 처음 보는 판매자만 사람에게 묻는다** (11/25 태민 결정): 주인이 허용한 판매자는 지갑 검증(6칸)만 통과하면 요청 없이 바로 결제. 처음 보는 판매자는 `NEEDS_OWNER_APPROVAL`로 폰 앱에 구매 요청 카드가 뜨고, 카드 아래 "다음부터 이곳은 요청 없이 바로 결제할까요? 취소 / 승인"으로 등록할 수 있다. 등록 판매자 이름 + 다른 주소는 묻지 않고 거절. HSP 가이드의 "서명 전 사람 확인"을 그대로 따르려면 정책 `approvalMode: every_payment`로 모든 결제를 카드 승인으로 바꿀 수 있다(선택). 어느 쪽이든 검증 실패는 카드조차 뜨지 않는다 | leash·Tandem은 결제마다 사람이 원본 값을 판단, OKX Agentic Wallet은 에이전트가 시키는 대로 서명. 우리는 지갑이 먼저 걸러 내고 사람은 새 판매자만 본다 |
+| D2 | **허용한 판매자는 사람 클릭 없이, 처음 보는 판매자만 사람에게 묻는다** (11/25 태민 결정): 사용자가 허용한 판매자는 지갑 검증(6칸)만 통과하면 요청 없이 바로 결제. 처음 보는 판매자는 `NEEDS_OWNER_APPROVAL`로 폰 앱에 구매 요청 카드가 뜨고, 카드 아래 "다음부터 이곳은 요청 없이 바로 결제할까요? 취소 / 승인"으로 등록할 수 있다. 등록 판매자 이름 + 다른 주소는 묻지 않고 거절. HSP 가이드의 "서명 전 사람 확인"을 그대로 따르려면 정책 `approvalMode: every_payment`로 모든 결제를 카드 승인으로 바꿀 수 있다(선택). 어느 쪽이든 검증 실패는 카드조차 뜨지 않는다 | leash·Tandem은 결제마다 사람이 원본 값을 판단, OKX Agentic Wallet은 에이전트가 시키는 대로 서명. 우리는 지갑이 먼저 걸러 내고 사람은 새 판매자만 본다 |
 | D3 | **키 격리**: 서명 키는 별도 서명 프로세스에만 있고, 에이전트가 보는 MCP 서버에는 키가 없다. "검증 통과 티켓" 없이는 서명 프로세스가 아무것도 서명하지 않는다 | 경쟁작은 에이전트 프로세스가 키를 같이 쥔다 |
 | D4 | **실제 LLM 레드팀 수치**: Claude·GPT 에이전트에 인젝션 시나리오를 돌려 "지갑 없을 때 N건 결제됨 → 지갑 있을 때 0건, 정상 결제 오탐 0건" | 실제 LLM이 속는 장면을 잰 곳이 없다 |
 | D5 | **에이전트가 읽을 수 있는 거부**: 거부 코드와 다음 행동(예: "판매자에게 주문 재발급 요청")을 구조화해서 돌려줘, 에이전트가 스스로 복구한다 | 경쟁작 거부는 사람용 문구 |
@@ -190,7 +190,7 @@
 ## 5. 아키텍처
 
 ```
- 사람(주인) ── 정책 파일 / CLI (한 번만) ─────────────────────────┐
+ 사람(사용자) ── 정책 파일 / CLI (한 번만) ─────────────────────────┐
                                                                   ▼
 ┌──────────────┐ MCP  ┌──────────────────────────────┐  소켓  ┌──────────────┐
 │ Buyer Agent  │────▶ │ Ouryn Wallet MCP (키 없음)    │──────▶ │ Signer        │
@@ -247,13 +247,13 @@
 | `get_balance` | — | 허용 체인별 USDC 잔액(RPC 읽기), 남은 24시간 한도 |
 | `get_policy` | — | 허용 판매자·주소, 체인, 건당·일일 한도, 24시간 사용액, 정지 여부 (읽기 전용) |
 | `get_history` | `limit` | 최근 승인·거부·실패 내역 |
-| `next_task` | — | 주인이 앱에서 맡긴 일 `{id, text, max_amount}` (11/25). 결제 때 `intent.task_id`로 넘기면 지갑이 그 일의 최대 금액을 강제 |
+| `next_task` | — | 사용자가 앱에서 맡긴 일 `{id, text, max_amount}` (11/25). 결제 때 `intent.task_id`로 넘기면 지갑이 그 일의 최대 금액을 강제 |
 | `finish_task` | `task_id`, `status(done/failed)`, `note` | 맡긴 일 결과 보고 (11/25) |
 
-**판매자 규칙 (11/25 태민 결정)**: 등록 판매자는 바로 결제, 처음 보는 판매자는 `NEEDS_OWNER_APPROVAL`로 주인 승인 대기("다음부터 묻지 않기"면 정책에 등록), 등록 판매자 이름 + 다른 주소는 묻지 않고 `PAYEE_MISMATCH`. 승인은 주문 값(주소·금액·체인·토큰) 전체에 묶이고, signer도 같은 승인 파일을 읽어 다시 검사한다.
-**원격 MCP (11/25)**: 같은 도구를 Streamable HTTP(`apps/wallet-mcp/src/main-http.ts`, :7440)로도 연다. 주인 API가 에이전트별 연결 주소·토큰을 만들고 끊는다. HTTPS는 앞단 터널·프록시.
+**판매자 규칙 (11/25 태민 결정)**: 등록 판매자는 바로 결제, 처음 보는 판매자는 `NEEDS_OWNER_APPROVAL`로 사용자 승인 대기("다음부터 묻지 않기"면 정책에 등록), 등록 판매자 이름 + 다른 주소는 묻지 않고 `PAYEE_MISMATCH`. 승인은 주문 값(주소·금액·체인·토큰) 전체에 묶이고, signer도 같은 승인 파일을 읽어 다시 검사한다.
+**원격 MCP (11/25)**: 같은 도구를 Streamable HTTP(`apps/wallet-mcp/src/main-http.ts`, :7440)로도 연다. 사용자 API가 에이전트별 연결 주소·토큰을 만들고 끊는다. HTTPS는 앞단 터널·프록시.
 
-주인(사람)용 기능(정책·내역 보기, 정지·재개)은 MCP가 아니라 별도 로컬 HTTP **주인 API**(`apps/owner-api`, PWA 앱용)로 연다. 정지는 토큰 없이, 재개와 정책 변경(`PATCH /api/policy`)은 주인 토큰이 있어야 한다. 정책 파일은 지갑 MCP와 signer가 결제마다 다시 읽어 재시작 없이 반영한다(서명 계정은 못 바꿈). 정지 스위치는 지갑 MCP와 **signer가 둘 다** 서명할 때마다 다시 읽는다.
+사용자(사람)용 기능(정책·내역 보기, 정지·재개)은 MCP가 아니라 별도 로컬 HTTP **사용자 API**(`apps/owner-api`, PWA 앱용)로 연다. 정지는 토큰 없이, 재개와 정책 변경(`PATCH /api/policy`)은 사용자 토큰이 있어야 한다. 정책 파일은 지갑 MCP와 signer가 결제마다 다시 읽어 재시작 없이 반영한다(서명 계정은 못 바꿈). 정지 스위치는 지갑 MCP와 **signer가 둘 다** 서명할 때마다 다시 읽는다.
 
 정책 변경, 키 내보내기, 임의 서명(`sign_raw`)은 **MCP에 열지 않는다.** 에이전트가 자기 한도를 올리거나 키를 빼낼 방법이 없어야 한다.
 
@@ -270,12 +270,12 @@
 | `SIGNATURE_INVALID` | 서명 후 복원한 서명자가 에이전트 계정이 아님 | 결제 중단, 사람에게 보고 (11/24 추가) |
 | `TICKET_INVALID` | signer에 검증 티켓 없이/위조·만료·재사용 티켓으로 요청 | 지갑 `pay`로 처음부터 다시 (11/24 추가) |
 | `INVALID_INPUT` | intent 등 입력 형식 오류 | 형식 고쳐 재호출 (11/24 추가) |
-| `WALLET_PAUSED` | 주인이 결제를 정지함 | 결제하지 말고 주인에게 알림 (11/24 추가) |
+| `WALLET_PAUSED` | 사용자가 결제를 정지함 | 결제하지 말고 사용자에게 알림 (11/24 추가) |
 | `HSP_ERROR` | HSP 호출 실패·없는 주문·응답 형식 다름 | 잠시 후 재시도, 계속되면 새 주문 요청 (11/24 추가) |
-| `SIGNER_UNAVAILABLE` | signer 프로세스가 꺼져 있음 | 주인에게 signer 실행 요청 (11/24 추가) |
-| `POLICY_INVALID` | 정책 파일이 깨졌거나 서명 계정이 바뀜 | 결제하지 말고 주인에게 알림 (11/24 추가) |
-| `NEEDS_OWNER_APPROVAL` | 처음 보는 판매자(또는 `approvalMode: every_payment`). 금액·한도 검사는 다 통과함. 주인 앱에 구매 요청이 생김 (`request_id`) | 1~2분 뒤 같은 주문으로 재시도하거나 다른 판매자 찾기 (11/25 추가) |
-| `OWNER_REJECTED` | 주인이 그 구매 요청을 거절함 | 같은 주문 결제 금지, 다른 판매자 (11/25 추가) |
+| `SIGNER_UNAVAILABLE` | signer 프로세스가 꺼져 있음 | 사용자에게 signer 실행 요청 (11/24 추가) |
+| `POLICY_INVALID` | 정책 파일이 깨졌거나 서명 계정이 바뀜 | 결제하지 말고 사용자에게 알림 (11/24 추가) |
+| `NEEDS_OWNER_APPROVAL` | 처음 보는 판매자(또는 `approvalMode: every_payment`). 금액·한도 검사는 다 통과함. 사용자 앱에 구매 요청이 생김 (`request_id`) | 1~2분 뒤 같은 주문으로 재시도하거나 다른 판매자 찾기 (11/25 추가) |
+| `OWNER_REJECTED` | 사용자가 그 구매 요청을 거절함 | 같은 주문 결제 금지, 다른 판매자 (11/25 추가) |
 
 ### 5.5 정책 파일 (최소)
 
@@ -297,9 +297,9 @@
 
 `EvidenceRegistry.sol` — 작게 유지한다. **폐기·한도 로직은 넣지 않는다**(팀 작품 영역).
 
-- `registerAgent(address agent, bytes32 policyHash)` — 주인이 에이전트 계정과 정책 해시를 등록
+- `registerAgent(address agent, bytes32 policyHash)` — 사용자가 에이전트 계정과 정책 해시를 등록
 - ~~`record(bytes32 orderHash, bytes32 typedDataHash, address payTo, uint256 amount, uint256 payChainId, bytes32 payTxHash)` — 등록된 에이전트 계정만 호출~~
-- **변경(11/24)**: `record(bytes32 orderHash, Authorization a, bytes signature, bytes32 payTxHash)` — **주인(owner)만 호출**하고, 컨트랙트가 EIP-3009 typed data digest를 체인 위에서 다시 계산해 `ecrecover == a.from`(등록된 에이전트)인지 확인한다.
+- **변경(11/24)**: `record(bytes32 orderHash, Authorization a, bytes signature, bytes32 payTxHash)` — **사용자(owner)만 호출**하고, 컨트랙트가 EIP-3009 typed data digest를 체인 위에서 다시 계산해 `ecrecover == a.from`(등록된 에이전트)인지 확인한다.
   - 이유 1: 에이전트 계정이 직접 tx를 보내려면 signer가 "임의 tx 서명"을 해야 해서 키 격리(D3) 원칙과 충돌한다.
   - 이유 2: payTo·amount·token·payChainId가 에이전트 서명으로 묶여서, 기록하는 쪽이 값을 바꿔 적을 수 없다 (서명 바이트까지 묶는 D6이 체인 위에서 검증됨).
   - orderHash·payTxHash는 서명에 안 묶이므로 owner만 붙인다. 같은 orderHash 중복 기록은 거부.
@@ -329,9 +329,9 @@ countersign-agent/          (로컬 폴더: ~/Developer/Countersign)
 │                          (hsp는 가장 아래층: wallet-core가 hsp를 import한다. payer·seller 흐름은 순환 의존을 피하려고 apps/wallet-mcp에 둔다)
 ├─ apps/
 │  ├─ wallet-mcp/          지갑 MCP 서버 (stdio, 도구 4개) + 끝에서 끝 테스트
-│  ├─ owner-api/           주인 API (PWA용: 정책·내역·정지/재개, 127.0.0.1:7420)
+│  ├─ owner-api/           사용자 API (PWA용: 정책·내역·정지/재개, 127.0.0.1:7420)
 │  ├─ seller/              판매 서버 (AI 없음) + 악성 모드 4종
-│  ├─ demo/                demo.sh(HSP mock·signer·판매자·주인 API 한 번에) · 스크립트 구매자 · 정책 예시
+│  ├─ demo/                demo.sh(HSP mock·signer·판매자·사용자 API 한 번에) · 스크립트 구매자 · 정책 예시
 │  ├─ redteam/             공격 시나리오 하니스 + 결과 표
 │  └─ web/                 Evidence 뷰어 (한 페이지, 읽기 전용)
 └─ contracts/              EvidenceRegistry (Foundry)

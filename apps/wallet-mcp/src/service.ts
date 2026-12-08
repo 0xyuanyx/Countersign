@@ -48,7 +48,7 @@ import { z } from "zod";
 export interface SignerPort {
   address(): Promise<SignerResponse>;
   signPayment(ticket: Ticket, typedData: unknown): Promise<SignerResponse>;
-  /** 확정된 결제를 증거 레지스트리에 기록 (signer가 자기가 서명한 승인과 체인 거래를 다시 대조한 뒤 주인 계정으로 보낸다) */
+  /** 확정된 결제를 증거 레지스트리에 기록 (signer가 자기가 서명한 승인과 체인 거래를 다시 대조한 뒤 사용자 계정으로 보낸다) */
   recordEvidence?(orderHash: Hex, payTxHash: Hex): Promise<SignerResponse>;
 }
 
@@ -66,7 +66,7 @@ export interface WalletDeps {
   ledger: SpendLedger;
   history: HistoryStore;
   pause: () => PauseState;
-  /** 주인 결정 상태 (구매 승인 요청, 맡긴 일). 없으면 승인 요청을 만들지 않고 거절만 한다 */
+  /** 사용자 결정 상태 (구매 승인 요청, 맡긴 일). 없으면 승인 요청을 만들지 않고 거절만 한다 */
   approvals?: ApprovalStore;
   tasks?: TaskStore;
   balances?: BalanceReader;
@@ -192,7 +192,7 @@ export class WalletService {
 
   /**
    * caller: 결제를 요청한 에이전트 연결 (내역·승인 요청에 남는다).
-   * caller.paused: 주인이 이 에이전트 하나만 멈췄는지 (결제마다 다시 묻는다)
+   * caller.paused: 사용자가 이 에이전트 하나만 멈췄는지 (결제마다 다시 묻는다)
    */
   payOrder(input: unknown, caller: string | Caller = "local"): Promise<PayResult> {
     const c: Caller = typeof caller === "string" ? { name: caller } : caller;
@@ -218,11 +218,11 @@ export class WalletService {
     }
     const ctx: CheckCtx = { intent, policy, caller, ...(who.id && { callerId: who.id }) };
 
-    // 0. 주인의 정지 스위치
+    // 0. 사용자의 정지 스위치
     const pause = this.d.pause();
-    if (pause.paused) return this.rejected(id, orderRef, reject("WALLET_PAUSED", "pause", "주인이 결제를 정지함"), intentInfo, undefined, ctx);
+    if (pause.paused) return this.rejected(id, orderRef, reject("WALLET_PAUSED", "pause", "사용자가 결제를 정지함"), intentInfo, undefined, ctx);
     if (who.paused?.()) {
-      return this.rejected(id, orderRef, reject("WALLET_PAUSED", "pause", `주인이 이 에이전트(${caller})를 멈춤`), intentInfo, undefined, ctx);
+      return this.rejected(id, orderRef, reject("WALLET_PAUSED", "pause", `사용자가 이 에이전트(${caller})를 멈춤`), intentInfo, undefined, ctx);
     }
 
     const task = intentInfo.task_id ? this.d.tasks?.get(intentInfo.task_id) : undefined;
@@ -405,7 +405,7 @@ export class WalletService {
     if (chainNote && !safe) {
       return reject("PAYMENT_UNCONFIRMED", "chain", chainNote.reason);
     }
-    // 진행 중인 일만 paid로 (나중에 확정된 결제가 주인이 멈추거나 취소한 일, 이미 끝난 일을 되살리지 않게)
+    // 진행 중인 일만 paid로 (나중에 확정된 결제가 사용자가 멈추거나 취소한 일, 이미 끝난 일을 되살리지 않게)
     if (finalized && p.base.task_id) {
       const t = this.d.tasks?.get(p.base.task_id);
       if (t && (t.status === "open" || t.status === "working")) this.d.tasks!.update(t.id, { status: "paid" }, this.now());
@@ -663,7 +663,7 @@ export class WalletService {
     };
   }
 
-  /** 처음 보는 판매자 등: 주인 앱에 구매 요청을 만들고(이미 있으면 그대로) 에이전트에게 기다리라고 알린다 */
+  /** 처음 보는 판매자 등: 사용자 앱에 구매 요청을 만들고(이미 있으면 그대로) 에이전트에게 기다리라고 알린다 */
   private needsApproval(
     id: string,
     orderRef: string,
@@ -676,7 +676,7 @@ export class WalletService {
     if (!store) return this.rejected(id, orderRef, r, intent, order, ctx);
     const existing = store.forOrder(orderRef, ctx.callerId ?? "local");
     if (existing?.status === "rejected") {
-      return this.rejected(id, orderRef, { ...reject("OWNER_REJECTED", "policy", "주인이 이 주문을 거절함"), request_id: existing.id }, intent, order, ctx);
+      return this.rejected(id, orderRef, { ...reject("OWNER_REJECTED", "policy", "사용자가 이 주문을 거절함"), request_id: existing.id }, intent, order, ctx);
     }
     const req =
       existing ??
@@ -723,7 +723,7 @@ export class WalletService {
     return { ok: true };
   }
 
-  /** 에이전트용: 주인이 맡긴 일 하나를 받아 간다 (가장 오래된 대기 일) */
+  /** 에이전트용: 사용자가 맡긴 일 하나를 받아 간다 (가장 오래된 대기 일) */
   nextTask(who: string | Caller = "local"): {
     task: Pick<Task, "id" | "text" | "max_amount"> | null;
     resume?: {
@@ -736,9 +736,9 @@ export class WalletService {
     const me = c.id ?? "local";
     const store = this.d.tasks;
     if (!store) return { task: null };
-    // 주인이 이 에이전트의 규칙을 확인하기 전에는 일을 주지 않는다
+    // 사용자가 이 에이전트의 규칙을 확인하기 전에는 일을 주지 않는다
     try {
-      if (this.pol().unconfirmed) return { task: null, how_to: "주인이 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않아 맡긴 일을 줄 수 없음" };
+      if (this.pol().unconfirmed) return { task: null, how_to: "사용자가 아직 이 에이전트의 규칙(한도·판매자)을 확인하지 않아 맡긴 일을 줄 수 없음" };
     } catch {
       return { task: null };
     }
@@ -757,9 +757,9 @@ export class WalletService {
       store.update(t.id, { status: "working", agent: c.name }, this.now());
       return { task: { id: t.id, text: t.text, max_amount: t.max_amount }, how_to: TASK_HOW_TO(t.id, t.max_amount, this.d.shops) };
     }
-    // 이어서 하기: 주인 승인을 기다리다 멈춘 일 (승인은 났는데 아직 결제 안 한 주문이 있는 진행 중 일). 1분 넘게 손대지 않은 것만
+    // 이어서 하기: 사용자 승인을 기다리다 멈춘 일 (승인은 났는데 아직 결제 안 한 주문이 있는 진행 중 일). 1분 넘게 손대지 않은 것만
     const paid = new Set(this.d.history.list(2000).filter((e) => e.status === "paid" || e.status === "confirming").map((e) => e.order_ref));
-    // 주인이 결정한(승인·거절) 요청 중, 일을 마지막으로 손댄 뒤에 결정된 것
+    // 사용자가 결정한(승인·거절) 요청 중, 일을 마지막으로 손댄 뒤에 결정된 것
     const decided = [...(this.d.approvals?.list("approved") ?? []), ...(this.d.approvals?.list("rejected") ?? [])].filter(
       (q) => (q.agent_id ?? "local") === me && q.task_id && !paid.has(q.order_ref),
     );
@@ -793,8 +793,8 @@ export class WalletService {
     if (!store || !t || (t.agent_id && t.agent_id !== (c.id ?? "local"))) {
       return reject("INVALID_INPUT", "input", `맡긴 일 ${taskId}이 없음`);
     }
-    if (t.status === "paused") return reject("TASK_PAUSED", "input", "주인이 멈춘 일이라 끝낼 수 없음 (다시 켜지면 이어서)");
-    if (t.status === "cancelled") return reject("INVALID_INPUT", "input", "주인이 그만둔 일");
+    if (t.status === "paused") return reject("TASK_PAUSED", "input", "사용자가 멈춘 일이라 끝낼 수 없음 (다시 켜지면 이어서)");
+    if (t.status === "cancelled") return reject("INVALID_INPUT", "input", "사용자가 그만둔 일");
     let parsed: TaskResult | undefined;
     if (result !== undefined) {
       const p = TaskResultSchema.safeParse(result);

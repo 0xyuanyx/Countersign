@@ -75,7 +75,7 @@ export function makeVaultGate(deps: VaultGateDeps): VaultGate {
     const at = { block: s.block.toString(), per_tx_limit: s.perTxLimit.toString(), remaining_today: s.remainingToday.toString() };
     if (s.decimals !== 6) return no(orderRef, amount, "금고 토큰 소수점이 6이 아님", at);
     if (s.agent.toLowerCase() !== account.address.toLowerCase()) return no(orderRef, amount, "이 에이전트는 금고의 에이전트가 아님", at);
-    if (s.paused) return no(orderRef, amount, "주인이 체인 위 금고를 정지함", at);
+    if (s.paused) return no(orderRef, amount, "사용자가 체인 위 금고를 정지함", at);
     if (amount > s.perTxLimit) return no(orderRef, amount, `체인 위 금고 1회 한도(${s.perTxLimit} 최소 단위) 초과`, at);
     if (amount > s.remainingToday) return no(orderRef, amount, `체인 위 금고 오늘 남은 한도(${s.remainingToday} 최소 단위) 초과`, at);
     let r: { tx: Hex; success: boolean };

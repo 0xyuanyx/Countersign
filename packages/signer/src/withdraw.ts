@@ -8,14 +8,14 @@ import { z } from "zod";
 import type { SignerAgent, WithdrawResult } from "./signer.js";
 
 /**
- * 출금: 에이전트 계정의 USDC를 주인 0번 계정으로 돌려받는다. 결제가 아니므로 HSP를 거치지 않는다.
- * - 받는 곳은 주인 0번 계정으로 고정이다. 요청으로 받는 곳을 바꿀 수 없다.
- * - 에이전트 키로 EIP-3009 TransferWithAuthorization(→ 주인)에 서명하고, 주인 계정이 그 서명을 USDC 컨트랙트에 내며 가스를 낸다.
+ * 출금: 에이전트 계정의 USDC를 사용자 0번 계정으로 돌려받는다. 결제가 아니므로 HSP를 거치지 않는다.
+ * - 받는 곳은 사용자 0번 계정으로 고정이다. 요청으로 받는 곳을 바꿀 수 없다.
+ * - 에이전트 키로 EIP-3009 TransferWithAuthorization(→ 사용자)에 서명하고, 사용자 계정이 그 서명을 USDC 컨트랙트에 내며 가스를 낸다.
  *   그래서 에이전트 계정에 가스(ETH)가 없어도 된다.
  * - 토큰·체인은 그 에이전트 정책의 첫 체인 USDC다.
  *
  * 중복 방지 (11/27 리뷰 P2-6): 요청 id마다 기록 파일을 먼저 쓰고, 거래를 보내자마자 tx 해시를 적는다.
- * - 같은 id로 다시 오면 새로 보내지 않고 그 거래의 결과만 확인한다 (응답이 끊겨 주인 앱이 다시 눌러도 한 번만 나간다).
+ * - 같은 id로 다시 오면 새로 보내지 않고 그 거래의 결과만 확인한다 (응답이 끊겨 사용자 앱이 다시 눌러도 한 번만 나간다).
  * - 같은 에이전트에 아직 영수증 전인 출금이 있으면 새 출금을 거절한다.
  * - 영수증은 최대 90초 기다리고, 그 안에 안 오면 status "pending"과 tx 해시를 돌려준다.
  */
@@ -191,7 +191,7 @@ export function makeWithdraw(owner: LocalAccount, opts: { dir: string; env?: Nod
       return await waitReceipt(sent);
     } catch (e) {
       const msg = e instanceof Error ? e.message.split("\n")[0]!.slice(0, 160) : "알 수 없는 오류";
-      const why = /insufficient funds/i.test(msg) ? "주인 0번 계정에 가스(ETH)가 부족함" : `출금 실패: ${msg}`;
+      const why = /insufficient funds/i.test(msg) ? "사용자 0번 계정에 가스(ETH)가 부족함" : `출금 실패: ${msg}`;
       const cur = log.get(requestId);
       // 해시를 받기 전 실패만 failed로 적는다 (보낸 뒤라면 sent 상태를 남겨 둔다)
       if (cur?.status === "sending") log.put({ ...cur, status: "failed", reason: why });

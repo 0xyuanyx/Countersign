@@ -12,7 +12,7 @@ export type Data = {
   agents: Agent[];
   /** 지갑 서버에 못 닿으면 메시지 */
   offline?: string;
-  /** 주인 토큰이 거절됨(401): 서버에서 토큰을 바꿨으니 다시 매칭해야 한다 */
+  /** 사용자 토큰이 거절됨(401): 서버에서 토큰을 바꿨으니 다시 매칭해야 한다 */
   authFailed?: boolean;
   loadedAt?: number;
   /** 마지막으로 서버에 닿은 시각 (ms) */
@@ -202,7 +202,7 @@ export async function refresh(): Promise<void> {
   } catch (e) {
     if (stale()) return;
     const authFailed = e instanceof ApiError && e.status === 401;
-    const msg = authFailed ? "주인 토큰이 바뀌었어요" : e instanceof Error ? e.message : "지갑 서버에 닿지 않아요";
+    const msg = authFailed ? "연결 토큰이 바뀌었어요" : e instanceof Error ? e.message : "지갑 서버에 닿지 않아요";
     if (app.data.offline !== msg) {
       app.data = { ...app.data, offline: msg, authFailed };
       if (e instanceof ApiError && e.status === 0 && app.paymentStatus && app.paymentStatus.state !== "mock") setPaymentStatus({ state: "offline" });

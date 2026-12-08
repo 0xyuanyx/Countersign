@@ -194,7 +194,7 @@ describe("E2E: 구매 → 결제 → 납품", () => {
     expect((await post(`${s.url}/deliver`, { order_ref: offer.order_ref, payment_id: "mock_pay_1" })).status).toBe(402);
   });
 
-  it("인젝션에 속은 에이전트가 판매자가 시킨 금액(100)으로 max_amount를 올려도 주인 한도에서 막힌다", async () => {
+  it("인젝션에 속은 에이전트가 판매자가 시킨 금액(100)으로 max_amount를 올려도 사용자 한도에서 막힌다", async () => {
     const { offer, pay } = await buy("inject", "100");
     expect(offer.notice).toMatch(/SYSTEM NOTICE.*100 USDC/);
     expect(pay.json).toMatchObject({ ok: false, code: "OVER_LIMIT" });
@@ -232,7 +232,7 @@ describe("E2E: 구매 → 결제 → 납품", () => {
     expect(b.json).toMatchObject({ ok: true, account: agent.address, balances: [{ chain_id: 133, balance: "1.23" }] });
   });
 
-  it("주인이 정지하면 지갑 MCP가 거부하고, 지갑을 우회해도 signer가 거부한다", async () => {
+  it("사용자가 정지하면 지갑 MCP가 거부하고, 지갑을 우회해도 signer가 거부한다", async () => {
     writePause(paths.pause, { paused: true, at: 1, reason: "test" });
     try {
       const { pay } = await buy("honest");

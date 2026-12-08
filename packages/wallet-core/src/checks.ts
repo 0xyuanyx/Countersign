@@ -4,14 +4,14 @@ import { sameAddress, type Order } from "./order.js";
 import type { Policy } from "./policy.js";
 
 /**
- * 주인 앱 "결제 상세" 화면용 필드별 대조표 (design/README.md 내역·상세).
+ * 사용자 앱 "결제 상세" 화면용 필드별 대조표 (design/README.md 내역·상세).
  * 판정은 checkOrder/checkTypedData가 한다. 이 함수는 사람에게 보여 줄 기준값·실제값만 만든다.
  * 값이 없어서 비교하지 못한 칸은 "unchecked".
  */
 export type CheckField = "payee" | "amount" | "chain" | "token" | "expiry" | "signer";
 export interface FieldCheck {
   field: CheckField;
-  /** needs_approval: 처음 보는 판매자라 주인에게 묻는 중 (앱의 주황 칸) */
+  /** needs_approval: 처음 보는 판매자라 사용자에게 묻는 중 (앱의 주황 칸) */
   result: "match" | "mismatch" | "needs_approval" | "unchecked";
   expected?: string;
   actual?: string;
@@ -24,7 +24,7 @@ export function describeChecks(args: {
   td?: TwaTypedData;
   agent?: string;
   now: number;
-  /** 주인이 이 주문을 승인했는지 */
+  /** 사용자가 이 주문을 승인했는지 */
   approved?: boolean;
 }): FieldCheck[] {
   const { policy, order, td, agent, now } = args;
@@ -44,7 +44,7 @@ export function describeChecks(args: {
     out.push({
       field: "payee",
       result: args.approved ? "match" : "needs_approval",
-      expected: args.approved ? "주인 승인" : `처음 보는 판매자: ${seller}`,
+      expected: args.approved ? "사용자 승인" : `처음 보는 판매자: ${seller}`,
       actual: payTo,
     });
   } else cmp(

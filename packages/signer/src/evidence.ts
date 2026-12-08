@@ -11,7 +11,7 @@ import { z } from "zod";
  * - record_evidence 요청은 order_hash와 결제 거래 해시만 받는다. 기록할 내용은 요청이 아니라 signer 자기 초안에서 나온다.
  * - 보내기 전에 체인에서 다시 대조한다: 거래 성공 · finalized · 이 토큰 Transfer(에이전트 → 서명한 수취인, 서명 금액과 정확히 같음)
  *   · 같은 거래의 AuthorizationUsed nonce = 서명한 nonce. 하나라도 어긋나면 기록하지 않는다.
- * - 주인 0번 계정이 레지스트리 owner로 거래를 보내고 가스를 낸다. 처음 보는 에이전트는 정책 해시로 먼저 등록한다.
+ * - 사용자 0번 계정이 레지스트리 owner로 거래를 보내고 가스를 낸다. 처음 보는 에이전트는 정책 해시로 먼저 등록한다.
  * - 같은 주문은 레지스트리가 한 번만 받는다 (recorded). 이미 있으면 새로 보내지 않는다.
  */
 export const REGISTRY_ABI = parseAbi([
@@ -163,7 +163,7 @@ export interface EvidenceDeps {
   chain?: ChainTransferReader;
 }
 
-/** record_evidence 처리. 한 번에 하나씩 부른다 (주인 계정 nonce가 겹치지 않게) */
+/** record_evidence 처리. 한 번에 하나씩 부른다 (사용자 계정 nonce가 겹치지 않게) */
 export function makeRecordEvidence(deps: EvidenceDeps) {
   const chain = deps.chain ?? rpcTransferReader();
   const fail = (why: string) => reject("EVIDENCE_FAILED", "evidence", why);

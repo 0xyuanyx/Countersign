@@ -6,7 +6,7 @@ import { policyJson } from "@countersign/wallet-core/testkit";
 import { describe, expect, it } from "vitest";
 import { createOwnerApi, listenOwnerApi } from "./server.js";
 
-describe("주인 토큰 바꾸기", () => {
+describe("사용자 토큰 바꾸기", () => {
   it("파일을 바꾸면 재시작 없이 이전 토큰은 401, 새 토큰은 통과", async () => {
     const paths = statePaths({ COUNTERSIGN_HOME: mkdtempSync(join(tmpdir(), "cs-rot-")) });
     const policyPath = join(paths.dir, "p.json");

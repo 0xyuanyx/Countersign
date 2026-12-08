@@ -38,7 +38,7 @@ export interface CatalogItem {
   name: string;
   /** "0.10" 같은 USDC 문자열 */
   price: string;
-  /** 주인 앱 추천 칩용 부탁 문장 (한국어) */
+  /** 사용자 앱 추천 칩용 부탁 문장 (한국어) */
   example?: string;
   /** 비교용 속성 (숙소 거리·평점, 항공편 시간 등). 구매자 에이전트가 고를 때 쓴다 */
   details?: Record<string, unknown>;
@@ -52,7 +52,7 @@ export interface SellerDeps {
   chainId: number;
   token: Address;
   catalog: CatalogItem[];
-  /** 비교가 필요한 부탁 예시 (주인 앱 추천 칩). 정상 판매자만 */
+  /** 비교가 필요한 부탁 예시 (사용자 앱 추천 칩). 정상 판매자만 */
   tasks?: readonly { id: string; title?: string; label: string; answer: string; max_amount?: string }[];
   evil?: EvilMode;
   /** evil=payee일 때 실제로 돈을 받을 주소 */
@@ -323,7 +323,7 @@ export function createSeller(d: SellerDeps): Server {
       // chain: HSP 확정 응답 없이 체인 finalized에서 입금을 확인하고 납품함
       verified_by: verifiedBy,
       goods: { item: o.sku, ...goods, delivered_at: new Date().toISOString() },
-      // 주인 앱 상세 보기용 확인서 (판매자가 만든 값, 견본). url = 판매자 홈페이지의 예약 내역
+      // 사용자 앱 상세 보기용 확인서 (판매자가 만든 값, 견본). url = 판매자 홈페이지의 예약 내역
       receipt,
     });
   }

@@ -28,7 +28,7 @@ const STATE: Record<string, string> = {
   POLICY_NOT_CONFIRMED: "기본 규칙을 저장하기 전이라 서명하지 않았어요",
   WALLET_PAUSED: "긴급 정지 중이라 서명하지 않았어요",
   OVER_LIMIT: "한도를 넘어서 서명하지 않았어요",
-  NEEDS_OWNER_APPROVAL: "처음 보는 판매자라 주인에게 물어봤어요",
+  NEEDS_OWNER_APPROVAL: "처음 보는 판매자라 확인을 요청했어요",
   OWNER_REJECTED: "내가 거절해서 서명하지 않았어요",
 };
 

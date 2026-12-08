@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 로컬 데모 묶음 (HSP mock + signer + 판매 서버 정상·악성 4종 + 주인 API)
+# 로컬 데모 묶음 (HSP mock + signer + 판매 서버 정상·악성 4종 + 사용자 API)
 #   apps/demo/demo.sh up      # 띄우기 (signer는 키체인 OURYN_DEV_MNEMONIC의 1번 계정, 결제 체인 Ethereum Sepolia)
 #   COUNTERSIGN_NET=hsk-testnet apps/demo/demo.sh up   # HSK 테스트넷(133) 설정으로
 #   apps/demo/demo.sh down    # 끄기
@@ -21,7 +21,7 @@ export COUNTERSIGN_POLICY="${COUNTERSIGN_POLICY:-$default_policy}"
 case "${COUNTERSIGN_HSP:-mock}" in
   mock) export COUNTERSIGN_HSP_MODE=mock; export COUNTERSIGN_HSP_MCP_URL="http://127.0.0.1:7410/mcp" ;;
   qa)   export COUNTERSIGN_HSP_MODE=mcp;  export COUNTERSIGN_HSP_MCP_URL="https://mcp-qa.hashkeymerchant.com/"
-        # 확정된 실결제는 HSK 테스트넷 EvidenceRegistry에 증거로 남긴다 (주인 0번 계정이 HSK 테스트넷 가스를 낸다)
+        # 확정된 실결제는 HSK 테스트넷 EvidenceRegistry에 증거로 남긴다 (사용자 0번 계정이 HSK 테스트넷 가스를 낸다)
         export COUNTERSIGN_EVIDENCE_REGISTRY="${COUNTERSIGN_EVIDENCE_REGISTRY:-0xb811f8bD9C6D6987009f56bc4796fE794a744290}"
         export COUNTERSIGN_EVIDENCE_CHAIN_ID="${COUNTERSIGN_EVIDENCE_CHAIN_ID:-133}" ;;
   *) echo "COUNTERSIGN_HSP는 mock 또는 qa" >&2; exit 1 ;;
@@ -35,7 +35,7 @@ HOTEL_PAY_TO="0x928eD053E0a0E3aF6795ac081Af57fbC759Cd984"  # hotel-agent 숙소 
 EXTRAS_PAY_TO="0xc93513b70992e33b10Da919BFaC14405DA8D07F7" # trip-extras 출장 준비물 (#904)
 MARKET_PAY_TO="0x06cC1D4B927c0e584C542B21eE65F366b6B819C9" # market-data 실시간 시세 (#905)
 logs="$COUNTERSIGN_HOME/logs"; pids="$COUNTERSIGN_HOME/demo.pids"
-# 폰에서 여는 주소의 기준 (ngrok 고정 주소 → 주인 API). 예약 내역 링크는 <기준>/shop/<판매자>/booking/<번호>
+# 폰에서 여는 주소의 기준 (ngrok 고정 주소 → 사용자 API). 예약 내역 링크는 <기준>/shop/<판매자>/booking/<번호>
 NGROKFILE="$HOME/.config/countersign/ngrok.url"
 PUBLIC_BASE="${COUNTERSIGN_PUBLIC_URL:-$( [ -f "$NGROKFILE" ] && cat "$NGROKFILE" || echo http://127.0.0.1:7420 )}"
 PUBLIC_BASE="${PUBLIC_BASE%/}"
@@ -80,7 +80,7 @@ case "${1:-}" in
     for p in 7430 7431 7432 7433 7434 7435 7436 7437 7438 7420 7440; do wait_port $p demo; done
     cat "$logs/signer.log"
     echo "A2A 출장 데모: 항공권 에이전트 :7430, 숙소 에이전트 :7436, 출장 준비물 :7437, 실시간 시세 :7438, 처음 보는 판매자 fx-exchange :7435, 악성(항공권 에이전트 사칭) payee :7431 · amount :7432 · chain :7433 · inject :7434"
-    echo "주인 API: http://127.0.0.1:7420/api/policy   원격 지갑 MCP: http://127.0.0.1:7440/mcp/<토큰> (토큰은 POST /api/agents)"
+    echo "사용자 API: http://127.0.0.1:7420/api/policy   원격 지갑 MCP: http://127.0.0.1:7440/mcp/<토큰> (토큰은 POST /api/agents)"
     ;;
   down)
     if [ -f "$pids" ]; then

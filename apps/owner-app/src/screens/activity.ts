@@ -20,7 +20,7 @@ function groups(): Group[] {
     const tid = e.task_id ?? tasks.find((t) => t.order_refs.includes(e.order_ref))?.id;
     const g = tid ? byTask.get(tid) : undefined;
     if (g) g.entries.push(e);
-    else loose.push({ key: `e:${e.id}`, at: e.at, title: e.kind === "withdraw" ? "주인 계정으로 출금" : (e.purpose ?? e.seller ?? "결제"), entries: [e] });
+    else loose.push({ key: `e:${e.id}`, at: e.at, title: e.kind === "withdraw" ? "내 계정으로 출금" : (e.purpose ?? e.seller ?? "결제"), entries: [e] });
   }
   return [...byTask.values(), ...loose].sort((a, b) => b.at - a.at);
 }

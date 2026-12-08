@@ -9,7 +9,7 @@ import type { StatePaths } from "./state.js";
  * - 1번 계정은 첫 에이전트. 그 정책은 기존 COUNTERSIGN_POLICY 파일이고 지출 기록도 기존 파일 그대로다.
  *   11/26 이전에 만든 연결(account_index 없음)과 stdio 로컬 에이전트("local")도 1번을 쓴다.
  * - 새 연결은 비어 있는 다음 번호를 받고, 1번 정책을 복사한 자기 정책 파일을 갖는다 (판매자·한도는 같게 시작).
- * 지갑 MCP·signer·주인 API가 같은 규칙으로 에이전트를 찾는다. 키는 signer만 파생한다.
+ * 지갑 MCP·signer·사용자 API가 같은 규칙으로 에이전트를 찾는다. 키는 signer만 파생한다.
  */
 export const LOCAL_AGENT_ID = "local";
 

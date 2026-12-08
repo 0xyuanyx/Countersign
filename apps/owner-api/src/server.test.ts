@@ -35,7 +35,7 @@ afterAll(() => void server.close());
 
 const req = (path: string, init: RequestInit = {}) => fetch(`${base}${path}`, init);
 
-describe("주인 API", () => {
+describe("사용자 API", () => {
   it("정책 요약에 24시간 사용액과 남은 한도가 보인다", async () => {
     const r = await req("/api/policy");
     expect(await r.json()).toMatchObject({
@@ -58,7 +58,7 @@ describe("주인 API", () => {
     expect(r.entries.map((e) => e.id)).toEqual(["2", "1"]);
   });
 
-  it("정지는 토큰 없이, 재개는 주인 토큰이 있어야 한다", async () => {
+  it("정지는 토큰 없이, 재개는 사용자 토큰이 있어야 한다", async () => {
     expect((await req("/api/pause", { method: "POST", body: JSON.stringify({ reason: "이상 거래" }) })).status).toBe(200);
     expect(readPause(paths.pause)).toMatchObject({ paused: true, reason: "이상 거래" });
     expect((await req("/api/resume", { method: "POST" })).status).toBe(401);
@@ -75,7 +75,7 @@ describe("주인 API", () => {
     expect(other.headers.get("access-control-allow-origin")).toBeNull();
   });
 
-  it("정책 변경은 주인 토큰이 있어야 하고, 검증을 통과한 값만 파일에 쓴다", async () => {
+  it("정책 변경은 사용자 토큰이 있어야 하고, 검증을 통과한 값만 파일에 쓴다", async () => {
     const auth = { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" };
     const patch = (body: unknown, headers: Record<string, string> = auth) =>
       req("/api/policy", { method: "PATCH", headers, body: JSON.stringify(body) });
@@ -103,7 +103,7 @@ describe("주인 API", () => {
   });
 });
 
-describe("주인 API 공개 모드 (터널로 인터넷에 열 때)", () => {
+describe("사용자 API 공개 모드 (터널로 인터넷에 열 때)", () => {
   const pubPaths = statePaths({ COUNTERSIGN_HOME: mkdtempSync(join(tmpdir(), "countersign-owner-pub-")) });
   let pub: Server;
   let pubBase: string;
@@ -233,7 +233,7 @@ describe("실행기 토큰 (키 격리 모드)", () => {
     expect((await call("/api/tasks", { method: "POST", body: JSON.stringify({ text: "x" }) })).status).toBe(401);
   });
 
-  it("주인 토큰은 그대로 모든 경로에 쓸 수 있다", async () => {
+  it("사용자 토큰은 그대로 모든 경로에 쓸 수 있다", async () => {
     expect((await fetch(`${rBase}/api/policy`, { headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(200);
   });
 });

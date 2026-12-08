@@ -25,7 +25,7 @@ export class SignerClient {
     return this.request({ op: "sign_payment", ...this.who(), ticket, typedData }, 60_000);
   }
 
-  /** 주인 API 전용: 이 에이전트의 USDC를 주인 0번 계정으로 (amount 최소 단위, 없으면 전액) */
+  /** 사용자 API 전용: 이 에이전트의 USDC를 사용자 0번 계정으로 (amount 최소 단위, 없으면 전액) */
   withdrawToOwner(ownerToken: string, amount?: bigint, requestId?: string): Promise<SignerResponse> {
     return this.request(
       {

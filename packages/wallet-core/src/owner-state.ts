@@ -7,9 +7,9 @@ import type { Order } from "./order.js";
 import type { CheckExtras } from "./policy.js";
 
 /**
- * 주인 결정 상태: 구매 승인 요청, 맡긴 일, 에이전트 연결.
- * 기록 하나가 파일 하나 (폴더 0700, 파일 0600, 원자적 교체) → 지갑 MCP와 주인 API가 같은 기록을 동시에 쓸 일이 거의 없다.
- * 결정(승인·맡기기·연결 만들기)은 주인 API만 쓴다. 에이전트용 MCP에는 결정을 바꾸는 도구가 없다 (AGENTS.md 규칙 4).
+ * 사용자 결정 상태: 구매 승인 요청, 맡긴 일, 에이전트 연결.
+ * 기록 하나가 파일 하나 (폴더 0700, 파일 0600, 원자적 교체) → 지갑 MCP와 사용자 API가 같은 기록을 동시에 쓸 일이 거의 없다.
+ * 결정(승인·맡기기·연결 만들기)은 사용자 API만 쓴다. 에이전트용 MCP에는 결정을 바꾸는 도구가 없다 (AGENTS.md 규칙 4).
  */
 class RecordDir<T> {
   constructor(
@@ -168,7 +168,7 @@ export class ApprovalStore {
 // ─── 맡긴 일 ─────────────────────────────────────────────────────────────────
 
 /**
- * 에이전트가 finish_task로 남기는 일의 결과 (주인 앱 결과 카드용). 에이전트가 쓴 글이라 표시만 하고 판단에는 쓰지 않는다.
+ * 에이전트가 finish_task로 남기는 일의 결과 (사용자 앱 결과 카드용). 에이전트가 쓴 글이라 표시만 하고 판단에는 쓰지 않는다.
  * 결제 사실(금액·tx)은 이 값이 아니라 지갑 내역(order_ref)이 기준이다.
  */
 const Fact = z.object({ label: z.string().max(40), value: z.string().max(120) });
@@ -243,19 +243,19 @@ export const TaskSchema = z.object({
   max_amount: z.string().optional(),
   created_at: z.number().int(),
   updated_at: z.number().int(),
-  /** open: 대기 / working: 에이전트가 받아 감 / paid: 결제됨 / done·failed: 에이전트 보고 / paused: 주인이 멈춤 / cancelled: 주인이 그만둠 */
+  /** open: 대기 / working: 에이전트가 받아 감 / paid: 결제됨 / done·failed: 에이전트 보고 / paused: 사용자가 멈춤 / cancelled: 사용자가 그만둠 */
   status: z.enum(["open", "working", "paid", "done", "failed", "paused", "cancelled"]),
   /** 멈추기 전 상태 (다시 켜면 돌아간다) */
   paused_from: z.enum(["open", "working", "paid"]).optional(),
   agent: z.string().optional(),
-  /** 주인이 이 일을 맡긴 에이전트 연결 id. 없으면 아무 에이전트나 받아 갈 수 있다 */
+  /** 사용자가 이 일을 맡긴 에이전트 연결 id. 없으면 아무 에이전트나 받아 갈 수 있다 */
   agent_id: z.string().optional(),
   payment_mode: z.enum(["hsp", "mock"]).optional(),
   order_refs: z.array(z.string()),
   note: z.string().max(1000).optional(),
-  /** finish_task의 구조화된 결과 (결과 카드). 주인이 확인 전까지 앱에 남긴다 */
+  /** finish_task의 구조화된 결과 (결과 카드). 사용자가 확인 전까지 앱에 남긴다 */
   result: TaskResultSchema.optional(),
-  /** 주인이 앱에서 결과를 확인한 시각 (확인 전에는 홈의 일 카드를 그대로 둔다) */
+  /** 사용자가 앱에서 결과를 확인한 시각 (확인 전에는 홈의 일 카드를 그대로 둔다) */
   acknowledged_at: z.number().int().optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
@@ -287,7 +287,7 @@ export class TaskStore {
     this.rec.put(t.id, t);
     return t;
   }
-  /** 주인이 멈춤: 대기·진행·결제됨 상태만. 멈춘 동안 next_task로 주지 않고, 이 일로는 결제·승인이 안 된다 */
+  /** 사용자가 멈춤: 대기·진행·결제됨 상태만. 멈춘 동안 next_task로 주지 않고, 이 일로는 결제·승인이 안 된다 */
   pause(id: string, now: number): Task | "invalid" | undefined {
     const t = this.rec.get(id);
     if (!t) return undefined;
@@ -351,7 +351,7 @@ export const ConnectionSchema = z.object({
   account_index: z.number().int().min(1).max(1000).optional(),
   /** 맡긴 일 실행기(apps/runner)용 두 번째 토큰. 원래 연결 주소를 그대로 둔 채 같은 에이전트로 붙는다 */
   runner_token_sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
-  /** 주인이 목록에서 숨긴 시각 (끊긴 연결 + 잔액 0일 때만). 정책·내역·결제 기록은 그대로 남는다 */
+  /** 사용자가 목록에서 숨긴 시각 (끊긴 연결 + 잔액 0일 때만). 정책·내역·결제 기록은 그대로 남는다 */
   hidden_at: z.number().int().optional(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
@@ -441,7 +441,7 @@ export const SeenSchema = z.object({
 });
 export type Seen = z.infer<typeof SeenSchema>;
 
-/** 연결 기록과 파일을 나눠, 주인 API(이름·멈춤)와 지갑 MCP(활동 시각)가 같은 파일을 동시에 쓰지 않게 한다 */
+/** 연결 기록과 파일을 나눠, 사용자 API(이름·멈춤)와 지갑 MCP(활동 시각)가 같은 파일을 동시에 쓰지 않게 한다 */
 export class SeenStore {
   private readonly rec: RecordDir<Seen>;
   private readonly lastWrite = new Map<string, number>();

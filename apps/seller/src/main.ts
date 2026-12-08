@@ -57,7 +57,7 @@ const server = createSeller({
   shop: { quoteCache: new QuoteCache(env.COUNTERSIGN_HOME ? `${env.COUNTERSIGN_HOME}/market-quotes.json` : undefined) },
   // 실제 HSP일 때만: HSP가 확정 대신 오류를 주면 체인 finalized에서 입금을 확인 (mock의 tx_hash는 가짜라 쓰지 않는다)
   ...(hspConfig.mode === "mcp" && { chain: rpcTransferReader() }),
-  // 예약 내역 페이지: 폰에서 열리도록 주인 API 터널(/shop/<판매자>)을 거친 주소. 없으면 로컬 주소
+  // 예약 내역 페이지: 폰에서 열리도록 사용자 API 터널(/shop/<판매자>)을 거친 주소. 없으면 로컬 주소
   ...(env.COUNTERSIGN_SELLER_BOOKING_URL && { bookingBaseUrl: env.COUNTERSIGN_SELLER_BOOKING_URL }),
   ...(env.COUNTERSIGN_HOME && { bookingsPath: `${env.COUNTERSIGN_HOME}/bookings/${env.COUNTERSIGN_SELLER_NAME || "flight-agent"}-${env.COUNTERSIGN_SELLER_PORT || 7430}.jsonl` }),
 });

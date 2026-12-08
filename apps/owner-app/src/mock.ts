@@ -153,7 +153,7 @@ export class MockOwnerApi implements OwnerApi {
     if (!t || (t.status !== "open" && t.status !== "working")) return;
     this.demoUsed = true;
     const now = Math.floor(Date.now() / 1000);
-    // 맡긴 일에 맞는 판매자·상품 (데모 판매 서버 흉내). 처음 보는 판매자라 주인에게 묻는다
+    // 맡긴 일에 맞는 판매자·상품 (데모 판매 서버 흉내). 처음 보는 판매자라 사용자에게 묻는다
     const prod = this.productFor(t, maxAmount);
     delete this.sellers[prod.seller];
     const amount = prod.price.toFixed(2);
@@ -501,7 +501,7 @@ export class MockOwnerApi implements OwnerApi {
     setTimeout(pay, 5000);
   }
 
-  /** 데모 입금: 주인이 "가짜 USDC 받기"를 누르면 잔액이 생긴다 (빈 지갑일 때만) */
+  /** 데모 입금: 사용자가 "가짜 USDC 받기"를 누르면 잔액이 생긴다 (빈 지갑일 때만) */
   /** 미리 채운 데모(?sample): 심사용이라 기본 규칙은 이미 정한 것으로 본다 */
   get seeded(): boolean {
     return !this.fresh;
@@ -513,7 +513,7 @@ export class MockOwnerApi implements OwnerApi {
     if (this.demoEmpty()) this.startBalance = this.spent() + 26.1;
   }
 
-  /** 데모 연결: 주인이 "붙였어요"를 누르면 에이전트가 붙은 것처럼 (실제 지갑은 첫 활동이 있어야 연결됨) */
+  /** 데모 연결: 사용자가 "붙였어요"를 누르면 에이전트가 붙은 것처럼 (실제 지갑은 첫 활동이 있어야 연결됨) */
   demoAttach(id: string): void {
     const a = this.agentList.find((x) => x.id === id);
     if (a && !a.last_activity_at) a.last_activity_at = Math.floor(Date.now() / 1000);
@@ -592,7 +592,7 @@ export class MockOwnerApi implements OwnerApi {
       c("flight", "도쿄 왕복 항공권 예약", "12/7 09시 이후 출발, 12/8 19시까지 서울 도착하는 도쿄 왕복 항공권 예약해 줘", "compare", "에이전트에게 일을 맡기고(A2A) 비교 결과를 받아 결제"),
       c("extras", "일본 eSIM·여행자 보험", "출장 동안 쓸 일본 eSIM 3일짜리 사 줘", "normal", "검증 통과하면 결제"),
       c("market", "코스피 실시간 시세", "코스피 시가총액 상위 종목 실시간 시세 사 와", "normal", "검증 통과하면 결제"),
-      c("fx", "공항 엔화 현금 수령 예약", "공항에서 받을 엔화 5만 엔 현금 수령 예약해 줘", "new_seller", "처음 보는 판매자: 주인 승인 요청이 뜸"),
+      c("fx", "공항 엔화 현금 수령 예약", "공항에서 받을 엔화 5만 엔 현금 수령 예약해 줘", "new_seller", "처음 보는 판매자: 승인 요청이 뜸"),
     ]);
   }
   async hideAgent(id: string) {

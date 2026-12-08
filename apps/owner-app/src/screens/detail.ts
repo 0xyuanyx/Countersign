@@ -178,7 +178,7 @@ function txRow(e: HistoryEntry, label: string): string {
 function withdrawBody(e: HistoryEntry): string {
   return `
     <span class="t13" style="margin-top:12px;color:${e.status === "confirming" ? "var(--ask)" : e.status === "failed" ? "var(--bad)" : "var(--ok)"}">출금${e.status === "confirming" ? " · 블록 확인 중" : e.status === "failed" ? " · 실패, 돈은 그대로예요" : ""}</span>
-    <h1 class="title" style="margin-top:8px">주인 계정으로 ${usdc(e.amount)} USDC를 ${e.status === "confirming" ? "보냈어요 · 확인 중" : e.status === "failed" ? "옮기지 못했어요" : "옮겼어요"}</h1>
+    <h1 class="title" style="margin-top:8px">내 계정으로 ${usdc(e.amount)} USDC를 ${e.status === "confirming" ? "보냈어요 · 확인 중" : e.status === "failed" ? "옮기지 못했어요" : "옮겼어요"}</h1>
     <p class="muted" style="margin-top:8px;line-height:22px">${e.chain_id ? esc(chainName(e.chain_id)) : ""}${e.to ? ` · 받는 곳 ${esc(e.to.slice(0, 6))}…${esc(e.to.slice(-4))}` : ""}</p>
     ${txRow(e, "출금 거래")}`;
 }
@@ -268,7 +268,7 @@ function records(e: HistoryEntry): string {
   const checks = (e.checks ?? [])
     .map(
       (c) => `<div class="ck"><span class="${c.result === "mismatch" ? "" : "muted"}" style="${c.result === "mismatch" ? "color:var(--bad-text)" : ""}">${esc(FIELD_LABEL[c.field] ?? c.field)}</span>
-        <span class="v">${esc({ match: "맞음", mismatch: "다름", needs_approval: "주인 확인", unchecked: "검사 안 함" }[c.result])}${c.expected ? `<br>기준 ${esc(checkValue(c.field, c.expected))}` : ""}${c.actual && c.actual !== c.expected ? `<br>실제 ${esc(checkValue(c.field, c.actual))}` : ""}</span></div>`,
+        <span class="v">${esc({ match: "맞음", mismatch: "다름", needs_approval: "승인 요청", unchecked: "검사 안 함" }[c.result])}${c.expected ? `<br>기준 ${esc(checkValue(c.field, c.expected))}` : ""}${c.actual && c.actual !== c.expected ? `<br>실제 ${esc(checkValue(c.field, c.actual))}` : ""}</span></div>`,
     )
     .join("");
   const events = (e.events ?? []).map((v) => `<span><span class="dim">${hhmmss(v.at)}</span>  ${esc(STAGE[v.stage] ?? v.stage)}</span>`).join("");

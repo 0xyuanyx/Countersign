@@ -27,13 +27,13 @@ import { loadCatalog, type CatalogSource } from "./catalog.js";
 import type { PaymentStatus } from "./payment-status.js";
 
 /**
- * 주인(사람)용 로컬 HTTP API. PWA 앱이 정책·내역을 보고 결제를 정지·재개한다.
+ * 사용자(사람)용 로컬 HTTP API. PWA 앱이 정책·내역을 보고 결제를 정지·재개한다.
  * 에이전트용 MCP와 분리된 별도 프로세스다 (AGENTS.md 규칙 4: 정책을 바꾸는 기능은 MCP에 열지 않는다).
  *
  * - 127.0.0.1에만 연다.
  * - 읽기(GET)와 정지(POST /api/pause)는 토큰 없이 된다. 정지는 "안전한 방향"이라 누구든 누를 수 있게 둔다.
- * - 재개(POST /api/resume)만 주인 토큰(Authorization: Bearer ...)이 필요하다. 에이전트가 스스로 정지를 풀 수 없게.
- * - 정책 값(한도·판매자·체인) 변경(PATCH /api/policy)도 주인 토큰이 필요하다. 지갑 MCP와 signer는 다음 결제부터
+ * - 재개(POST /api/resume)만 사용자 토큰(Authorization: Bearer ...)이 필요하다. 에이전트가 스스로 정지를 풀 수 없게.
+ * - 정책 값(한도·판매자·체인) 변경(PATCH /api/policy)도 사용자 토큰이 필요하다. 지갑 MCP와 signer는 다음 결제부터
  *   바뀐 파일을 다시 읽는다 (재시작 불필요). 서명 계정(agent·accountIndex)은 바꿀 수 없다.
  *
  * 엔드포인트 (응답은 모두 JSON):
@@ -50,19 +50,19 @@ export interface OwnerApiDeps {
   /** 정책 파일 (읽기: 요청마다 다시 읽음, 쓰기: PATCH /api/policy) */
   policy: PolicyFile;
   paths: StatePaths;
-  /** 주인 토큰. 함수로 주면 요청마다 다시 읽는다 (토큰을 바꿔도 재시작 없이 바로 반영) */
+  /** 사용자 토큰. 함수로 주면 요청마다 다시 읽는다 (토큰을 바꿔도 재시작 없이 바로 반영) */
   ownerToken: string | (() => string);
   /**
-   * 실행기 전용 토큰 (키 격리 모드). 주인 토큰과 달리 아래 RUNNER_ROUTES만 된다:
+   * 실행기 전용 토큰 (키 격리 모드). 사용자 토큰과 달리 아래 RUNNER_ROUTES만 된다:
    * 에이전트·일·구매 요청 목록 읽기와 실행기 주소 발급. 승인·거절·출금·정책 변경·재개는 안 된다.
-   * 실행기는 에이전트 CLI를 띄우는 쪽(에이전트와 같은 사용자)이라 주인 토큰을 줄 수 없다.
+   * 실행기는 에이전트 CLI를 띄우는 쪽(에이전트와 같은 사용자)이라 사용자 토큰을 줄 수 없다.
    */
   runnerToken?: string | (() => string);
   /** 에이전트 계정 주소 (signer에게 묻는다. 못 얻으면 undefined) */
   account?: () => Promise<string | undefined>;
   allowedOrigins?: string[];
   /**
-   * 터널로 인터넷에 열 때 true: 읽기와 긴급 정지를 포함한 모든 요청에 주인 토큰을 요구한다.
+   * 터널로 인터넷에 열 때 true: 읽기와 긴급 정지를 포함한 모든 요청에 사용자 토큰을 요구한다.
    * (127.0.0.1에서만 쓸 때는 읽기·정지를 토큰 없이 둔다. CORS는 브라우저만 막고 curl은 못 막기 때문)
    */
   requireTokenAll?: boolean;
@@ -80,7 +80,7 @@ export interface OwnerApiDeps {
     address: (agentId: string) => Promise<string | undefined>;
     usdcBalance: (chainId: number, token: `0x${string}`, owner: `0x${string}`) => Promise<bigint>;
     nativeBalance: (chainId: number, owner: `0x${string}`) => Promise<bigint>;
-    /** amount: 최소 단위, 없으면 전액. 받는 곳은 주인 0번 계정 고정 */
+    /** amount: 최소 단위, 없으면 전액. 받는 곳은 사용자 0번 계정 고정 */
     withdraw: (
       agentId: string,
       amount: bigint | undefined,
@@ -212,13 +212,13 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       account_index: info.accountIndex,
       ...(address && { address }),
       ...(chainId && { chain_id: chainId }),
-      /** 주인이 끊지 않았는지 */
+      /** 사용자가 끊지 않았는지 */
       active: !c.disconnected_at,
       /** 실제로 붙었는지: 끊기지 않았고, 그 토큰으로 MCP에 한 번이라도 붙음 */
       connected: !c.disconnected_at && !!(s.attached_at ?? s.last_seen_at),
       paused: !!c.paused_at,
       hidden: !!c.hidden_at,
-      /** 주인이 아직 이 에이전트의 규칙을 확인(정책 저장)하지 않음 */
+      /** 사용자가 아직 이 에이전트의 규칙을 확인(정책 저장)하지 않음 */
       needs_setup: (() => {
         try {
           return policyOf(info).get().unconfirmed;
@@ -243,7 +243,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     };
   }
   async function patchPolicy(req: IncomingMessage, res: ServerResponse, info: AgentInfo) {
-    if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+    if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
     const body = await readJson(req);
     try {
       policyOf(info).update(body);
@@ -264,12 +264,12 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     void handle(req, res).catch(() => send(res, 500, { ok: false, error: "처리 중 오류" }));
   });
 
-  /** 구매 요청·맡기기·에이전트 연결 (쓰기는 모두 주인 토큰) */
+  /** 구매 요청·맡기기·에이전트 연결 (쓰기는 모두 사용자 토큰) */
   async function routeOwnerState(req: IncomingMessage, res: ServerResponse, url: URL, route: string): Promise<void> {
     const needAuth = req.method === "POST";
     const runnerOk = !!d.runnerToken && isRunnerRoute(route) && authorized(req, d.runnerToken);
     if (needAuth && /^POST \/api\/(requests|tasks|agents)/.test(route) && !runnerOk && !authorized(req, d.ownerToken)) {
-      return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+      return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
     }
     let m: RegExpExecArray | null;
 
@@ -363,7 +363,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     }
     // ── 내역 숨기기 (지우지 않는다) ──
     if ((m = /^POST \/api\/history\/([A-Za-z0-9_-]+)\/(hide|unhide)$/.exec(route))) {
-      if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+      if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
       const id = m[1]!;
       if (!new HistoryStore(d.paths.history).list(100_000).some((e) => e.id === id)) return send(res, 404, { ok: false, error: "없는 내역" });
       new HiddenSet(d.paths.historyHidden).set(id, m[2] === "hide");
@@ -401,7 +401,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       const { connection, token, info } = registry.create(body.data.name, now());
       if (info.accountIndex !== 1 && d.newAgentPolicy) {
         // 새 에이전트 기본 정책 (1회 5, 하루 30, 판매자 없음, Ethereum Sepolia)
-        // 기본값을 넣은 것은 서버다: 주인이 앱에서 저장하기 전까지는 미확인으로 둔다
+        // 기본값을 넣은 것은 서버다: 사용자가 앱에서 저장하기 전까지는 미확인으로 둔다
         policyOf(info).update(d.newAgentPolicy, { keepUnconfirmed: true });
       }
       const view = await agentView(connection);
@@ -413,7 +413,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       });
     }
     if ((m = /^PATCH \/api\/agents\/([a-z0-9_]+)$/.exec(route))) {
-      if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+      if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
       const body = AgentPatchSchema.safeParse(await readJson(req));
       if (!body.success) return send(res, 400, { ok: false, error: "본문 형식: { name?: 영문·숫자·-·_ 1~40자, hidden?: boolean }" });
       const id = m[1]!;
@@ -485,9 +485,9 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     return send(res, 404, { ok: false, error: "없는 경로" });
   }
 
-  /** 출금: 한도·정지와 상관없이, 받는 곳은 주인 0번 계정 고정. 실제 체인 거래라 내역에 kind:"withdraw"로 남긴다 */
+  /** 출금: 한도·정지와 상관없이, 받는 곳은 사용자 0번 계정 고정. 실제 체인 거래라 내역에 kind:"withdraw"로 남긴다 */
   async function withdraw(req: IncomingMessage, res: ServerResponse, info: AgentInfo) {
-    if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+    if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
     if (!d.agentOps) return send(res, 503, { ok: false, error: "출금 기능이 꺼져 있음 (signer 연결 없음)" });
     const body = WithdrawBodySchema.safeParse(await readJson(req));
     if (!body.success) return send(res, 400, { ok: false, error: '본문 형식: { amount?: "1.5", request_id?: "..." } (amount 빼면 전액)' });
@@ -527,7 +527,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       chain_id: r.chain_id,
       tx_hash: r.tx_hash,
       ...(out.explorer_url && { explorer_url: out.explorer_url }),
-      purpose: "주인 계정으로 출금",
+      purpose: "사용자 계정으로 출금",
     });
     return send(res, 200, out);
   }
@@ -555,7 +555,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
       if (!target) return send(res, 404, { ok: false, error: "없는 판매자" });
       try {
         const r = await fetch(`${target}/booking/${shop[2]}`, { signal: AbortSignal.timeout(5000) });
-        // 주인 앱이 iframe으로 연다: X-Frame-Options는 보내지 않고, 앱 주소만 감쌀 수 있게 frame-ancestors로 제한
+        // 사용자 앱이 iframe으로 연다: X-Frame-Options는 보내지 않고, 앱 주소만 감쌀 수 있게 frame-ancestors로 제한
         const ancestors = [...origins].filter((o) => o.startsWith("https://")).join(" ") || "'none'";
         res.writeHead(r.status, {
           "Content-Type": "text/html; charset=utf-8",
@@ -570,7 +570,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const route = `${req.method} ${url.pathname}`;
     const runnerOk = !!d.runnerToken && isRunnerRoute(route) && authorized(req, d.runnerToken);
-    if (d.requireTokenAll && !runnerOk && !authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+    if (d.requireTokenAll && !runnerOk && !authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
     const agentParam = url.searchParams.get("agent") ?? url.searchParams.get("agentId");
     switch (route) {
       case "GET /api/payment-status":
@@ -622,7 +622,7 @@ export function createOwnerApi(d: OwnerApiDeps): Server {
         return send(res, 200, state);
       }
       case "POST /api/resume": {
-        if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "주인 토큰이 필요함" });
+        if (!authorized(req, d.ownerToken)) return send(res, 401, { ok: false, error: "사용자 토큰이 필요함" });
         const state = { paused: false, at: now() };
         writePause(d.paths.pause, state);
         return send(res, 200, state);

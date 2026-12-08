@@ -138,7 +138,7 @@ describe("signer", () => {
     });
   });
 
-  it("출금은 주인 토큰이 맞아야 하고, 출금 기능이 없는 signer는 거절", async () => {
+  it("출금은 사용자 토큰이 맞아야 하고, 출금 기능이 없는 signer는 거절", async () => {
     const calls: unknown[] = [];
     const s = createSigner({
       account: agent,

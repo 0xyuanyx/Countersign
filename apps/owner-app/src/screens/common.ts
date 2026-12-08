@@ -38,7 +38,7 @@ export function paymentStatusNotice(): string {
 export function offlineBanner(): string {
   const d = app.data;
   if (!d.offline) return "";
-  if (d.authFailed) return `<div class="banner-off" role="status">${ic.wifiOff()}<span>주인 토큰이 바뀌었어요 · 홈에서 다시 매칭해 주세요</span></div>`;
+  if (d.authFailed) return `<div class="banner-off" role="status">${ic.wifiOff()}<span>연결 토큰이 바뀌었어요 · 홈에서 다시 매칭해 주세요</span></div>`;
   return `<div class="banner-off" role="status">${ic.wifiOff()}<span>${esc(d.offline)}. 다시 닿으면 바로 새로 고쳐요</span></div>`;
 }
 
@@ -91,7 +91,7 @@ export function feeLine(e: HistoryEntry): string {
 
 /** 내역 한 줄의 짧은 설명 */
 export function shortReason(e: HistoryEntry): string {
-  if (e.kind === "withdraw") return "주인 계정으로 출금";
+  if (e.kind === "withdraw") return "내 계정으로 출금";
   if (e.status === "paid") return e.purpose ?? "결제";
   if (e.status === "pending") return "결제 전에 물어보는 중";
   if (e.simulated && e.status === "confirming") return "모의 결제 확인 중";

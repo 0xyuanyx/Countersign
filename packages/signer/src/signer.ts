@@ -21,7 +21,7 @@ import type { VaultGate } from "./vault-limit.js";
 /**
  * 서명 프로세스의 핵심 (PROJECT.md §5, 차별점 D3).
  * - 키(LocalAccount)는 이 객체 안에만 있다. 밖으로 꺼내는 함수가 없다.
- * - 하는 일은 세 가지뿐: 주소 알려 주기, 검증 티켓이 붙은 결제 서명, 주인 계정으로 출금(받는 곳 고정).
+ * - 하는 일은 세 가지뿐: 주소 알려 주기, 검증 티켓이 붙은 결제 서명, 사용자 계정으로 출금(받는 곳 고정).
  * - 임의 메시지 서명·키 내보내기·정책 변경 요청은 존재하지 않는다 (AGENTS.md 규칙 4, 6).
  * - 티켓을 믿지 않는다: 자기 정책 사본과 자기 지출 기록으로 같은 검증을 처음부터 다시 한다.
  * - 에이전트마다 계정이 다르다 (니모닉 다음 번호). 요청의 agent로 계정·정책·지출 기록을 고른다.
@@ -36,9 +36,9 @@ export const SignerRequestSchema = z.discriminatedUnion("op", [
       agent: agentField,
       /** 최소 단위 정수 문자열. 없으면 전액 */
       amount: z.string().regex(/^\d{1,30}$/).optional(),
-      /** 주인 API 토큰 (signer가 같은 파일을 읽어 대조) */
+      /** 사용자 API 토큰 (signer가 같은 파일을 읽어 대조) */
       ownerToken: z.string().min(1).max(200),
-      /** 같은 출금 요청을 두 번 보내도 한 번만 나가게 하는 id (주인 API가 만든다) */
+      /** 같은 출금 요청을 두 번 보내도 한 번만 나가게 하는 id (사용자 API가 만든다) */
       requestId: z.string().regex(/^[a-z0-9_-]{8,64}$/).optional(),
     })
     .strict(),
@@ -94,11 +94,11 @@ export interface SignerDeps {
   agents?: (agentId: string) => SignerAgent | undefined;
   ticketSecret: Buffer;
   now?: () => number;
-  /** 주인의 전체 정지 스위치. 서명할 때마다 다시 읽는다 (지갑 MCP가 뚫려도 signer가 멈춘다) */
+  /** 사용자의 전체 정지 스위치. 서명할 때마다 다시 읽는다 (지갑 MCP가 뚫려도 signer가 멈춘다) */
   pause?: () => PauseState;
-  /** 주인 결정(구매 승인, 맡긴 일 상한)을 상태 파일에서 읽는다. 티켓에 실린 값은 쓰지 않는다 */
+  /** 사용자 결정(구매 승인, 맡긴 일 상한)을 상태 파일에서 읽는다. 티켓에 실린 값은 쓰지 않는다 */
   extras?: (orderRef: string, intent: unknown, agentId: string) => CheckExtras;
-  /** 출금: 주인 토큰 확인 + 체인 거래. 없으면 출금 요청을 거절 */
+  /** 출금: 사용자 토큰 확인 + 체인 거래. 없으면 출금 요청을 거절 */
   withdraw?: {
     checkOwnerToken: (token: string) => boolean;
     run: (agent: SignerAgent, amount: bigint | undefined, requestId: string, agentId: string) => Promise<WithdrawResult | Rejection>;
@@ -142,12 +142,12 @@ export function createSigner(deps: SignerDeps): Signer {
   async function signPayment(agentId: string | undefined, ticketInput: unknown, typedData: unknown): Promise<SignerResponse> {
     const t = now();
     const pause = deps.pause?.();
-    if (pause?.paused) return reject("WALLET_PAUSED", "pause", "주인이 결제를 정지함");
+    if (pause?.paused) return reject("WALLET_PAUSED", "pause", "사용자가 결제를 정지함");
     const agent = agentFor(agentId);
     if ("ok" in agent) return agent;
     const blocked = agent.blocked?.();
     if (blocked === "disconnected") return reject("INVALID_INPUT", "input", "연결이 끊긴 에이전트");
-    if (blocked === "paused") return reject("WALLET_PAUSED", "pause", "주인이 이 에이전트를 멈춤");
+    if (blocked === "paused") return reject("WALLET_PAUSED", "pause", "사용자가 이 에이전트를 멈춤");
     let policy;
     try {
       policy = resolvePolicy(agent.policy);
@@ -210,10 +210,10 @@ export function createSigner(deps: SignerDeps): Signer {
     requestId: string | undefined,
   ): Promise<SignerResponse> {
     if (!deps.withdraw) return reject("INVALID_INPUT", "input", "이 signer는 출금을 지원하지 않음");
-    if (!deps.withdraw.checkOwnerToken(ownerToken)) return reject("INVALID_INPUT", "input", "주인 토큰이 맞지 않음");
+    if (!deps.withdraw.checkOwnerToken(ownerToken)) return reject("INVALID_INPUT", "input", "사용자 토큰이 맞지 않음");
     const agent = agentFor(agentId);
     if ("ok" in agent) return agent;
-    // 출금은 한도·정지와 상관없이 허용한다: 받는 곳이 주인 계정으로 고정이라 "안전한 방향"
+    // 출금은 한도·정지와 상관없이 허용한다: 받는 곳이 사용자 계정으로 고정이라 "안전한 방향"
     return deps.withdraw.run(
       agent,
       amount === undefined ? undefined : BigInt(amount),
@@ -247,7 +247,7 @@ export function createSigner(deps: SignerDeps): Signer {
       if (req.op === "record_evidence") {
         const record = deps.evidence?.record;
         if (!record) return reject("EVIDENCE_FAILED", "evidence", "이 signer는 증거 기록이 꺼져 있음");
-        // 증거 거래는 한 번에 하나씩 (주인 계정 nonce), 결제 서명 줄과는 따로
+        // 증거 거래는 한 번에 하나씩 (사용자 계정 nonce), 결제 서명 줄과는 따로
         const run = evidenceBusy.then(() => record(req.orderHash as Hex, req.payTxHash as Hex));
         evidenceBusy = run.then(
           () => undefined,

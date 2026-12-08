@@ -16,7 +16,7 @@ import { openReceipt } from "./receipt.js";
 import { resultBlock } from "./result.js";
 import { taskStories } from "./story.js";
 
-// 끝난 일 카드는 주인이 "확인"을 누를 때까지 홈에 남는다. 지갑 서버에 ack가 없으면 이 폰에만 기억
+// 끝난 일 카드는 사용자가 "확인"을 누를 때까지 홈에 남는다. 지갑 서버에 ack가 없으면 이 폰에만 기억
 const ACK_KEY = "cs.ackTasks";
 function ackedHere(): string[] {
   try {
@@ -79,7 +79,7 @@ export function home(): Screen {
   let banner = "";
   if (d.authFailed) {
     banner = `<div class="banner bad" role="status"><span class="dot bad"></span>
-      <span class="stack"><span class="t14">주인 토큰이 바뀌어서 연결이 끊겼어요</span><span class="dim t12">지갑 서버에서 새 QR을 띄우고 다시 매칭해 주세요 · 앱 비밀번호는 그대로예요</span></span>
+      <span class="stack"><span class="t14">연결 토큰이 바뀌어서 연결이 끊겼어요</span><span class="dim t12">지갑 서버에서 새 QR을 띄우고 다시 매칭해 주세요 · 앱 비밀번호는 그대로예요</span></span>
       <button type="button" class="banner-act" data-act="repair">다시 매칭</button></div>`;
   } else if (d.offline) {
     const mins = d.okAt ? Math.floor((Date.now() - d.okAt) / 60_000) : undefined;
@@ -437,19 +437,19 @@ export function deposit(): void {
   );
 }
 
-/** 출금: 이 에이전트 계정의 USDC를 주인 계정(지갑 서버의 0번 계정)으로. 받는 곳은 서버가 고정한다.
+/** 출금: 이 에이전트 계정의 USDC를 사용자 계정(지갑 서버의 0번 계정)으로. 받는 곳은 서버가 고정한다.
  * 금액은 늘 앱이 보낸다 (빈 칸이면 버튼이 꺼짐, "전액"은 칸을 잔액으로 채움) */
 export function withdrawSheet(prefill = ""): void {
   const me = currentAgent();
   const bal = app.data.balance?.balances.find((b) => b.balance !== undefined)?.balance;
   if (app.api.mock) {
-    toast("데모라 출금은 하지 않아요 · 실제 지갑에서는 주인 계정으로 옮겨요");
+    toast("데모라 출금은 하지 않아요 · 실제 지갑에서는 내 계정으로 옮겨요");
     return;
   }
   if (!me) return void toast("고른 에이전트가 없어요");
   openSheet(
     `<h1 class="title-md">${esc(me.name)} 잔액 출금</h1>
-     <p class="muted t13" style="margin-top:6px;line-height:20px">주인 계정으로만 보내요 · 받는 곳은 지갑 서버가 정해서 바꿀 수 없어요</p>
+     <p class="muted t13" style="margin-top:6px;line-height:20px">내 계정으로만 보내요 · 받는 곳은 지갑 서버가 정해서 바꿀 수 없어요</p>
      <div class="inner" style="margin-top:16px;display:flex;justify-content:space-between"><span class="muted t14">출금할 수 있는 돈</span><span class="t15">${bal !== undefined ? usdc(bal) : "-.--"} USDC</span></div>
      <label class="t13 dim" for="wd-amt" style="margin-top:16px">금액</label>
      <div style="display:flex;gap:8px;margin-top:8px">
@@ -458,7 +458,7 @@ export function withdrawSheet(prefill = ""): void {
      </div>
      <p class="err-text" style="margin-top:6px;min-height:18px" role="alert"></p>
      <div class="bottom-actions" style="padding-top:8px">
-       <button class="btn btn-primary press" data-act="go" disabled>주인 계정으로 출금</button>
+       <button class="btn btn-primary press" data-act="go" disabled>내 계정으로 출금</button>
        <button class="btn btn-ghost press" data-act="cancel">취소</button>
      </div>`,
     (sheet, close) => {
@@ -476,7 +476,7 @@ export function withdrawSheet(prefill = ""): void {
       const sync = () => {
         const v = check();
         go.disabled = !v;
-        go.textContent = v ? `${usdc(v)} USDC 출금` : "주인 계정으로 출금";
+        go.textContent = v ? `${usdc(v)} USDC 출금` : "내 계정으로 출금";
       };
       input.addEventListener("input", sync);
       sync();
@@ -491,7 +491,7 @@ export function withdrawSheet(prefill = ""): void {
         const v = check();
         if (!v) return;
         await close();
-        if (!(await unlock({ title: "출금해요", subtitle: `${usdc(v)} USDC · 주인 계정으로`, closable: true }))) return;
+        if (!(await unlock({ title: "출금해요", subtitle: `${usdc(v)} USDC · 내 계정으로`, closable: true }))) return;
         withdrawProgress(me.id, me.chain_id ?? 11155111, v);
       });
     },
@@ -619,7 +619,7 @@ function stopSheet(): void {
         if (act === "go") {
           const btn = sheet.querySelector<HTMLElement>('[data-act="go"]');
           try {
-            await busy(btn, "멈추는 중…", () => app.api.pause("주인이 폰에서 정지"));
+            await busy(btn, "멈추는 중…", () => app.api.pause("사용자가 폰에서 정지"));
             toast("결제를 모두 멈췄어요");
           } catch (err) {
             toast(err instanceof ApiError ? err.message : "멈추지 못했어요");

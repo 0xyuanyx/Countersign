@@ -26,8 +26,8 @@ function markSetup(id: string): void {
   }
 }
 
-/** 지금 보는 에이전트의 기본 규칙을 주인이 이 폰에서 확인했는지 (정책은 에이전트마다 따로).
- *  예전엔 결제 기록이 있으면 마친 걸로 봤는데, 그러면 주인이 규칙을 안 봤는데도 단계를 건너뛰어서 뺐다 */
+/** 지금 보는 에이전트의 기본 규칙을 사용자가 이 폰에서 확인했는지 (정책은 에이전트마다 따로).
+ *  예전엔 결제 기록이 있으면 마친 걸로 봤는데, 그러면 사용자가 규칙을 안 봤는데도 단계를 건너뛰어서 뺐다 */
 export function setupDone(): boolean {
   const me = currentAgent();
   if (!me) return false;
@@ -199,7 +199,7 @@ export function connect(): Screen {
             app.api.demoAttach(id);
             refreshSoon();
           }
-          // 기본 규칙은 에이전트마다 따로 (계정·정책이 따로). 새 에이전트는 주인이 한 번 저장해야 일·결제가 풀린다
+          // 기본 규칙은 에이전트마다 따로 (계정·정책이 따로). 새 에이전트는 사용자가 한 번 저장해야 일·결제가 풀린다
           const fresh = app.data.agents.find((x) => x.id === id)?.needs_setup;
           if (fresh === false || (fresh === undefined && setupIds().includes(id))) go("home");
           else go(`setup/${id}`);
@@ -273,7 +273,7 @@ export function agentSetup(id: string): Screen {
         err.textContent = "";
         if (!(await unlock({ title: "비밀번호를 입력해 주세요", subtitle: `기본 규칙을 저장해요 · 1회 ${usdc(nPer)} · 하루 ${usdc(nDaily)}`, closable: true }))) return;
         try {
-          // 값이 그대로여도 늘 저장한다: 주인이 한 번 저장해야 지갑 서버가 이 에이전트의 일·결제를 풀어 준다 ({}도 됨)
+          // 값이 그대로여도 늘 저장한다: 사용자가 한 번 저장해야 지갑 서버가 이 에이전트의 일·결제를 풀어 준다 ({}도 됨)
           const body: { perTxMax?: string; dailyMax?: string } = {};
           if (Number(nPer) !== Number(p?.per_tx_max)) body.perTxMax = nPer;
           if (Number(nDaily) !== Number(p?.daily_max)) body.dailyMax = nDaily;

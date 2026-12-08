@@ -1,6 +1,6 @@
 // 알림: 구매 요청과 막은 결제만 알린다 (결제 완료는 알리지 않음, design/README.md "추후 계획").
 // 지금은 앱이 살아 있는 동안(다른 앱으로 넘어가 있어도) 새 항목을 찾아 서비스 워커로 알림을 띄운다.
-// 앱이 완전히 꺼진 폰을 깨우는 서버 푸시(Web Push, VAPID)는 주인 API 쪽 작업이 필요하다 (README "알려진 한계").
+// 앱이 완전히 꺼진 폰을 깨우는 서버 푸시(Web Push, VAPID)는 사용자 API 쪽 작업이 필요하다 (README "알려진 한계").
 
 import { app } from "./app.js";
 import { CODE_TEXT } from "./api.js";

@@ -1,7 +1,7 @@
 {
   "name": "Countersign",
   "short_name": "Countersign",
-  "description": "에이전트 결제를 서명 전에 다시 맞춰 보는 지갑의 주인 앱",
+  "description": "에이전트 결제를 서명 전에 다시 맞춰 보는 지갑의 사용자 앱",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",

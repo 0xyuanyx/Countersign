@@ -1,13 +1,13 @@
 #!/usr/bin/env -S npx tsx
 /**
- * 폰 매칭 QR을 터미널에 띄운다. 폰 카메라(또는 앱의 "QR 찍기")로 찍으면 그 폰이 주인으로 등록된다.
+ * 폰 매칭 QR을 터미널에 띄운다. 폰 카메라(또는 앱의 "QR 찍기")로 찍으면 그 폰이 사용자로 등록된다.
  *
  *   pnpm --filter @countersign/owner-app pair                     # 같은 와이파이: http://<이 맥 IP>:5173 (Vite가 /api를 넘겨 줌)
  *   COUNTERSIGN_APP_URL=https://<앱>.vercel.app COUNTERSIGN_OWNER_API_URL=https://<맥 터널 주소> pnpm --filter @countersign/owner-app pair
- *     → Vercel 앱 + 맥 주인 API(HTTPS 터널). Face ID 가능. 터널 주소가 고정이면 한 번만 매칭하면 된다 (apps/demo/tunnel.sh)
+ *     → Vercel 앱 + 맥 사용자 API(HTTPS 터널). Face ID 가능. 터널 주소가 고정이면 한 번만 매칭하면 된다 (apps/demo/tunnel.sh)
  *
  * 맥에서는 큰 QR 그림도 미리보기로 띄운다 (3분 뒤 지움, --no-image로 끔). 앱의 "QR 찍기"로 그 그림을 찍으면 잘 읽힌다.
- * QR 안에는 주인 토큰이 들어 있다 (비밀번호와 같다). 화면 공유·녹화 중에는 띄우지 않는다.
+ * QR 안에는 사용자 토큰이 들어 있다 (비밀번호와 같다). 화면 공유·녹화 중에는 띄우지 않는다.
  * 토큰은 # 뒤에 있어서 앱 서버 로그에 남지 않고, 앱이 읽자마자 주소창에서 지운다.
  */
 import { execFileSync } from "node:child_process";
@@ -32,13 +32,13 @@ if (!process.env.COUNTERSIGN_HOME) {
 }
 const token = process.env.COUNTERSIGN_OWNER_TOKEN || readFileSync(statePaths().ownerToken, "utf8").trim();
 if (!token) {
-  console.error("주인 토큰이 없음: 주인 API를 한 번 실행하면 ~/.countersign/owner.token이 생긴다");
+  console.error("사용자 토큰이 없음: 사용자 API를 한 번 실행하면 ~/.countersign/owner.token이 생긴다");
   process.exit(1);
 }
 const appUrl = (process.env.COUNTERSIGN_APP_URL || `http://${lanIp() ?? "localhost"}:5173`).replace(/\/+$/, "");
 const apiUrl = (process.env.COUNTERSIGN_OWNER_API_URL || "").replace(/\/+$/, "");
 if (apiUrl && !/^https:\/\//.test(apiUrl)) {
-  console.error("COUNTERSIGN_OWNER_API_URL은 https:// 주소여야 함 (Vercel 앱은 HTTPS라 http 주인 API를 못 부른다)");
+  console.error("COUNTERSIGN_OWNER_API_URL은 https:// 주소여야 함 (Vercel 앱은 HTTPS라 http 사용자 API를 못 부른다)");
   process.exit(1);
 }
 if (!apiUrl && /\.vercel\.app$/.test(new URL(appUrl).host)) {
@@ -52,7 +52,7 @@ const link = `${appUrl}/#pair=${encodeURIComponent(token)}${apiUrl ? `&api=${enc
 console.log(await QRCode.toString(link, { type: "terminal", small: true, errorCorrectionLevel: "L" }));
 
 // 맥이면 큰 QR 그림도 띄운다 (터미널 글꼴 QR은 줄 간격 때문에 잘 안 읽힐 때가 있음). --no-image로 끈다.
-// 그림에도 주인 토큰이 들어 있으므로 상태 폴더에 0600으로 만들고 3분 뒤 지운다.
+// 그림에도 사용자 토큰이 들어 있으므로 상태 폴더에 0600으로 만들고 3분 뒤 지운다.
 if (process.platform === "darwin" && !process.argv.includes("--no-image")) {
   const img = join(dirname(statePaths().ownerToken), "pair-qr.png");
   await QRCode.toFile(img, link, { errorCorrectionLevel: "L", width: 900, margin: 4 });

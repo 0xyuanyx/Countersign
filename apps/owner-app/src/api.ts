@@ -1,4 +1,4 @@
-// 주인 API 클라이언트 (apps/owner-api/README.md). 모양은 서버 응답 그대로 둔다.
+// 사용자 API 클라이언트 (apps/owner-api/README.md). 모양은 서버 응답 그대로 둔다.
 
 export type CheckField = "payee" | "amount" | "chain" | "token" | "expiry" | "signer";
 export type CheckResult = "match" | "mismatch" | "needs_approval" | "unchecked";
@@ -47,7 +47,7 @@ export type HistoryEntry = {
   explorer_url?: string;
   /** 판매자가 준 확인서(산 것). 판매 서버 응답에서 온 값 */
   receipt?: Receipt;
-  /** 주인이 내역에서 숨김 (지우지는 않음) */
+  /** 사용자가 내역에서 숨김 (지우지는 않음) */
   hidden?: boolean;
   kind?: string;
   to?: string;
@@ -65,7 +65,7 @@ export type PolicySummary = {
   paused: boolean;
   paused_reason?: string;
   approval_mode?: "unknown_seller" | "every_payment";
-  /** 주인이 이 에이전트 정책을 아직 한 번도 저장하지 않음 → 일·결제가 막혀 있다 (POLICY_NOT_CONFIRMED) */
+  /** 사용자가 이 에이전트 정책을 아직 한 번도 저장하지 않음 → 일·결제가 막혀 있다 (POLICY_NOT_CONFIRMED) */
   needs_setup?: boolean;
   /** 결제 한 번에 낼 수 있는 네트워크 수수료 최대 (USDC). 0이나 없음이면 수수료가 붙는 실제 HSP 결제는 거절 */
   max_network_fee?: string | null;
@@ -131,7 +131,7 @@ export type Task = {
   order_refs: string[];
   note?: string;
   result?: TaskResult;
-  /** 주인이 끝난 일 카드를 확인한 때. 없으면 홈에 카드가 남는다 */
+  /** 사용자가 끝난 일 카드를 확인한 때. 없으면 홈에 카드가 남는다 */
   acknowledged_at?: number;
   created_at: number;
   updated_at: number;
@@ -146,7 +146,7 @@ export type Agent = {
   last_activity_at?: number;
   /** 이 에이전트만 멈춤 (지갑 서버가 지원할 때만 옴) */
   paused?: boolean;
-  /** 주인이 아직 기본 규칙을 저장하지 않음 (서버가 줄 때만) */
+  /** 사용자가 아직 기본 규칙을 저장하지 않음 (서버가 줄 때만) */
   needs_setup?: boolean;
   /** 에이전트마다 따로 가진 결제 계정 (니모닉 번호, 첫 에이전트 = 1번) */
   account_index?: number;
@@ -237,7 +237,7 @@ export interface OwnerApi {
   renameAgent(id: string, name: string): Promise<Agent>;
   pauseAgent(id: string, paused: boolean): Promise<Agent>;
   agentDetail(id: string): Promise<AgentDetail>;
-  /** 에이전트 계정의 USDC를 주인 계정(0번)으로. amount가 없으면 전액. 실제 체인 거래 */
+  /** 에이전트 계정의 USDC를 사용자 계정(0번)으로. amount가 없으면 전액. 실제 체인 거래 */
   /** requestId: 출금 버튼을 누를 때 한 번 만든 값. 다시 시도해도 같은 값을 보내면 출금은 한 번만 된다 */
   withdraw(id: string, amount: string, requestId: string): Promise<Withdrawal>;
   /** 목록에서 숨기기. 서버가 숨김을 저장하면 true, 못 하면 false (앱이 이 폰에만 저장) */
@@ -263,15 +263,15 @@ export class ApiError extends Error {
 export class HttpOwnerApi implements OwnerApi {
   readonly mock = false;
   /**
-   * base = 주인 API 주소 (매칭 QR의 api=, 예: 맥 터널 https://wallet.example.com).
-   * 빈 문자열이면 앱과 같은 주소의 /api (로컬 Vite 개발 서버가 주인 API로 넘겨 줌). Vercel에 올린 앱은 항상 base가 있어야 한다.
+   * base = 사용자 API 주소 (매칭 QR의 api=, 예: 맥 터널 https://wallet.example.com).
+   * 빈 문자열이면 앱과 같은 주소의 /api (로컬 Vite 개발 서버가 사용자 API로 넘겨 줌). Vercel에 올린 앱은 항상 base가 있어야 한다.
    */
   constructor(
     private readonly base: string,
     private readonly token: string,
   ) {}
 
-  // 토큰은 모든 요청에 붙인다: 터널로 연 주인 API(공개 모드)는 읽기·긴급 정지에도 토큰을 요구한다
+  // 토큰은 모든 요청에 붙인다: 터널로 연 사용자 API(공개 모드)는 읽기·긴급 정지에도 토큰을 요구한다
   private async call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     let res: Response;
     try {
@@ -291,10 +291,10 @@ export class HttpOwnerApi implements OwnerApi {
       if (error instanceof DOMException && error.name === "TimeoutError") throw new ApiError(0, "지갑 서버가 응답하지 않아요");
       throw new ApiError(0, "지갑 서버에 닿지 않아요");
     }
-    // 앱과 같은 주소에 /api가 없으면(Vercel 등) JSON이 아닌 페이지가 온다 → 매칭 링크에 주인 API 주소(api=)가 빠진 것
+    // 앱과 같은 주소에 /api가 없으면(Vercel 등) JSON이 아닌 페이지가 온다 → 매칭 링크에 사용자 API 주소(api=)가 빠진 것
     if (!this.base && !(res.headers.get("content-type") ?? "").includes("json")) throw new ApiError(0, NO_SERVER_URL);
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; code?: string };
-    // 앱 서버(Vite 프록시·터널)는 살아 있는데 주인 API가 꺼져 있으면 502~504가 온다
+    // 앱 서버(Vite 프록시·터널)는 살아 있는데 사용자 API가 꺼져 있으면 502~504가 온다
     // 지갑 서버가 직접 돌려준 출금·HSP 상태 오류는 메시지와 코드를 그대로 보존한다.
     if (res.status >= 502 && res.status <= 504 && !(data.ok === false && data.error)) throw new ApiError(0, "지갑 서버에 닿지 않아요");
     if (res.status === 404 && data.error === "없는 경로") throw new ApiError(404, UNSUPPORTED);
@@ -306,11 +306,11 @@ export class HttpOwnerApi implements OwnerApi {
     try {
       await this.call("GET", "/api/policy");
     } catch (e) {
-      // 공개 모드 주인 API는 읽기부터 토큰을 본다
+      // 공개 모드 사용자 API는 읽기부터 토큰을 본다
       if (e instanceof ApiError && e.status === 401) throw new ApiError(401, "연결 코드가 맞지 않아요");
       throw e;
     }
-    // 로컬 주인 API는 읽기에 토큰이 필요 없어서, 토큰이 맞는지는 없는 요청을 거절해 보는 걸로 확인한다 (401 = 토큰 틀림, 404 = 토큰 맞음)
+    // 로컬 사용자 API는 읽기에 토큰이 필요 없어서, 토큰이 맞는지는 없는 요청을 거절해 보는 걸로 확인한다 (401 = 토큰 틀림, 404 = 토큰 맞음)
     try {
       await this.call("POST", "/api/requests/pairing_check/reject", {});
     } catch (e) {
@@ -460,6 +460,6 @@ export const CODE_TEXT: Record<string, { title: string; short: string }> = {
   POLICY_NOT_CONFIRMED: { title: "기본 규칙을 정하기 전이라 막았어요", short: "규칙 확인 필요" },
   WITHDRAW_PENDING: { title: "출금을 처리하는 중이에요", short: "출금 처리 중" },
   TASK_OVER_DAILY: { title: "일 예산이 하루 최대보다 커요", short: "하루 최대 초과" },
-  NEEDS_OWNER_APPROVAL: { title: "처음 보는 판매자예요", short: "주인 확인 대기" },
+  NEEDS_OWNER_APPROVAL: { title: "처음 보는 판매자예요", short: "승인 대기" },
   OWNER_REJECTED: { title: "내가 거절한 구매예요", short: "내가 거절함" },
 };

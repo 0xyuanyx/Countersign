@@ -5,7 +5,7 @@ import { mnemonicToAccount, type HDAccount } from "viem/accounts";
 /**
  * HD 키 파생. Ouryn-Wallet `Keys.swift` 의 standard 방식과 같은 경로를 쓴다:
  *   이더리움 m/44'/60'/0'/0/n  (MetaMask와 같음)
- * 0번은 주인(개발) 계정, 1, 2, … 번이 에이전트 계정이다 (PROJECT.md §4.4).
+ * 0번은 사용자(개발) 계정, 1, 2, … 번이 에이전트 계정이다 (PROJECT.md §4.4).
  *
  * 이 모듈은 니모닉을 "받아서" 계산만 한다. 키체인·환경변수에서 니모닉을 읽는 일은 signer만 한다 (AGENTS.md 규칙 6).
  */

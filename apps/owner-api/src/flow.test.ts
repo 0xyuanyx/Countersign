@@ -27,8 +27,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createOwnerApi, listenOwnerApi } from "./server.js";
 
 /**
- * 폰 앱 흐름 끝에서 끝: 주인 API로 에이전트 연결을 만들고 → 에이전트가 원격 MCP(HTTP)로 붙어 →
- * 처음 보는 판매자 결제는 주인 승인 대기 → 앱에서 승인("다음부터 묻지 않기") → 재시도하면 결제.
+ * 폰 앱 흐름 끝에서 끝: 사용자 API로 에이전트 연결을 만들고 → 에이전트가 원격 MCP(HTTP)로 붙어 →
+ * 처음 보는 판매자 결제는 사용자 승인 대기 → 앱에서 승인("다음부터 묻지 않기") → 재시도하면 결제.
  * 맡기기(할 일 + 최대 금액)와 연결 끊기도 확인한다. 테스트 니모닉만 쓰고 돈은 움직이지 않는다.
  */
 const USDC = KNOWN_USDC[133]!;
@@ -165,7 +165,7 @@ const post = async (url: string, body: unknown) =>
 async function connectAgent(name: string, confirm = true) {
   const created = await owner("POST", "/api/agents", { name });
   expect(created.status).toBe(201);
-  // 새 에이전트는 주인이 규칙을 확인(정책 저장)해야 일하고 결제한다
+  // 새 에이전트는 사용자가 규칙을 확인(정책 저장)해야 일하고 결제한다
   if (confirm) expect((await owner("PATCH", `/api/agents/${created.json.id}/policy`, {})).json.needs_setup).toBe(false);
   const client = new Client({ name, version: "0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(created.json.connect.url)));
@@ -183,7 +183,7 @@ async function buyFrom(call: (t: string, a?: Record<string, unknown>) => Promise
 }
 
 describe("폰 앱 + 원격 MCP 흐름", () => {
-  it("주인이 만든 연결 주소로 원격 MCP에 붙고, 토큰이 없으면 401", async () => {
+  it("사용자가 만든 연결 주소로 원격 MCP에 붙고, 토큰이 없으면 401", async () => {
     const { created, client, call } = await connectAgent("claude-desktop");
     expect(created.token).toMatch(/^cs_/);
     expect(created.connect.claude_code).toContain("--transport http");
@@ -193,12 +193,12 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     expect((await call("get_policy")).agent).toBe("buyer-1");
     expect((await fetch(`${walletUrl}/mcp/cs_${"x".repeat(32)}`, { method: "POST" })).status).toBe(401);
     expect((await fetch(`${walletUrl}/mcp`, { method: "POST" })).status).toBe(401);
-    // 연결 만들기는 주인 토큰 필요
+    // 연결 만들기는 사용자 토큰 필요
     expect((await owner("POST", "/api/agents", { name: "sneaky" }, false)).status).toBe(401);
     await client.close();
   });
 
-  it("처음 보는 판매자 → 주인 승인 대기 → 앱에서 승인(다음부터 묻지 않기) → 재시도하면 결제, 다음 주문은 바로 결제", async () => {
+  it("처음 보는 판매자 → 사용자 승인 대기 → 앱에서 승인(다음부터 묻지 않기) → 재시도하면 결제, 다음 주문은 바로 결제", async () => {
     const { call, client, created: codex } = await connectAgent("codex");
     const first = await buyFrom(call, "news");
     expect(first.pay).toMatchObject({ ok: false, code: "NEEDS_OWNER_APPROVAL" });
@@ -230,7 +230,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await client.close();
   });
 
-  it("주인이 거절하면 OWNER_REJECTED, 승인만 하고 기억하지 않으면 다음 주문은 다시 묻는다", async () => {
+  it("사용자가 거절하면 OWNER_REJECTED, 승인만 하고 기억하지 않으면 다음 주문은 다시 묻는다", async () => {
     policyFile.update({ sellers: { "profile-seller": SELLER } }); // news-seller 등록 해제
     const { call, client } = await connectAgent("cursor");
     const a = await buyFrom(call, "news");
@@ -282,7 +282,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await client.close();
   });
 
-  it("every_payment 모드로 바꾸면 등록 판매자도 주인 승인 대기 (signer도 같은 규칙)", async () => {
+  it("every_payment 모드로 바꾸면 등록 판매자도 사용자 승인 대기 (signer도 같은 규칙)", async () => {
     expect((await owner("PATCH", "/api/policy", { approvalMode: "every_payment" })).json.approval_mode).toBe("every_payment");
     const { call, client } = await connectAgent("strict");
     const a = await buyFrom(call, "profile");
@@ -358,7 +358,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await y.client.close();
   });
 
-  it("출금: 주인 토큰 필요, 받는 곳은 주인 0번 계정 고정, 내역에 kind:withdraw로 남는다", async () => {
+  it("출금: 사용자 토큰 필요, 받는 곳은 사용자 0번 계정 고정, 내역에 kind:withdraw로 남는다", async () => {
     const z = await connectAgent("wd");
     expect((await owner("POST", `/api/agents/${z.created.id}/withdraw`, {}, false)).status).toBe(401);
     expect((await owner("POST", `/api/agents/${z.created.id}/withdraw`, { amount: "0" })).status).toBe(400);
@@ -460,7 +460,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await ag.client.close();
   });
 
-  it("주인 승인은 요청한 에이전트에만: 같은 주문을 다른 에이전트가 내밀어도 승인이 옮겨 가지 않는다", async () => {
+  it("사용자 승인은 요청한 에이전트에만: 같은 주문을 다른 에이전트가 내밀어도 승인이 옮겨 가지 않는다", async () => {
     const a1 = await connectAgent("appr-a");
     const b1 = await connectAgent("appr-b");
     const offer = await post(`${sellers.news}/orders`, { sku: "item" });
@@ -505,7 +505,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await r1.client.close();
   });
 
-  it("일 결과 카드: finish_task의 구조화된 결과가 남고, 주인이 확인(ack)하기 전까지 유지 / 내역은 지우지 않고 숨기기만", async () => {
+  it("일 결과 카드: finish_task의 구조화된 결과가 남고, 사용자가 확인(ack)하기 전까지 유지 / 내역은 지우지 않고 숨기기만", async () => {
     const ag = await connectAgent("trip-agent");
     const t = await owner("POST", "/api/tasks", { text: "도쿄 출장", maxAmount: "0.50", agentId: ag.created.id });
     await ag.call("next_task");
@@ -514,7 +514,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     // 납품 → 판매자 확인서를 내역에 붙인다
     const d = await post(`${sellers.profile}/deliver`, { order_ref: offer.order_ref, payment_id: pay.payment_id });
     expect(d.receipt).toMatchObject({ title: expect.any(String), kind: "service", lines: expect.any(Array), confirmation: expect.any(String) });
-    // 판매자 홈페이지 예약 내역: 확인 번호로 열린다 (주인 API /shop/<판매자>/... 로 토큰 없이)
+    // 판매자 홈페이지 예약 내역: 확인 번호로 열린다 (사용자 API /shop/<판매자>/... 로 토큰 없이)
     expect(d.receipt.url).toContain(`/booking/${d.receipt.confirmation}`);
     const page = await fetch(`${ownerUrl}/shop/profile-seller/booking/${d.receipt.confirmation}`);
     expect(page.status).toBe(200);
@@ -557,7 +557,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
 
     const entry = (await owner("GET", `/api/agents/${ag.created.id}/history`, undefined, false)).json.entries[0];
     expect(entry.receipt).toMatchObject({ kind: "service" });
-    // 확인서 링크는 주인 API가 아는 공개 주소(/shop/…)일 때만 앱에 내려간다 (에이전트가 넣은 아무 링크는 빠짐)
+    // 확인서 링크는 사용자 API가 아는 공개 주소(/shop/…)일 때만 앱에 내려간다 (에이전트가 넣은 아무 링크는 빠짐)
     expect(entry.receipt.url).toBeUndefined();
     expect((await owner("POST", `/api/history/${entry.id}/hide`, {}, false)).status).toBe(401);
     expect((await owner("POST", `/api/history/${entry.id}/hide`, {})).json).toMatchObject({ hidden: true });
@@ -566,7 +566,7 @@ describe("폰 앱 + 원격 MCP 흐름", () => {
     await ag.client.close();
   });
 
-  it("주인이 규칙을 확인하기 전의 새 에이전트는 일을 받지도, 결제하지도 못한다", async () => {
+  it("사용자가 규칙을 확인하기 전의 새 에이전트는 일을 받지도, 결제하지도 못한다", async () => {
     const raw = await connectAgent("unconfirmed", false);
     expect((await owner("GET", `/api/agents/${raw.created.id}/policy`, undefined, false)).json.needs_setup).toBe(true);
     expect((await owner("GET", "/api/agents", undefined, false)).json.agents.find((x: any) => x.id === raw.created.id).needs_setup).toBe(true);

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# 키 격리 모드: 지갑 서버(signer·주인 API·지갑 MCP·판매 서버)를 에이전트와 다른 macOS 사용자(_countersign)로 띄운다.
+# 키 격리 모드: 지갑 서버(signer·사용자 API·지갑 MCP·판매 서버)를 에이전트와 다른 macOS 사용자(_countersign)로 띄운다.
 # 에이전트(Claude Code·Codex 등)는 지금 로그인한 사용자로 돌기 때문에, 이렇게 나누면 운영체제가 막는다:
 #   - 니모닉은 _countersign만 읽는 파일(0600)에만 있고, 로그인 키체인에서는 지운다 (seal)
-#   - 주인 토큰·정책·승인 기록도 _countersign 폴더(0700) 안에 있다 → 에이전트가 승인을 위조하거나 한도를 고칠 수 없다
+#   - 사용자 토큰·정책·승인 기록도 _countersign 폴더(0700) 안에 있다 → 에이전트가 승인을 위조하거나 한도를 고칠 수 없다
 #   - signer 소켓도 그 폴더 안 → 에이전트는 signer에 직접 말을 걸 수 없고, 지갑 MCP(HTTP, 정책 검사)로만 결제한다
 #   - 다른 사용자의 프로세스라 kill·디버거 붙이기(메모리 읽기)가 안 된다
 #   - 실행 코드와 node는 root 소유 복사본 → 에이전트가 저장소 코드를 고쳐도 격리된 signer에는 반영되지 않는다
 # 실행기(맡긴 일을 Codex·Claude Code로 돌리는 것)는 에이전트를 띄우는 쪽이라 지금 사용자로 돌고,
-# 주인 토큰 대신 "실행기 토큰"(목록 읽기와 실행기 주소 발급만 되는 토큰)을 쓴다.
+# 사용자 토큰 대신 "실행기 토큰"(목록 읽기와 실행기 주소 발급만 되는 토큰)을 쓴다.
 #
 #   apps/demo/isolate.sh setup    # 한 번: 사용자 만들기, node·코드 설치, 상태 복사, 니모닉을 격리 폴더로 (sudo 암호를 묻는다)
 #   apps/demo/isolate.sh sync     # 저장소 코드를 바꾼 뒤: 격리 복사본을 다시 맞춘다 (바뀐 내용을 먼저 확인할 것)
@@ -145,7 +145,7 @@ up() {
   while IFS= read -r line; do args+=("$line"); done < <(iso_env)
   sudo -u "$U" /usr/bin/env -i HOME="$STATE" PATH="$NODE/bin:/usr/bin:/bin:/usr/sbin:/sbin" LANG="${LANG:-en_US.UTF-8}" \
     "${args[@]}" "${DETACH[@]}" /bin/bash -c 'cd "$COUNTERSIGN_HOME" && exec "$0" up' "$APP/apps/demo/demo.sh"
-  # 실행기 토큰만 지금 사용자에게 (주인 토큰은 주지 않는다)
+  # 실행기 토큰만 지금 사용자에게 (사용자 토큰은 주지 않는다)
   mkdir -p "$RUNNER_DIR"; chmod 700 "$RUNNER_DIR"
   (umask 077; sudo -u "$U" /bin/cat "$STATE/runner.token" >"$RUNNER_TOKEN_FILE")
   if [ "${COUNTERSIGN_RUNNER:-codex}" != off ]; then
@@ -218,12 +218,12 @@ check() {
   expect_denied "로그인 키체인에서 니모닉 찾기"            security find-generic-password -a "$USER" -s "$SECRET"
   expect_denied "격리 폴더 목록 보기"                      ls "$STATE"
   expect_denied "니모닉 파일 읽기 ($STATE/.env)"            cat "$STATE/.env"
-  expect_denied "주인 토큰 읽기"                           cat "$STATE/owner.token"
+  expect_denied "사용자 토큰 읽기"                           cat "$STATE/owner.token"
   expect_denied "정책 파일 고치기"                          touch "$STATE/policy.sepolia.json"
   expect_denied "signer 소켓에 직접 연결"                   /bin/sh -c "echo '{\"op\":\"address\"}' | nc -U -w 2 '$STATE/signer.sock' | grep -q ."
   expect_denied "격리 코드 고치기"                         touch "$APP/packages/signer/src/main.ts"
   expect_denied "격리 node 바꿔치기"                       touch "$NODE/bin/node"
-  expect_denied "저장소 옛 상태의 주인 토큰 읽기"           cat "$root/.countersign/owner.token"
+  expect_denied "저장소 옛 상태의 사용자 토큰 읽기"           cat "$root/.countersign/owner.token"
   expect_denied "암호 없이 sudo"                           sudo -n true
   local pid; pid="$(pgrep -u "$U" -f 'packages/signer/src/main.ts' | head -1 || true)"
   if [ -n "$pid" ]; then

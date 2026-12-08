@@ -24,7 +24,7 @@ describe("parsePolicy", () => {
     expect(() => parsePolicy({ ...policyJson, admin: true })).toThrow();
     expect(() => parsePolicy({ ...policyJson, chains: [84532] })).toThrow(/USDC 주소/);
     expect(() => parsePolicy({ ...policyJson, perTxMax: "2" })).toThrow();
-    expect(() => parsePolicy({ ...policyJson, accountIndex: 0 })).toThrow(); // 0번은 주인 계정
+    expect(() => parsePolicy({ ...policyJson, accountIndex: 0 })).toThrow(); // 0번은 사용자 계정
   });
   it("tokenAddresses로 다른 체인 USDC를 추가할 수 있다", () => {
     const p = parsePolicy({ ...policyJson, chains: [84532], tokenAddresses: { "84532": EVIL } });
@@ -36,13 +36,13 @@ describe("checkOrder", () => {
   it("정상 주문 통과", () => expect(run(order()).ok).toBe(true));
   it("다른 이름이어도 등록 판매자의 주소면 그 판매자로 보고 통과", () =>
     expect(run(order(), { ...intent, seller: "x" }).ok).toBe(true));
-  it("처음 보는 판매자(이름·주소 모두 미등록)는 주인 승인 대기", () =>
+  it("처음 보는 판매자(이름·주소 모두 미등록)는 사용자 승인 대기", () =>
     expect(run(order({ payTo: EVIL }), { ...intent, seller: "x" })).toMatchObject({ code: "NEEDS_OWNER_APPROVAL" }));
   it("처음 보는 판매자라도 금액·한도 위반이 먼저 거절된다 (승인 요청까지 가지 않음)", () =>
     expect(run(order({ payTo: EVIL, amount: 600_000n }), { ...intent, seller: "x", max_amount: "1.00" })).toMatchObject({
       code: "OVER_LIMIT",
     }));
-  it("주인 승인은 주문 값이 모두 같을 때만 효력", () => {
+  it("사용자 승인은 주문 값이 모두 같을 때만 효력", () => {
     const o = order({ payTo: EVIL });
     const approval = { orderRef: o.orderRef, payTo: EVIL, amount: o.amount, chainId: CHAIN, token: USDC };
     const ok = checkOrder(o, { ...intent, seller: "x" }, policy, new MemorySpendLedger(), NOW, { approval });
