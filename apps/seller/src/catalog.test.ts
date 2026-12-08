@@ -198,7 +198,8 @@ describe("시장 분석 에이전트: 실제 시세를 정리 (출처는 테스�
 
 describe("확인서 모양 (주인 앱 결제 상세의 '받은 것')", () => {
   it("항공권: 제목은 항공사+편명", () => {
-    const r = receiptFor(LOOKALIKE_ITEMS[1]!, "FL-1", {});
+    // 날짜가 박힌 sku로 (데모 기본 일정은 오늘 기준이라 날이 지나면 바뀐다)
+    const r = receiptFor(resolveItem(FLIGHT_AGENT_ITEMS, "fl-HK701-20261207-20261208")!, "FL-1", {});
     expect(r).toMatchObject({ title: "HSK Air HK701", kind: "flight" });
     expect(r.lines).toContainEqual({ label: "가는 편", value: "HK701 · 12/07 10:25 김포 → 12:45 하네다" });
   });
